@@ -71,6 +71,21 @@ The integrated values at end j are checked against the FE nodal solution (`end_c
   panels. Inner columns stop at the bottom chord, and the post above them stays a truss web. The truss is
   continuous over those columns, so the bottom chord next to them is in compression under gravity. That force
   comes out of the analysis and is not assumed. `roof_layout: "repeat"` (the default) keeps one roof per span.
+* Warehouse long truss (`long_truss: true`, truss roofs with 2 or more spans): a Pratt truss along each inner column
+  line (`long_truss_lines`, default all), between the frames. Top chord at the highest roof truss node on that line,
+  bottom chord at the roof truss bottom chord, or at top − `long_truss_depth` when that is deeper.
+  `long_truss_panels` panels per bay. `long_truss_columns`: `ends` keeps the inner columns only at the end frames,
+  `alternate` at every 2nd frame, `all` at every frame. Where a column is left out, the column part above the long
+  truss bottom chord becomes a truss vertical and the footing is removed. Diagonals slope down towards the middle of
+  each stretch between kept columns (tension under gravity). Chords are continuous in bending, with torsion released
+  at one end; webs are pin-ended. The top chord replaces the purlin on that line and carries the same assumed roof
+  line load. Members carry `group: "LT-<line>"`, so the deflection check treats each long truss as a truss of its
+  own (span between kept columns). Chord design settings: K<sub>y</sub> = K<sub>z</sub> = panels per bay, so the
+  buckling length is one bay about both axes (out of plane the chords are braced only at the frames; conservative in
+  plane). **Calculated**: the share of roof load the long truss takes. The roof trusses on both sides of the line
+  share the top and bottom nodes, so they act as one truss continuous over the long truss, and the load divides by
+  stiffness between the long truss and lines A/C (and the end-bay bracing). A detail where the trusses only bear on
+  the long truss sends it more load than this model does.
 
 ## Buckling and P-Delta (`structural/stability.py`)
 * Geometric stiffness of a frame member with axial force N (tension positive):

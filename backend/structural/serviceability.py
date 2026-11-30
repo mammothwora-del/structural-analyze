@@ -145,12 +145,13 @@ def build_spans(model: dict) -> dict:
                       "ends": [a, b], "free": free[0] if len(free) == 1 else None,
                       "role": chain[0].get("role") or chain[0]["type"]})
 
-    # trusses: connected sets of truss members
+    # trusses: connected sets of truss members (members with a "group" form a truss of their own, e.g. a longitudinal
+    # truss that shares nodes with the roof trusses it carries)
     tr = [e for e in model["elements"] if e["type"] == "truss"]
-    adj: dict[str, set] = {}
+    adj: dict[tuple, set] = {}
     for e in tr:
-        adj.setdefault(e["i"], set()).add(e["id"])
-        adj.setdefault(e["j"], set()).add(e["id"])
+        adj.setdefault((e.get("group"), e["i"]), set()).add(e["id"])
+        adj.setdefault((e.get("group"), e["j"]), set()).add(e["id"])
     by_id = {e["id"]: e for e in tr}
     seen, trusses = set(), []
     for e in tr:
@@ -162,7 +163,7 @@ def build_spans(model: dict) -> dict:
             x = by_id[stack.pop()]
             comp.append(x["id"])
             for n in (x["i"], x["j"]):
-                for y in adj[n]:
+                for y in adj[(x.get("group"), n)]:
                     if y not in seen:
                         seen.add(y)
                         stack.append(y)
