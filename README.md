@@ -142,6 +142,11 @@ Run the solver tests: `cd backend && python -m pytest -q`
   - **One roof over all spans**: a single truss or rafter runs over the full width and is carried by middle
     columns on the inner grid lines. Panel points are placed on the column lines, and the rise is over the full width.
     Not available for Fink and fan trusses, because their panel layout is fixed.
+  - **Truss along the inner column lines** (truss roofs, 2 or more spans): a Pratt long truss between the frames
+    on line B (and C, ...) that carries the roof trusses where middle columns are left out. Keep the middle columns
+    at the end frames only, at every 2nd frame, or at all frames. Set panels per bay and a depth (default: the roof
+    truss depth on that line; deeper puts the bottom chord below the roof trusses). Its sections (LTC chords, LTW
+    webs) are starting values: run Design or Suggest sizes.
 - **Grid dimensions in the 3D view**: the distance between neighbouring grid lines, plus the overall length.
   The **Dims** button switches them on and off. The **Text size** slider (60–300%) scales the dimension text and
   the grid names. A dimension chain seen end-on in an elevation is hidden.

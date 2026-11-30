@@ -141,14 +141,19 @@ function TrussGen() {
 function WarehouseGen() {
   const { generate, busy } = useStore();
   const { p, setP, num, u } = useSI({ roof: "pitched", spans: [20] as number[], roof_layout: "repeat", bay: 6, n_bays: 5, eave_height: 6, rise: 2, eave_depth: 1, panels: 8, support: "fixed", sdl: 0.3, live_load: 0.5,
-    wind_pressure: 0.8, standard: "EN1990", roof_bracing: true, wall_bracing: true });
+    wind_pressure: 0.8, standard: "EN1990", roof_bracing: true, wall_bracing: true,
+    long_truss: false, long_truss_columns: "ends", long_truss_panels: 2, long_truss_depth: 0, long_truss_lines: "" });
   const [spanText, setSpanText] = useState<Record<string, string>>({});
   const L = u.u("length"), A = u.u("areaLoad");
   const portal = p.roof === "portal";
   const multi = p.spans.length > 1;
   const canContinue = p.roof !== "fink" && p.roof !== "fan";
   const layout = multi && canContinue ? p.roof_layout : "repeat";
-  const params = { type: "warehouse", ...p, roof_layout: layout, span: p.spans[0], n_spans: p.spans.length, n_bays: Math.round(p.n_bays), panels: Math.round(p.panels), eave_depth: portal ? 0 : p.eave_depth };
+  const canLong = multi && !portal;
+  const innerLines = p.spans.slice(1).map((_, k) => String.fromCharCode(66 + k));
+  const params = { type: "warehouse", ...p, roof_layout: layout, span: p.spans[0], n_spans: p.spans.length, n_bays: Math.round(p.n_bays), panels: Math.round(p.panels), eave_depth: portal ? 0 : p.eave_depth,
+    long_truss: canLong && p.long_truss, long_truss_panels: Math.max(1, Math.round(p.long_truss_panels)), long_truss_depth: p.long_truss_depth > 0 ? p.long_truss_depth : null,
+    long_truss_lines: p.long_truss_lines.trim() || null };
   const roofs = [...WAREHOUSE_ROOFS.map(([key, label, hint]) => ({ key, label, hint,
     params: { type: "warehouse", roof: key, span: 16, n_bays: 1, eave_height: 5, rise: 2.5, eave_depth: key === "portal" ? 0 : 0.8, panels: 6, roof_bracing: false, wall_bracing: false, wind_pressure: 0 } }))];
   const spanValue = spanText[u.sys] ?? p.spans.map((v) => +u.c("length", v).toFixed(3)).join(", ");
@@ -199,6 +204,27 @@ function WarehouseGen() {
       </div>
       <label className="flex items-center gap-2 text-[11px] mb-1"><input type="checkbox" className="accent-sky-400" checked={p.roof_bracing} onChange={(e) => setP({ ...p, roof_bracing: e.target.checked })} />Roof bracing in end bays</label>
       <label className="flex items-center gap-2 text-[11px] mb-2"><input type="checkbox" className="accent-sky-400" checked={p.wall_bracing} onChange={(e) => setP({ ...p, wall_bracing: e.target.checked })} />Wall bracing in end bays</label>
+      {canLong && (
+        <div className="mb-2 rounded border border-ink-700 p-1.5">
+          <label className="flex items-center gap-2 text-[11px]"><input type="checkbox" className="accent-sky-400" checked={p.long_truss} onChange={(e) => setP({ ...p, long_truss: e.target.checked })} />
+            Truss along the inner column line{innerLines.length > 1 ? "s" : ""} ({innerLines.join(", ")})</label>
+          {p.long_truss && (
+            <div className="mt-1.5">
+              <F label={`Columns kept on line ${innerLines.join(", ")}`}><select className="input" value={p.long_truss_columns} onChange={(e) => setP({ ...p, long_truss_columns: e.target.value })}>
+                <option value="ends">End frames only (truss spans the full length)</option>
+                <option value="alternate">Every 2nd frame (truss spans 2 bays)</option>
+                <option value="all">All frames (truss only stiffens the line)</option>
+              </select></F>
+              <div className="grid grid-cols-2 gap-x-2">
+                <F label="Panels per bay">{num("long_truss_panels", null, 1)}</F>
+                <F label={`Depth (${L}), 0 = roof truss depth`}>{num("long_truss_depth", "length")}</F>
+                {innerLines.length > 1 && <div className="col-span-2"><F label="Lines (empty = all inner lines)"><input className="input" placeholder={innerLines.join(", ")} value={p.long_truss_lines} onChange={(e) => setP({ ...p, long_truss_lines: e.target.value })} /></F></div>}
+              </div>
+              <div className="text-[10px] text-ink-500 leading-snug">Pratt truss between the frames: top chord at the roof truss top on that line (it replaces the purlin there), bottom chord at the roof truss bottom chord, or lower when you give a larger depth. The roof trusses where a column is left out rest on it. Sizes are starting values: run the analysis, then Design, or Suggest sizes.</div>
+            </div>
+          )}
+        </div>
+      )}
       <GenNote>{portal ? "Portal frames: I-section rafters rigidly connected to the columns (no haunches modelled)" : "Roof trusses on steel columns, bottom-chord ties with vertical bracing in the end bays"}, simply supported purlins and eave struts. Roof sheeting spans one way to the purlins (assumed). Several spans share the internal columns, or carry one continuous roof on middle columns. Untick a bracing option to see the stability check report the mechanism. Steel: {STEEL_FOR[p.standard]}.</GenNote>
       <button className="btn-primary w-full" disabled={busy} onClick={() => generate(params)}>Generate warehouse</button>
     </div>

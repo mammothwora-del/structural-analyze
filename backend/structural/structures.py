@@ -34,7 +34,7 @@ class _Builder:
             self.nodes.append({"id": nid, "x": float(x), "y": float(y), "z": float(z), "level": level, "grid": grid})
         return self.node_at[key]
 
-    def el(self, prefix, i, j, section, etype, role, level=1, label="", truss=False, pinned=False):
+    def el(self, prefix, i, j, section, etype, role, level=1, label="", truss=False, pinned=False, **extra):
         if i == j:
             return None
         self.counts[prefix] = self.counts.get(prefix, 0) + 1
@@ -44,6 +44,7 @@ class _Builder:
             e["truss"] = True
         if pinned:   # simply supported member: moments released at both ends, torsion at end j
             e["releases"] = {"i": [0, 0, 0, 0, 1, 1], "j": [0, 0, 0, 1, 1, 1]}
+        e.update(extra)
         self.elements.append(e)
         return e["id"]
 
@@ -348,7 +349,11 @@ WAREHOUSE_DEFAULTS = {
     "chord": {"shape": "box", "b": 0.15, "h": 0.15, "t": 0.006}, "web": {"shape": "pipe", "d": 0.0761, "t": 0.004},
     "purlin": {"shape": "box", "b": 0.1, "h": 0.15, "t": 0.004}, "brace": {"shape": "pipe", "d": 0.0603, "t": 0.004},
     "footing": {"B": 1.5, "L": 1.5, "t": 0.5}, "allowable_bearing": 200.0,
+    # longitudinal truss along the interior column lines (carries the roof trusses where interior columns are left out)
+    "long_truss": False, "long_truss_lines": None, "long_truss_columns": "ends", "long_truss_panels": 2, "long_truss_depth": None,
+    "long_chord": {"shape": "box", "b": 0.2, "h": 0.2, "t": 0.008}, "long_web": {"shape": "pipe", "d": 0.1143, "t": 0.005},
 }
+LONG_TRUSS_COLUMNS = ("ends", "alternate", "all")   # interior columns kept on a long-truss line: end frames, every 2nd frame, all
 
 
 def _portal_geometry(span, rise, panels, mono=False, breaks=None):
@@ -423,6 +428,26 @@ def generate_warehouse(params: dict | None = None) -> dict:
     b = _Builder()
     ys = [j * bay for j in range(nb + 1)]
     interior = set(range(1, ns)) if continuous else set()
+    lt_lines, lt_keep, lt_n, lt_geo = set(), set(range(nb + 1)), 1, {}
+    if p.get("long_truss"):
+        if portal:
+            raise ValueError("A longitudinal truss needs a truss roof: a portal frame has no truss depth at the interior columns.")
+        names = [chr(65 + c) for c in range(1, ns)]
+        if not names:
+            raise ValueError("A longitudinal truss runs along an interior column line: the warehouse needs at least 2 spans.")
+        raw = p.get("long_truss_lines")
+        want = [str(v).strip().upper() for v in (raw if isinstance(raw, (list, tuple)) else str(raw or "").replace(",", " ").split())]
+        if bad := [w_ for w_ in want if w_ not in names]:
+            raise ValueError(f"Long truss line {', '.join(bad)} is not an interior column line (interior lines: {', '.join(names)}).")
+        lt_lines = {ord(w_) - 65 for w_ in want} if want else set(range(1, ns))
+        mode = p.get("long_truss_columns") or "ends"
+        if mode not in LONG_TRUSS_COLUMNS:
+            raise ValueError(f"Unknown long_truss_columns '{mode}'. Available: {', '.join(LONG_TRUSS_COLUMNS)}")
+        lt_keep = {0, nb} if mode == "ends" else ({j for j in range(0, nb + 1, 2)} | {nb} if mode == "alternate" else set(range(nb + 1)))
+        lt_n = max(1, int(p.get("long_truss_panels") or 2))
+        p["long_truss_lines"], p["long_truss_columns"], p["long_truss_panels"] = [chr(65 + c) for c in sorted(lt_lines)], mode, lt_n
+        sections["LTC"] = {**p["long_chord"], "material": st, "name": _name(p["long_chord"], st)}
+        sections["LTW"] = {**p["long_web"], "material": st, "name": _name(p["long_web"], st)}
     frames = []   # frames[j][(unit, name)] -> node id
     for j, y in enumerate(ys):
         ids = {}
@@ -446,10 +471,36 @@ def generate_warehouse(params: dict | None = None) -> dict:
                     b.el("T", ids[(u, a_)], ids[(u, b_)], S["chord"] if role == "chord" else S["web"], "truss", role, 1,
                          f"Truss F{j + 1}.{u + 1} {role} {a_}-{b_}", truss=True)
         for c, xc in enumerate(xs_col):
-            base = b.node(xc, y, 0.0, 0, f"F{j + 1}/{c + 1}")
             heads = [nid for _, nid in sorted(col_heads[xc])]
+            head = heads[0] if heads else None
+            if c in lt_lines:
+                if c not in lt_geo:
+                    zs = sorted(z for z, _ in col_heads[xc])
+                    zB, zT = zs[0], zs[-1]
+                    d = p.get("long_truss_depth")
+                    zb = zB if d in (None, "", 0) else zT - float(d)
+                    if zb > zB + 1e-6:
+                        raise ValueError(f"The long truss on line {chr(65 + c)} must reach the roof trusses' bottom chord: "
+                                         f"depth at least {zT - zB:.2f} m.")
+                    if zT - zb < 0.3:
+                        raise ValueError(f"The roof trusses are only {zT - zB:.2f} m deep at line {chr(65 + c)}: give the long "
+                                         "truss a depth (its bottom chord then goes below the roof trusses).")
+                    lt_geo[c] = {"zT": zT, "zb": zb, "lowered": zb < zB - 1e-6}
+                ids[("lt_top", c)] = heads[-1]
+                ids[("lt_bot", c)] = b.node(xc, y, lt_geo[c]["zb"], 1, f"F{j + 1}")
             if c in interior:
                 heads = heads[:1]   # interior column stops at the bottom chord; the post above is a truss web
+            if c in lt_lines and lt_geo[c]["lowered"]:
+                heads = [ids[("lt_bot", c)]] + heads
+            if c in lt_lines and j not in lt_keep:
+                # no column here: the roof trusses rest on the long truss; the column part above its bottom chord is a truss vertical
+                for lo, hi in zip(heads, heads[1:]):
+                    b.el("L", lo, hi, "LTW", "truss", "web", 1, f"Long truss {chr(65 + c)} vertical F{j + 1}", truss=True,
+                         group=f"LT-{chr(65 + c)}")
+                ids[("col", c)] = None
+                ids[("head", c)] = head
+                continue
+            base = b.node(xc, y, 0.0, 0, f"F{j + 1}/{c + 1}")
             chain = [base] + heads
             for lo, hi in zip(chain, chain[1:]):
                 b.el("C", lo, hi, S["column"], "column", "column", 1, f"Column F{j + 1} line {chr(65 + c)}")
@@ -457,7 +508,7 @@ def generate_warehouse(params: dict | None = None) -> dict:
             b.support(base, dofs=[1, 1, 1, 0, 0, 1] if p["support"] == "pinned" else None,
                       kind=p["support"], footing={**p["footing"], "type": "isolated", "label": f"Footing F{j + 1}/{chr(65 + c)}"})
             ids[("col", c)] = base
-            ids[("head", c)] = chain[1] if len(chain) > 1 else base
+            ids[("head", c)] = head or base
         frames.append(ids)
     # purlins along every roof node line (one line per unique node), loaded by one-way sheeting
     roof_line = []
@@ -469,8 +520,13 @@ def generate_warehouse(params: dict | None = None) -> dict:
     xs_roof = [b.nodes[int(nid[1:]) - 1]["x"] for _, nid in roof_line]
     order = sorted(range(len(xs_roof)), key=lambda i: xs_roof[i])
     trib = dict(zip(order, _tributary([xs_roof[i] for i in order])))
-    for idx, (key, _) in enumerate(roof_line):
+    lt_top0 = {frames[0][("lt_top", c)]: c for c in lt_lines}
+    lt_w = {}   # long-truss line -> tributary width of the purlin its top chord replaces
+    for idx, (key, nid0) in enumerate(roof_line):
         w = trib[idx]
+        if nid0 in lt_top0:
+            lt_w[lt_top0[nid0]] = w
+            continue
         for j in range(nb):
             eid = b.el("P", frames[j][key], frames[j + 1][key], S["purlin"], "beam", "purlin", 1, f"Purlin {key[1]} F{j + 1}-F{j + 2}", pinned=True)
             for case, q in (("SDL", p["sdl"]), ("LL", p["live_load"])):
@@ -478,9 +534,12 @@ def generate_warehouse(params: dict | None = None) -> dict:
                     b.loads.append({"case": case, "kind": "dist", "element": eid, "direction": [0, 0, -1],
                                     "points": [[0, q * w], [1, q * w]], "relative": True,
                                     "label": f"Roof {q} kN/m² × {w:.2f} m tributary width (one-way sheeting, assumed)"})
+    _long_trusses(b, p, frames, ys, xs_col, lt_lines, lt_keep, lt_n, lt_geo, lt_w)
     # eave struts at every column head below a roof node (truss bottom chord at the column)
     roof_ids = {nid for _, nid in roof_line}
     for c in range(len(xs_col)):
+        if c in lt_lines and not lt_geo[c]["lowered"]:
+            continue   # the long truss bottom chord runs along these heads
         if frames[0][("head", c)] not in roof_ids:
             for j in range(nb):
                 b.el("P", frames[j][("head", c)], frames[j + 1][("head", c)], S["purlin"], "beam", "eave", 1, f"Eave strut F{j + 1}-F{j + 2}", pinned=True)
@@ -545,7 +604,73 @@ def generate_warehouse(params: dict | None = None) -> dict:
                              "under gravity (see the calculated forces)") + ".")
     elif ns > 1:
         m["notes"].append(f"{ns} spans ({span_txt} m) share the internal column lines; roof drainage/valley details are not modelled.")
+    for c in sorted(lt_lines):
+        g, line = lt_geo[c], chr(65 + c)
+        kept = ", ".join(str(j + 1) for j in sorted(lt_keep))
+        m["notes"].append(
+            f"Longitudinal truss on line {line}, {g['zT'] - g['zb']:.2f} m deep, {lt_n} panel{'s' if lt_n > 1 else ''} per bay (Pratt): "
+            f"columns on line {line} only at grids {kept}; the roof trusses between rest on the long truss. Its top chord "
+            "replaces the purlin on that line and carries its roof load in bending; chords are continuous, webs pin-ended. "
+            f"Chord design: buckling length = bay ({float(p['bay']):g} m) about both axes (braced out of plane only by the roof "
+            "trusses; conservative in plane). The roof trusses on both sides share its nodes and act as one truss over it, "
+            "so the roof load it takes follows the stiffness of the parts (calculated); trusses that only bear on it would "
+            "send it more.")
     return m
+
+
+LT_CHORD_RELEASES = {"i": [0, 0, 0, 0, 0, 0], "j": [0, 0, 0, 1, 0, 0]}   # continuous in bending, torsion released at one end
+
+
+def _long_trusses(b, p, frames, ys, xs_col, lt_lines, lt_keep, lt_n, lt_geo, lt_w):
+    """Longitudinal Pratt trusses along interior column lines, between the frames (warehouse generator)."""
+    bay, nb = float(p["bay"]), len(ys) - 1
+    for c in sorted(lt_lines):
+        line, g, xc = chr(65 + c), lt_geo[c], xs_col[c]
+        grp = f"LT-{line}"
+        top, bot, yp = [], [], []
+        for j in range(nb + 1):
+            for k in range(lt_n if j < nb else 1):
+                if k == 0:
+                    top.append(frames[j][("lt_top", c)])
+                    bot.append(frames[j][("lt_bot", c)])
+                else:
+                    y = ys[j] + k * bay / lt_n
+                    top.append(b.node(xc, y, g["zT"], 1, f"{line}"))
+                    bot.append(b.node(xc, y, g["zb"], 1, f"{line}"))
+                yp.append(ys[j] + k * bay / lt_n)
+        design = {"Ky": float(lt_n), "Kz": float(lt_n), "Lb": bay}
+        w = lt_w.get(c, 0.0)
+        for i in range(len(top) - 1):
+            et = b.el("L", top[i], top[i + 1], "LTC", "truss", "chord", 1, f"Long truss {line} top chord",
+                      releases=LT_CHORD_RELEASES, design=dict(design), group=grp)
+            b.el("L", bot[i], bot[i + 1], "LTC", "truss", "chord", 1, f"Long truss {line} bottom chord",
+                 releases=LT_CHORD_RELEASES, design=dict(design), group=grp)
+            for case, q in (("SDL", p["sdl"]), ("LL", p["live_load"])):
+                if q and w > 0:
+                    b.loads.append({"case": case, "kind": "dist", "element": et, "direction": [0, 0, -1],
+                                    "points": [[0, q * w], [1, q * w]], "relative": True,
+                                    "label": f"Roof {q} kN/m² × {w:.2f} m tributary width (one-way sheeting, assumed)"})
+        # verticals: at the panel points between frames; at the frames only where no member joins the chords yet
+        pairs = {frozenset((e["i"], e["j"])) for e in b.elements}
+        z_of = {n["id"]: n["z"] for n in b.nodes}
+        for i, (t, bt) in enumerate(zip(top, bot)):
+            if i % lt_n:
+                b.el("L", bt, t, "LTW", "truss", "web", 1, f"Long truss {line} vertical", truss=True, group=grp)
+                continue
+            y = yp[i]
+            col = sorted((n["z"], n["id"]) for n in b.nodes if abs(n["x"] - xc) < 1e-6 and abs(n["y"] - y) < 1e-6
+                         and z_of[bt] - 1e-6 <= n["z"] <= z_of[t] + 1e-6)
+            for (_, lo), (_, hi) in zip(col, col[1:]):
+                if frozenset((lo, hi)) not in pairs:
+                    b.el("L", lo, hi, "LTW", "truss", "web", 1, f"Long truss {line} vertical F{i // lt_n + 1}", truss=True, group=grp)
+        # diagonals, Pratt: in each span between columns they slope down towards midspan (tension under gravity)
+        sup = [ys[j] for j in sorted(lt_keep)]
+        for i in range(len(top) - 1):
+            ym = (yp[i] + yp[i + 1]) / 2
+            ya = max(s_ for s_ in sup if s_ <= ym)
+            yb = min(s_ for s_ in sup if s_ >= ym)
+            a, z = (top[i], bot[i + 1]) if ym < (ya + yb) / 2 else (top[i + 1], bot[i])
+            b.el("L", a, z, "LTW", "truss", "web", 1, f"Long truss {line} diagonal", truss=True, group=grp)
 
 
 # ------------------------------------------------------------------ space truss
@@ -554,7 +679,11 @@ SPACE_DEFAULTS = {
     "sdl": 0.5, "live_load": 0.75, "standard": "EN1990",
     "member": {"shape": "pipe", "d": 0.0889, "t": 0.005}, "column": {"shape": "pipe", "d": 0.3239, "t": 0.01},
     "footing": {"B": 1.5, "L": 1.5, "t": 0.5}, "allowable_bearing": 200.0,
+    # longitudinal truss along the interior column lines (carries the roof trusses where interior columns are left out)
+    "long_truss": False, "long_truss_lines": None, "long_truss_columns": "ends", "long_truss_panels": 2, "long_truss_depth": None,
+    "long_chord": {"shape": "box", "b": 0.2, "h": 0.2, "t": 0.008}, "long_web": {"shape": "pipe", "d": 0.1143, "t": 0.005},
 }
+LONG_TRUSS_COLUMNS = ("ends", "alternate", "all")   # interior columns kept on a long-truss line: end frames, every 2nd frame, all
 
 
 def generate_space_truss(params: dict | None = None) -> dict:
