@@ -133,10 +133,10 @@ def test_steel_design_covers_the_long_truss_with_its_buckling_lengths():
 def test_bad_inputs_are_explained():
     with pytest.raises(ValueError, match="truss roof"):
         wh(roof="portal")
-    with pytest.raises(ValueError, match="at least 2 spans"):
+    with pytest.raises(ValueError, match="no interior column line"):
         generate_warehouse({"span": 20, "long_truss": True})
-    with pytest.raises(ValueError, match="not an interior column line"):
-        wh(long_truss_lines="A")
+    with pytest.raises(ValueError, match="not a column line"):
+        wh(long_truss_lines="D")
     with pytest.raises(ValueError, match="depth at least"):
         wh(roof_layout="continuous", long_truss_depth=1.0)
     with pytest.raises(ValueError, match="long_truss_columns"):
@@ -149,3 +149,25 @@ def test_three_spans_pick_one_line_and_api():
     with TestClient(app) as c:
         r = c.post("/api/generate", json={"type": "warehouse", **BASE, "long_truss": True})
         assert r.status_code == 200 and any(e.get("group") == "LT-B" for e in r.json()["elements"])
+
+
+@pytest.mark.parametrize("mode", ["all", "ends"])
+def test_side_wall_lines(mode):
+    """Long trusses on the side walls A and C as well as the interior line B (mono roof over both spans)."""
+    m = wh(roof="mono", roof_layout="continuous", long_truss_lines="A, B, C", long_truss_columns=mode)
+    groups = {e["group"] for e in m["elements"] if e.get("group")}
+    assert groups == {"LT-A", "LT-B", "LT-C"}
+    P = xyz(m)
+    for line, x in (("A", 0.0), ("C", 15.0)):
+        lt = [e for e in m["elements"] if e.get("group") == f"LT-{line}"]
+        assert all(abs(P[e["i"]][0] - x) < 1e-9 and abs(P[e["j"]][0] - x) < 1e-9 for e in lt)
+        chords = [e for e in lt if e["role"] == "chord"]
+        assert len(chords) == 2 * 4 * 2   # top and bottom, 4 bays x 2 panels
+    cols = {(round(P[e["i"]][0], 3), round(P[e["i"]][1], 3)) for e in m["elements"] if e["role"] == "column" and P[e["i"]][2] == 0}
+    assert len(cols) == (15 if mode == "all" else 6)
+    # no purlin left on the lines whose top chord replaces it, no wall brace on a missing column
+    assert not [e for e in m["elements"] if e["role"] == "purlin" and abs(P[e["i"]][0]) < 1e-9 and abs(P[e["j"]][0]) < 1e-9]
+    res = analyze(m)
+    ok(res)
+    d = steel_design(m)
+    assert all(d["members"][e["id"]]["status"] in ("ok", "fail") for e in m["elements"] if e.get("group"))

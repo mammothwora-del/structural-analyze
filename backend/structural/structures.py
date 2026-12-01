@@ -349,7 +349,8 @@ WAREHOUSE_DEFAULTS = {
     "chord": {"shape": "box", "b": 0.15, "h": 0.15, "t": 0.006}, "web": {"shape": "pipe", "d": 0.0761, "t": 0.004},
     "purlin": {"shape": "box", "b": 0.1, "h": 0.15, "t": 0.004}, "brace": {"shape": "pipe", "d": 0.0603, "t": 0.004},
     "footing": {"B": 1.5, "L": 1.5, "t": 0.5}, "allowable_bearing": 200.0,
-    # longitudinal truss along the interior column lines (carries the roof trusses where interior columns are left out)
+    # longitudinal truss along column lines (default: the interior lines; side-wall lines when named). It carries the
+    # roof trusses where columns are left out
     "long_truss": False, "long_truss_lines": None, "long_truss_columns": "ends", "long_truss_panels": 2, "long_truss_depth": None,
     "long_chord": {"shape": "box", "b": 0.2, "h": 0.2, "t": 0.008}, "long_web": {"shape": "pipe", "d": 0.1143, "t": 0.005},
 }
@@ -432,13 +433,14 @@ def generate_warehouse(params: dict | None = None) -> dict:
     if p.get("long_truss"):
         if portal:
             raise ValueError("A longitudinal truss needs a truss roof: a portal frame has no truss depth at the interior columns.")
-        names = [chr(65 + c) for c in range(1, ns)]
-        if not names:
-            raise ValueError("A longitudinal truss runs along an interior column line: the warehouse needs at least 2 spans.")
+        names = [chr(65 + c) for c in range(ns + 1)]   # any column line: interior lines and the two side walls
         raw = p.get("long_truss_lines")
         want = [str(v).strip().upper() for v in (raw if isinstance(raw, (list, tuple)) else str(raw or "").replace(",", " ").split())]
+        if not want and ns < 2:
+            raise ValueError("A single-span warehouse has no interior column line: name the side-wall lines for the "
+                             "longitudinal truss (A, B).")
         if bad := [w_ for w_ in want if w_ not in names]:
-            raise ValueError(f"Long truss line {', '.join(bad)} is not an interior column line (interior lines: {', '.join(names)}).")
+            raise ValueError(f"Long truss line {', '.join(bad)} is not a column line (lines: {', '.join(names)}).")
         lt_lines = {ord(w_) - 65 for w_ in want} if want else set(range(1, ns))
         mode = p.get("long_truss_columns") or "ends"
         if mode not in LONG_TRUSS_COLUMNS:
@@ -571,6 +573,8 @@ def generate_warehouse(params: dict | None = None) -> dict:
     if p.get("wall_bracing"):
         for j in end_bays:
             for c in (0, len(xs_col) - 1):
+                if frames[j][("col", c)] is None or frames[j + 1][("col", c)] is None:
+                    continue   # a side-wall long truss with the column left out: no wall bracing in that bay
                 b.el("X", frames[j][("col", c)], frames[j + 1][("head", c)], S["brace"], "brace", "wall brace", 1, f"Wall brace bay {j + 1}", truss=True)
                 b.el("X", frames[j + 1][("col", c)], frames[j][("head", c)], S["brace"], "brace", "wall brace", 1, f"Wall brace bay {j + 1}", truss=True)
     cases = _gravity_cases()
@@ -622,7 +626,7 @@ LT_CHORD_RELEASES = {"i": [0, 0, 0, 0, 0, 0], "j": [0, 0, 0, 1, 0, 0]}   # conti
 
 
 def _long_trusses(b, p, frames, ys, xs_col, lt_lines, lt_keep, lt_n, lt_geo, lt_w):
-    """Longitudinal Pratt trusses along interior column lines, between the frames (warehouse generator)."""
+    """Longitudinal Pratt trusses along column lines (interior or side wall), between the frames (warehouse generator)."""
     bay, nb = float(p["bay"]), len(ys) - 1
     for c in sorted(lt_lines):
         line, g, xc = chr(65 + c), lt_geo[c], xs_col[c]
