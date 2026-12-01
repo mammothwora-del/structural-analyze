@@ -1,4 +1,4 @@
-import type { BoqOptions, DeflectionLimits, Model } from "./types";
+import type { BoqOptions, DeflectionLimits, Model, ReportInfo } from "./types";
 import type { UnitSystem } from "./units";
 
 /** Project file (.sproj): the model plus the user's settings. Results are never saved: they are recalculated. */
@@ -11,7 +11,7 @@ export interface ProjectSettings {
   rcOptions?: { main_grade: string; tie_grade: string; cover: number };
   deflection?: { limits: Partial<DeflectionLimits>; wind_factor: number | null };
   boq?: BoqOptions;
-  report?: { engineer?: string; project?: string; lang?: "en" | "th" };
+  report?: Partial<ReportInfo>;
 }
 
 export interface ProjectFile {
