@@ -163,3 +163,9 @@ export interface BoqResult {
   by_type: { role: string; length: number; mass: number }[];
   totals: { steel_mass: number; steel_mass_total: number; steel_length: number; concrete_volume: number; cost: number | null; complete: boolean }; notes: string[];
 }
+
+/** Report title block, kept in the project file. style: the standard PDF or the Thai calculation sheet. */
+export interface ReportInfo {
+  engineer: string; project: string; lang?: "en" | "th";
+  style?: "pdf" | "calcsheet"; owner?: string; location?: string; license?: string; revision?: string; sheets?: "governing" | "none";
+}

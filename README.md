@@ -388,6 +388,20 @@ follows ACI 318-95 strength design; the equations use kgf, cm and ksc as in Thai
   report uses the bundled Sarabun font (SIL Open Font License, `backend/structural/fonts/`) with HarfBuzz text shaping
   (`uharfbuzz`) so tone marks sit correctly; headings, tables, check names and the limitations are in Thai, while
   numbers, clause numbers and the design modules' notes stay as calculated, in English. Dates use the Buddhist era.
+- **Thai calculation sheet** (*Export → PDF calculation report → รายการคำนวณ*): spreadsheet-style pages in Thai, like a
+  hand calculation in Excel. Each page has a Project / Owner / Location / Engineer / Date header block, grey numbered
+  section bars and rows of "item | symbol | = | value | unit | ✓". Yellow cells are inputs or assumptions, green numbers
+  come from the analysis and black numbers are worked out on the page. Units are kg, cm and ksc. Pages:
+  - cover with a drawing of the model and the project, owner, engineer, licence number and revision fields;
+  - contents and a design summary (critical member of every section, deflection groups);
+  - criteria (materials, codes, deflection limits), loads (inputs, wind, load-case totals) and combinations;
+  - support reactions with an equilibrium check;
+  - a member sheet for the critical member of every steel section (section, K and Lb, compression, tension, flexure,
+    shear, H1 interaction) and every RC section (each check with its details);
+  - deflection and drift, and a section property table.
+  Long tables continue on the next page. The server re-runs the analysis and designs and returns one HTML file with the
+  Sarabun font inside. It opens in a new tab; its Print button saves it as PDF (A4, Background graphics on). Base plates,
+  anchor bolts and footings are not in it, because the program does not check them.
 - **Verification**: `tests/test_dxf_import.py` (units, merging, T-junctions, 3D crossings, brace releases, errors) and
   `tests/test_report.py` (the utilisations and reactions printed match the calculation in English and Thai, the API endpoints). 172 tests.
 

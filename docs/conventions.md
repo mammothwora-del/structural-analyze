@@ -215,3 +215,9 @@ The integrated values at end j are checked against the FE nodal solution (`end_c
   uharfbuzz (refused with a clear message if it is not installed). Thai words cannot be split inside a word, so table
   columns are widened to the longest Thai header word.
   Forces in kN, moments in kN·m; combination results are linear sums of the load-case results.
+- Thai calculation sheet (`structural/calcsheet.py`, POST /api/report/calcsheet): one HTML document, fonts embedded as
+  base64, A4 pages of fixed height printed by the browser (`@page { size: A4; margin: 0 }`). Long tables are split
+  (30 rows per page; 26 on the summary). Units: 1 kN = 101.97 kg, 1 ksc = 98.0665 kN/m². Member sheets show the values
+  of the steel and RC design results (capacities, KL/r, Fe, Fcr, Mp, Lp, Lr, Cb, H1 ratios) without recalculating them;
+  only the labels with formulas (for example Fcr = 0.877 Fe when KL/r > 4.71√(E/Fy)) are chosen on the page from those
+  values. Colours: yellow + blue = INPUT/ASSUMED, green = CALCULATED by the FEM, black = CALCULATED on the page.

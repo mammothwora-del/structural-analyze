@@ -214,6 +214,23 @@ def make_report(req: dict):
                     headers={"Content-Disposition": f'attachment; filename="{name}-report{"-th" if req.get("lang") == "th" else ""}.pdf"'})
 
 
+@app.post("/api/report/calcsheet")
+def make_calcsheet(req: dict):
+    """{"model": {...}, "info": {"title", "project", "owner", "location", "engineer", "license", "revision", "date"},
+     "steel_code": "", "rc_options": {...}, "deflection": {...}, "sheets": "governing" | "none"}
+
+    Thai calculation sheet report as one HTML document (the browser prints it to PDF). Re-runs analysis and designs."""
+    from .calcsheet import CalcSheetError, build_calcsheet
+    try:
+        doc = build_calcsheet(req["model"], req.get("info"), req.get("steel_code") or None, req.get("rc_options"),
+                              req.get("deflection") or None, req.get("sheets") or "governing")
+    except (ModelError, CalcSheetError) as exc:
+        raise HTTPException(422, str(exc)) from exc
+    except (KeyError, ValueError, IndexError, TypeError) as exc:
+        raise HTTPException(400, f"Invalid request: {exc!r}") from exc
+    return Response(doc, media_type="text/html; charset=utf-8")
+
+
 # Serve the built frontend (frontend/dist) when present.
 _dist = Path(__file__).resolve().parents[2] / "frontend" / "dist"
 if _dist.exists():

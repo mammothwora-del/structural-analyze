@@ -130,9 +130,31 @@ function ReportDialog({ onDone }: { onDone: () => void }) {
   const [stabLoad, setStabLoad] = useState(ulsCombos[0]?.id ?? model.load_cases[0]?.id ?? "");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const sheet = info.style === "calcsheet";
   const run = async () => {
     setBusy(true); setErr(null);
     s.set({ reportInfo: info });
+    if (sheet) {
+      // open the tab now (inside the click) so pop-up blockers allow it, then fill it when the server answers
+      const tab = window.open("", "_blank");
+      if (tab) tab.document.write('<p style="font-family:sans-serif;padding:24px">กำลังคำนวณและจัดหน้ารายการคำนวณ…</p>');
+      try {
+        const doc = await api.calcSheet({
+          model, steel_code: s.steelCode || undefined, rc_options: s.rcOptions, deflection: s.deflSettings, sheets: info.sheets ?? "governing",
+          info: { title, project: info.project || title, owner: info.owner, location: info.location, engineer: info.engineer, license: info.license, revision: info.revision },
+        });
+        const url = URL.createObjectURL(new Blob([doc], { type: "text/html" }));
+        if (tab) tab.location.href = url; else download(`${safeName(title)}-calc-sheet.html`, doc);
+        s.set({ log: [...useStore.getState().log, `Calculation sheet (Thai) created${tab ? " in a new tab: use its Print button to save it as PDF" : " and downloaded as HTML (pop-up blocked)"}. The server re-ran the analysis and the designs for it.`] });
+        onDone();
+      } catch (e) {
+        tab?.close();
+        setErr((e as Error).message);
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
     try {
       const canvas = image ? document.querySelector<HTMLCanvasElement>("main canvas") : null;
       const pdf = await api.report({
@@ -152,11 +174,26 @@ function ReportDialog({ onDone }: { onDone: () => void }) {
   const code = CODE_OPTIONS.find(([k]) => k === s.steelCode)?.[1] ?? "from the model's standard";
   return (
     <>
+      <div className="text-ink-400">Report style</div>
+      <div className="mt-0.5">
+        <div className="flex rounded border border-ink-700 overflow-hidden mb-2">
+          {([["pdf", "Standard report (PDF)"], ["calcsheet", "รายการคำนวณ (Thai calculation sheet)"]] as const).map(([k, l]) => (
+            <button key={k} type="button" onClick={() => setInfo({ ...info, style: k })}
+              className={`flex-1 py-1 ${(info.style ?? "pdf") === k ? "bg-accent text-ink-950 font-semibold" : "text-ink-300 hover:bg-ink-800"}`}>{l}</button>
+          ))}
+        </div>
+      </div>
       <div className="grid grid-cols-2 gap-2 mb-3">
         <div className="col-span-2"><Field label="Report title"><input className="input" value={title} onChange={(e) => setTitle(e.target.value)} /></Field></div>
         <Field label="Project"><input className="input" value={info.project} placeholder={model.name} onChange={(e) => setInfo({ ...info, project: e.target.value })} /></Field>
         <Field label="Engineer"><input className="input" value={info.engineer} onChange={(e) => setInfo({ ...info, engineer: e.target.value })} /></Field>
-        <div className="col-span-2">
+        {sheet && (<>
+          <Field label="Owner"><input className="input" value={info.owner ?? ""} onChange={(e) => setInfo({ ...info, owner: e.target.value })} /></Field>
+          <Field label="Location"><input className="input" value={info.location ?? ""} onChange={(e) => setInfo({ ...info, location: e.target.value })} /></Field>
+          <Field label="Licence no. (ทะเบียนเลขที่)"><input className="input" value={info.license ?? ""} onChange={(e) => setInfo({ ...info, license: e.target.value })} /></Field>
+          <Field label="Revision"><input className="input" value={info.revision ?? ""} placeholder="R0" onChange={(e) => setInfo({ ...info, revision: e.target.value })} /></Field>
+        </>)}
+        {!sheet && <div className="col-span-2">
           <Field label="Language">
             <div className="flex rounded border border-ink-700 overflow-hidden">
               {([["en", "English"], ["th", "ภาษาไทย (Thai)"]] as const).map(([k, l]) => (
@@ -166,8 +203,22 @@ function ReportDialog({ onDone }: { onDone: () => void }) {
             </div>
           </Field>
           {info.lang === "th" && <div className="mt-1 text-ink-500">Headings, tables and check names in Thai (Sarabun font). Numbers, clause numbers and the design notes stay as calculated, in English.</div>}
-        </div>
+        </div>}
       </div>
+      {sheet ? (
+        <div className="mb-3 space-y-2">
+          <label className="flex items-center gap-2 cursor-pointer">
+            <input type="checkbox" checked={(info.sheets ?? "governing") === "governing"} onChange={(e) => setInfo({ ...info, sheets: e.target.checked ? "governing" : "none" })} />
+            <span>Member calculation pages for the critical member of every section</span>
+          </label>
+          <p className="text-ink-500">
+            Spreadsheet-style pages in Thai, kg / cm units: cover, contents, design summary, criteria, loads, combinations, support
+            reactions, member sheets, deflection and drift, section table. Yellow = input or assumed, green = from the analysis, black =
+            worked out on the page. The server re-runs the analysis and the designs. It opens in a new tab: press its Print button
+            and choose "Save as PDF" (A4, Background graphics on).
+          </p>
+        </div>
+      ) : (<>
       <div className="panel-title mb-1">Contents</div>
       <div className="space-y-1 mb-2">
         {PARTS.map(([k, label]) => (
@@ -197,10 +248,11 @@ function ReportDialog({ onDone }: { onDone: () => void }) {
         calculated at the time of printing. Each part is labelled INPUT, ASSUMED or CALCULATED. The report does not state that
         the structure is safe or code-compliant. Steel code and RC options are the ones set in Design mode.
       </p>
+      </>)}
       {err && <div className="mb-3 rounded border border-red-500/40 bg-red-500/10 p-2 text-red-200">{err}</div>}
       <div className="flex justify-end gap-2">
         <button className="btn" onClick={onDone}>Cancel</button>
-        <button className="btn-primary" disabled={busy} onClick={run}>{busy ? "Calculating and writing the PDF…" : "Create PDF"}</button>
+        <button className="btn-primary" disabled={busy} onClick={run}>{busy ? (sheet ? "Calculating…" : "Calculating and writing the PDF…") : sheet ? "Open calculation sheet" : "Create PDF"}</button>
       </div>
     </>
   );

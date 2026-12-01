@@ -2,7 +2,7 @@ import { create } from "zustand";
 import { api } from "./lib/api";
 import type { PathDir, TraceResult } from "./lib/loadpath";
 import type { ShellComp } from "./lib/shells";
-import type { BoqOptions, BucklingResult, DeflectionLimits, DeflectionResult, ForceComp, Load, Mode, Model, PDeltaResult, RcDesignResult, Results, SteelDesignResult } from "./lib/types";
+import type { BoqOptions, ReportInfo, BucklingResult, DeflectionLimits, DeflectionResult, ForceComp, Load, Mode, Model, PDeltaResult, RcDesignResult, Results, SteelDesignResult } from "./lib/types";
 import { U, type UnitSystem } from "./lib/units";
 import { download } from "./lib/download";
 import { projectFile, readProjectFile, safeName } from "./lib/project";
@@ -64,7 +64,7 @@ interface State {
   rcError: string | null;
   dialog: null | "dxf" | "report" | "wind" | "boq";
   boqSettings: BoqOptions;
-  reportInfo: { engineer: string; project: string; lang?: "en" | "th" };
+  reportInfo: ReportInfo;
   set: (p: Partial<State>) => void;
   /** select these members (replacing the selection, or added to it) */
   selectMembers: (ids: string[], add?: boolean) => void;
@@ -242,7 +242,7 @@ export const useStore = create<State>((set, get) => ({
         ...(settings.rcOptions ? { rcOptions: settings.rcOptions } : {}),
         deflSettings: settings.deflection ?? { limits: {}, wind_factor: null },
         boqSettings: settings.boq ?? { allowance: 0, currency: "THB", prices: {}, concrete_price: null },
-        reportInfo: { engineer: settings.report?.engineer ?? "", project: settings.report?.project ?? "", lang: settings.report?.lang },
+        reportInfo: { engineer: "", project: "", ...settings.report },
         log: [...get().log, `Opened ${fileName}: "${model.name}", ${model.elements.length} members, ${model.nodes.length} nodes${savedAt ? ` (saved ${new Date(savedAt).toLocaleString()})` : ""}. Run the analysis to calculate results.`],
       });
     } catch (e) {

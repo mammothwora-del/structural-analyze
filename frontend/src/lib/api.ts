@@ -22,6 +22,14 @@ async function postBlob(path: string, body: unknown): Promise<Blob> {
   return r.blob();
 }
 
+export interface CalcSheetRequest {
+  model: Model;
+  info: { title?: string; project?: string; owner?: string; location?: string; engineer?: string; license?: string; revision?: string };
+  steel_code?: string;
+  rc_options?: Record<string, unknown>;
+  deflection?: { limits: Partial<DeflectionLimits>; wind_factor: number | null };
+  sheets?: "governing" | "none";
+}
 export interface DxfOptions { units: string; material: "steel" | "concrete"; support: "fixed" | "pinned"; standard: string; tol: number; name: string; connect_crossings: boolean }
 export interface ReportRequest {
   model: Model;
@@ -61,5 +69,6 @@ export const api = {
   rcDesign: (model: Model, options: Record<string, unknown>) => post<RcDesignResult>("/api/design/rc", { model, options }),
   importDxf: (dxf: string, options: Partial<DxfOptions>) => post<Model>("/api/import/dxf", { dxf, options }),
   report: (req: ReportRequest) => postBlob("/api/report", req),
+  calcSheet: (req: CalcSheetRequest) => postBlob("/api/report/calcsheet", req),
   health: async () => { try { const r = await fetch(`${BASE}/api/health`); return r.ok; } catch { return false; } },
 };
