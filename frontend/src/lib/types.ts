@@ -34,6 +34,8 @@ export interface Model {
   generator?: Record<string, unknown>;
   notes?: string[];
   wind?: Record<string, unknown>;
+  /** connection sizes (INPUT) for the base plate and truss-to-column checks (backend connections.py); lengths m, MPa */
+  connections?: { base_plate?: Partial<BasePlateInput>; truss_column?: Partial<TrussColumnInput> };
 }
 
 export interface Stations {
@@ -168,4 +170,22 @@ export interface BoqResult {
 export interface ReportInfo {
   engineer: string; project: string; lang?: "en" | "th";
   style?: "pdf" | "calcsheet"; owner?: string; location?: string; license?: string; revision?: string; sheets?: "governing" | "none";
+}
+
+/** Connection checks (backend connections.py). Lengths m, stresses MPa. */
+export interface BasePlateInput {
+  Bx: number; By: number; t: number; fy: number; fu: number; bolt_d: number; nx: number; ny: number; gx: number; gy: number;
+  bolt_fy: number; bolt_fu: number; hef: number; eh: number; grout: number; fc: number; pedestal: { bx: number; by: number; h: number } | null;
+  weld: number; FEXX: number;
+}
+export interface TrussColumnInput { weld: number; FEXX: number; cap_t: number; corner_r: number | null }
+export interface ConnCheck { name: string; clause: string; demand: number; capacity: number; unit: string; ratio: number; combo: string; kind: string; note: string }
+export interface ConnFlag { level: "error" | "warn" | "info"; text: string }
+export interface ConnItem { node: string; status: "ok" | "fail" | "not_covered"; util: number | null; checks: ConnCheck[]; flags: ConnFlag[] }
+export interface BasePlateResult extends ConnItem { label: string; column: string; section: string; support?: string; geometry?: Record<string, number | string> }
+export interface JointResult extends ConnItem { kind: "side" | "cap"; column: string; column_section: string; chords: string[]; groups: string[]; x: number; y: number; z: number }
+export interface ConnSummary { n: number; ok: number; fail: number; not_covered: number; max_util: number | null }
+export interface ConnectionResult {
+  inputs: { base_plate: BasePlateInput; truss_column: TrussColumnInput }; combinations: string[];
+  base_plates: BasePlateResult[]; joints: JointResult[]; summary: { base_plates: ConnSummary; joints: ConnSummary }; notes: string[];
 }

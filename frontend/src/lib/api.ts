@@ -1,4 +1,4 @@
-import type { BoqOptions, BoqResult, BucklingResult, WindParams, WindSummary, DeflectionLimits, DeflectionResult, Model, PDeltaResult, RcDesignResult, Results, SteelCatalog, SteelDesignResult, SuggestResult } from "./types";
+import type { BoqOptions, BoqResult, ConnectionResult, BucklingResult, WindParams, WindSummary, DeflectionLimits, DeflectionResult, Model, PDeltaResult, RcDesignResult, Results, SteelCatalog, SteelDesignResult, SuggestResult } from "./types";
 
 const BASE = (import.meta as unknown as { env: Record<string, string> }).env.VITE_API_URL ?? "";
 
@@ -56,6 +56,7 @@ export const api = {
     deflection?: { limits: Partial<DeflectionLimits>; wind_factor: number | null }) =>
     post<SuggestResult>("/api/design/steel/suggest", { model, code, target, groups, limit_slenderness,
       ...(deflection ? { check_deflection: true, limits: deflection.limits, wind_factor: deflection.wind_factor } : {}) }),
+  connections: (model: Model) => post<ConnectionResult>("/api/design/connections", { model }),
   boq: (model: Model, options: BoqOptions) => post<BoqResult>("/api/boq", { model, options }),
   boqXlsx: (model: Model, options: BoqOptions) => postBlob("/api/boq/xlsx", { model, options }),
   wind: (model: Model, params: Partial<WindParams>) => post<{ model: Model; summary: WindSummary }>("/api/loads/wind", { model, params }),

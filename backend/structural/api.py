@@ -153,6 +153,19 @@ def run_boq_xlsx(req: dict):
                     headers={"Content-Disposition": f'attachment; filename="{name}-BOQ.xlsx"'})
 
 
+@app.post("/api/design/connections")
+def run_connections(req: dict):
+    """{"model": {... "connections": {"base_plate": {...}, "truss_column": {...}}}} -> base plate and truss-to-column
+    joint checks for every ultimate combination (sizes are the user's input; see connections.py)."""
+    from .connections import connection_checks
+    try:
+        return _r(connection_checks(req["model"]))
+    except ModelError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    except (KeyError, ValueError, IndexError, TypeError) as exc:
+        raise HTTPException(400, f"Connection checks could not be run: {exc}") from exc
+
+
 @app.get("/api/sections/catalog")
 def section_catalog():
     """Standard steel section sizes (nominal dimensions in m, area in m², mass in kg/m)."""

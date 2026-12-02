@@ -62,7 +62,7 @@ interface State {
   rcOptions: { main_grade: string; tie_grade: string; cover: number };
   rcBusy: boolean;
   rcError: string | null;
-  dialog: null | "dxf" | "report" | "wind" | "boq";
+  dialog: null | "dxf" | "report" | "wind" | "boq" | "connections";
   boqSettings: BoqOptions;
   reportInfo: ReportInfo;
   set: (p: Partial<State>) => void;

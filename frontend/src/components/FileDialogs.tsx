@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { BoqDialog } from "./BoqDialog";
+import { ConnectionsDialog } from "./ConnectionsDialog";
 import { WindDialog } from "./WindDialog";
 import { api, type DxfOptions } from "../lib/api";
 import { download } from "../lib/download";
@@ -31,6 +32,7 @@ export function FileDialogs() {
   if (dialog === "dxf") return <Modal title="Import DXF wireframe" onClose={close}><DxfDialog onDone={close} /></Modal>;
   if (dialog === "wind") return <Modal title="Wind loads: DPT 1311-50 (low-rise buildings)" onClose={close} wide><WindDialog onDone={close} /></Modal>;
   if (dialog === "boq") return <Modal title="Quantities and cost (BOQ)" onClose={close} wide><BoqDialog onDone={close} /></Modal>;
+  if (dialog === "connections") return <Modal title="Connections: base plates (J-bolts) and truss-to-column joints" onClose={close} wide><ConnectionsDialog onDone={close} /></Modal>;
   if (dialog === "report") return <Modal title="PDF calculation report" onClose={close}><ReportDialog onDone={close} /></Modal>;
   return null;
 }
