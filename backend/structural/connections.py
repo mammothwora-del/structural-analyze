@@ -631,8 +631,12 @@ def connection_checks(model: dict, results: dict | None = None) -> dict:
         "Gusset plates, web member welds and bolted splices are not checked.",
         "Weld strength 0.60 FEXX on the throat 0.707 w; the directional strength increase is not used (conservative).",
     ]
+    from .foundations import pile_checks
+    piles = pile_checks(model, res)
+    inp = {**inp, "piles": piles["inputs"], "slab": piles["slab"], "details": piles["details"]}
     return {"inputs": inp, "combinations": [c for c, _ in combos], "base_plates": bases, "joints": joints,
-            "summary": {"base_plates": summary(bases), "joints": summary(joints)}, "notes": notes}
+            "piles": piles, "summary": {"base_plates": summary(bases), "joints": summary(joints), "piles": piles["summary"]},
+            "notes": notes}
 
 
 def _main_util(cases, col, fac, sec, mat, nid, xyz):

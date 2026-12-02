@@ -35,7 +35,7 @@ export interface Model {
   notes?: string[];
   wind?: Record<string, unknown>;
   /** connection sizes (INPUT) for the base plate and truss-to-column checks (backend connections.py); lengths m, MPa */
-  connections?: { base_plate?: Partial<BasePlateInput>; truss_column?: Partial<TrussColumnInput> };
+  connections?: { base_plate?: Partial<BasePlateInput>; truss_column?: Partial<TrussColumnInput>; piles?: Partial<PileInput>; slab?: Partial<SlabInput>; details?: Partial<DetailSwitches> };
 }
 
 export interface Stations {
@@ -185,7 +185,19 @@ export interface ConnItem { node: string; status: "ok" | "fail" | "not_covered";
 export interface BasePlateResult extends ConnItem { label: string; column: string; section: string; support?: string; geometry?: Record<string, number | string> }
 export interface JointResult extends ConnItem { kind: "side" | "cap"; column: string; column_section: string; chords: string[]; groups: string[]; x: number; y: number; z: number }
 export interface ConnSummary { n: number; ok: number; fail: number; not_covered: number; max_util: number | null }
+/** Piles under the footings (backend foundations.py): sizes m, safe load kN per pile (null = not given, loads not checked). */
+export interface PileInput { enabled: boolean; shape: "hexagon" | "square" | "round" | "I"; size: number; length: number; n: number; spacing: number;
+  safe_load: number | null; wind_increase: number; concrete_density: number }
+/** Slab-on-grade drawing inputs (not analysed). */
+export interface SlabInput { enabled: boolean; t: number; mesh_d: number; mesh_s: number; bar: string; bar_n: number; bar_L: number; isolation_joint: boolean; subbase: number }
+export interface DetailSwitches { base_plate: boolean; truss_joints: boolean; piles: boolean; slab: boolean }
+export interface PileRow { combo: string; N: number; Mx: number; My: number; loads: number[]; max: number; min: number; allow: number | null; ratio: number | null }
+export interface PileFooting { node: string; label: string; footing: { B: number; L: number; t: number }; footing_weight: number;
+  status: "ok" | "fail" | "not_checked"; util: number | null; governing: PileRow | null; rows: PileRow[]; flags: ConnFlag[] }
+export interface PileResult { inputs: PileInput; layout: [number, number][]; combinations: string[]; footings: PileFooting[]; notes: string[];
+  summary: { n: number; ok: number; fail: number; not_checked: number; max_util: number | null; max_load: number | null } }
 export interface ConnectionResult {
-  inputs: { base_plate: BasePlateInput; truss_column: TrussColumnInput }; combinations: string[];
-  base_plates: BasePlateResult[]; joints: JointResult[]; summary: { base_plates: ConnSummary; joints: ConnSummary }; notes: string[];
+  inputs: { base_plate: BasePlateInput; truss_column: TrussColumnInput; piles: PileInput; slab: SlabInput; details: DetailSwitches }; combinations: string[];
+  base_plates: BasePlateResult[]; joints: JointResult[]; piles: PileResult;
+  summary: { base_plates: ConnSummary; joints: ConnSummary; piles: PileResult["summary"] }; notes: string[];
 }
