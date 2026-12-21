@@ -39,6 +39,7 @@ DEFAULTS = {
     "standard": "EN1990",
     "slab_model": "shell",           # 'shell' (FEM plate/shell) | 'tributary' (45-degree assumption)
     "mesh_size": 1.0,                # m, target shell element size
+    "mesh_grading": True,            # h/4 and h/2 elements next to the panel edges (beam lines)
     "walls": "none",                 # 'none' | 'x' (walls in the XZ plane on the two outer Y lines) | 'xy'
     "wall_thickness": 0.2,
     "bracing": "none",               # 'none' | 'x' | 'diagonal'  (steel braces in the end bays of the outer frames)
@@ -317,6 +318,7 @@ def generate_building(params: dict | None = None) -> dict:
         "settings": {"standard": p["standard"], "allowable_bearing": p["allowable_bearing"],
                      "stress_limit_concrete": 0.6 * MATERIALS.get(p["column"].get("material", "C30/37"), {}).get("fck", 30) * 1000,
                      "slab_model": p.get("slab_model", "shell"), "mesh_size": float(p.get("mesh_size", 1.0)),
+                     "mesh_grading": bool(p.get("mesh_grading", True)),
                      "stress_limit_steel": 355000.0},
         "grid": {"x": [{"name": n, "pos": v} for n, v in zip(xg, xs)],
                  "y": [{"name": n, "pos": v} for n, v in zip(yg, ys)],

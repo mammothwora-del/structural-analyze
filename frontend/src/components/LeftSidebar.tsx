@@ -324,7 +324,7 @@ function BuildingGen() {
   const [p, setP] = useState({
     x: [6, 6, 6], y: [5, 5], h: [4, 3.5, 3.5, 3.5], colB: 0.4, colH: 0.4, mbB: 0.3, mbH: 0.6, sbB: 0.25, sbH: 0.45,
     sec: "y", slab: 0.18, sdl: 1.5, ll: 3.0, rll: 1.0, support: "fixed", fB: 2.0, fT: 0.6, wind: 1.0, cs: 0.08, mat: "C30/37", standard: "EN1990", qa: 250,
-    slabModel: "shell", mesh: 1.0, walls: "none", wallT: 0.2, bracing: "none",
+    slabModel: "shell", mesh: 1.0, grade: true, walls: "none", wallT: 0.2, bracing: "none",
   });
   const [lists, setLists] = useState<Record<string, string>>({});
   const listText = (k: "x" | "y" | "h") => lists[k + u.sys] ?? p[k].map((v) => +u.c("length", v).toFixed(3)).join(", ");
@@ -340,7 +340,7 @@ function BuildingGen() {
     secondary_beam: { shape: "rect", b: p.sbB, h: p.sbH, material: p.mat },
     secondary_beams: p.sec, slab_thickness: p.slab, sdl: p.sdl, live_load: p.ll, roof_live_load: p.rll,
     support: p.support, footing: { B: p.fB, L: p.fB, t: p.fT }, wind_pressure: p.wind, seismic_cs: p.cs, standard: p.standard, allowable_bearing: p.qa,
-    slab_model: p.slabModel, mesh_size: p.mesh, walls: p.walls, wall_thickness: p.wallT, bracing: p.bracing,
+    slab_model: p.slabModel, mesh_size: p.mesh, mesh_grading: p.grade, walls: p.walls, wall_thickness: p.wallT, bracing: p.bracing,
   };
   const run = () => generate(params);
   const listInput = (k: "x" | "y" | "h") => (
@@ -397,7 +397,10 @@ function BuildingGen() {
           <option value="none">none</option><option value="x">X-bracing</option><option value="diagonal">single diagonal</option>
         </select>
       </F>
-      {(p.slabModel === "shell" || p.walls !== "none") && <F label={`Shell mesh size (${L})`} hint="smaller = more accurate, slower">{num("mesh", "length")}</F>}
+      {(p.slabModel === "shell" || p.walls !== "none") && <>
+        <F label={`Shell mesh size (${L})`} hint="smaller = more accurate, slower">{num("mesh", "length")}</F>
+        <label className="flex items-center gap-2 text-[11px] mb-2"><input type="checkbox" className="accent-sky-400" checked={p.grade} onChange={(e) => setP({ ...p, grade: e.target.checked })} />Finer mesh next to beams (¼ and ½ size)</label>
+      </>}
       <div className="panel-title mt-3 mb-2">Foundations</div>
       <div className="grid grid-cols-2 gap-x-2">
         <F label="Support"><select className="input" value={p.support} onChange={(e) => setP({ ...p, support: e.target.value })}><option value="fixed">fixed</option><option value="pinned">pinned</option></select></F>
@@ -597,7 +600,7 @@ function HouseGen() {
     colB: 0.2, colH: 0.2, bB: 0.2, bH: 0.4, gbB: 0.2, gbH: 0.4, mat: "TH-fc240", slab: 0.1,
     rH: 0.1, rB: 0.05, rT: 0.0023, hH: 0.15, hB: 0.05, hT: 0.0032, gH: 0.1, gB: 0.1, gT: 0.0032, pH: 0.1, pB: 0.1, pT: 0.0032, uH: 0.05, uB: 0.05, uT: 0.0023,
     sdl: 100 * KGM2, ll: 150 * KGM2, bll: 150 * KGM2, rsdl: 70 * KGM2, rll: 30 * KGM2, frll: 100 * KGM2, wall: 180 * KGM2, walls_on: "perimeter",
-    support: "fixed", fB: 1.2, fT: 0.4, qa: 100, wind: 0.5, cs: 0, standard: "TH", slabModel: "shell", mesh: 1.0, floating: "",
+    support: "fixed", fB: 1.2, fT: 0.4, qa: 100, wind: 0.5, cs: 0, standard: "TH", slabModel: "shell", mesh: 0.5, grade: true, floating: "",
   });
   const nx = p.x.length, ny = p.y.length, ns = p.h.length;
   const [rawMaps, setMaps] = useState<string[][]>([["###", "o##", "###"], ["##.", "o#.", "##."]]);
@@ -626,7 +629,7 @@ function HouseGen() {
     rafter: box(p.rH, p.rB, p.rT), hip: box(p.hH, p.hB, p.hT), ridge_beam: box(p.gH, p.gB, p.gT), post: box(p.pH, p.pB, p.pT), purlin: box(p.uH, p.uB, p.uT),
     slab_thickness: p.slab, sdl: p.sdl, live_load: p.ll, balcony_live_load: p.bll, roof_sdl: p.rsdl, roof_live_load: p.rll, flat_roof_live_load: p.frll,
     wall_load: p.wall, walls_on: p.walls_on, support: p.support, footing: { B: p.fB, L: p.fB, t: p.fT }, allowable_bearing: p.qa,
-    wind_pressure: p.wind, seismic_cs: p.cs, standard: p.standard, slab_model: p.slabModel, mesh_size: p.mesh,
+    wind_pressure: p.wind, seismic_cs: p.cs, standard: p.standard, slab_model: p.slabModel, mesh_size: p.mesh, mesh_grading: p.grade,
   };
   const L = u.u("length"), D = u.u("dim"), A = u.u("areaLoad");
   const xNames = Array.from({ length: nx + 1 }, (_, i) => String(i + 1));
@@ -699,6 +702,8 @@ function HouseGen() {
         <F label="Slab t">{num("slab", "dim")}</F>
         <F label="Slab analysis"><select className="input" value={p.slabModel} onChange={(e) => setP({ ...p, slabModel: e.target.value })}><option value="shell">Shell FEM</option><option value="tributary">Tributary (45°)</option></select></F>
       </div>
+      {p.slabModel === "shell" && <F label={`Shell mesh size (${L})`} hint="smaller = more accurate, slower">{num("mesh", "length")}</F>}
+      {p.slabModel === "shell" && <label className="flex items-center gap-2 text-[11px] mb-2"><input type="checkbox" className="accent-sky-400" checked={p.grade} onChange={(e) => setP({ ...p, grade: e.target.checked })} />Finer mesh next to beams (¼ and ½ size)</label>}
       <div className="panel-title mt-3 mb-2">Roof steel, box sections ({D}, {STEEL_FOR[p.standard]})</div>
       {steelRow("Rafter", "rH", "rB", "rT")}
       {steelRow("Hip / valley", "hH", "hB", "hT")}

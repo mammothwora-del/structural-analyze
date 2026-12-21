@@ -44,7 +44,8 @@ def analyze(model: dict, n_stations: int = 11) -> dict:
     if meta:
         nw = sum(1 for g in meta["groups"].values() if g["kind"] == "wall")
         log.append(f"Shell mesh: {len(fe_model['shells'])} elements ({len(meta['groups']) - nw} slab and {nw} wall panels), "
-                   f"target size {meta['mesh_size']:g} m, {len(meta['mesh_nodes'])} new nodes; "
+                   f"target size {meta['mesh_size']:g} m"
+                   f"{' (h/4, h/2 next to panel edges)' if meta['mesh_grading'] else ''}, {len(meta['mesh_nodes'])} new nodes; "
                    f"{len(meta['split'])} members split at mesh nodes.")
     fm = FrameModel(fe_model)
     warnings += fm.warnings

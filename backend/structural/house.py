@@ -97,7 +97,8 @@ HOUSE_DEFAULTS = {
     "seismic_cs": 0.0,
     "standard": "TH",
     "slab_model": "shell",
-    "mesh_size": 1.0,
+    "mesh_size": 0.5,                # m, target shell element size (docs/conventions.md, "Shell mesh size")
+    "mesh_grading": True,            # h/4 and h/2 elements next to the panel edges (beam lines)
 }
 
 ROOF_TYPES = ("hip", "gable", "shed", "flat")
@@ -573,7 +574,8 @@ def generate_house(params: dict | None = None) -> dict:
         "units": {"force": "kN", "length": "m"},
         "settings": {"standard": p["standard"], "allowable_bearing": p["allowable_bearing"],
                      "stress_limit_concrete": 0.6 * MATERIALS.get(conc, {}).get("fck", 24) * 1000,
-                     "slab_model": p.get("slab_model", "shell"), "mesh_size": float(p.get("mesh_size", 1.0)),
+                     "slab_model": p.get("slab_model", "shell"), "mesh_size": float(p["mesh_size"]),
+                     "mesh_grading": bool(p["mesh_grading"]),
                      "stress_limit_steel": 1000.0 * MATERIALS.get(steel, {}).get("fy", 245.0)},
         "grid": {"x": [{"name": n, "pos": v} for n, v in zip(xg, xs)],
                  "y": [{"name": n, "pos": v} for n, v in zip(yg, ys)],

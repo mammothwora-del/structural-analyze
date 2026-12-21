@@ -31,6 +31,10 @@ from .slabs import CONCRETE_DENSITY
 from .solver import element_releases
 
 TOL = 1e-6
+# A slab panel whose shell elements along its edges (where the beams are) are wider than COARSE_EDGE gets a
+# "coarse_mesh" warning (see docs/conventions.md, "Shell mesh size").
+COARSE_EDGE = 0.3                # m
+MIN_MESH = 0.1                   # m, smallest shell element size
 
 
 def _key(p):
@@ -53,11 +57,23 @@ def _axis_aligned(C: np.ndarray):
     return n, (a1, a2)
 
 
-def _subdivide(breaks, h):
+def _subdivide(breaks, h, graded=False):
+    """Mesh lines between consecutive breaks (panel edges), elements no longer than h.
+
+    graded: the first elements next to each break are h/4 and h/2 long (not below MIN_MESH), then equal elements of
+    at most h. Beams and columns sit on the panel edges, and the slab bends sharply next to them: a uniform coarse mesh
+    there makes the slab too stiff along the beam and the beam moments come out too low (docs/conventions.md)."""
+    layers = [s for s in (h / 4, h / 2) if s >= MIN_MESH - 1e-12] if graded else []
     out = []
     for a, b in zip(breaks[:-1], breaks[1:]):
-        m = max(1, math.ceil((b - a) / h - 1e-9))
-        out += [a + (b - a) * k / m for k in range(m)]
+        L = b - a
+        edge = list(layers)
+        while edge and L < 2 * sum(edge) + h / 2 - 1e-9:   # short interval: drop the larger layer first
+            edge.pop()
+        mid = L - 2 * sum(edge)
+        m = max(1, math.ceil(mid / h - 1e-9))
+        seg = edge + [mid / m] * m + edge[::-1]
+        out += list(a + np.concatenate([[0.0], np.cumsum(seg[:-1])]))
     out.append(breaks[-1])
     return np.array(out)
 
@@ -65,7 +81,8 @@ def _subdivide(breaks, h):
 def build_fe_model(model: dict, slabs_as_shells: bool):
     settings = model.get("settings", {})
     h = float(settings.get("mesh_size", 1.0) or 1.0)
-    h = min(max(h, 0.1), 10.0)
+    h = min(max(h, MIN_MESH), 10.0)
+    graded = bool(settings.get("mesh_grading", True))
     xyz = {n["id"]: np.array([n["x"], n["y"], n["z"]], dtype=float) for n in model["nodes"]}
     warnings = []
 
@@ -98,7 +115,7 @@ def build_fe_model(model: dict, slabs_as_shells: bool):
             _, (a1, a2) = p["aa"]
             for a in (a1, a2):
                 breaks[a].update(round(float(v), 6) for v in p["C"][:, a])
-    lines = [_subdivide(sorted(b), h) if len(b) > 1 else np.array(sorted(b)) for b in breaks]
+    lines = [_subdivide(sorted(b), h, graded) if len(b) > 1 else np.array(sorted(b)) for b in breaks]
 
     node_at = {_key(p): nid for nid, p in xyz.items()}
     new_nodes: dict[str, list] = {}
@@ -112,7 +129,7 @@ def build_fe_model(model: dict, slabs_as_shells: bool):
             new_nodes[nid] = [float(v) for v in p]
         return nid
 
-    shells, groups = [], {}
+    shells, groups, coarse = [], {}, []
     for p in panels:
         C = p["C"]
         normal = np.cross(C[2] - C[0], C[3] - C[1])
@@ -152,6 +169,20 @@ def build_fe_model(model: dict, slabs_as_shells: bool):
         groups[p["id"]] = {"kind": p["kind"], "t": p["t"], "nodes": gnodes, "quads": quads,
                            "shells": [s["id"] for s in shells[-len(quads):]]}
         p["grid_ids"] = ids
+        if p["kind"] == "slab":
+            g = grid
+            w = max(float(np.linalg.norm(g[1, 0] - g[0, 0])), float(np.linalg.norm(g[-1, 0] - g[-2, 0])),
+                    float(np.linalg.norm(g[0, 1] - g[0, 0])), float(np.linalg.norm(g[0, -1] - g[0, -2])))
+            if w > COARSE_EDGE + TOL:
+                coarse.append((w, p["id"]))
+    if coarse:
+        w, pid = max(coarse)
+        warnings.append({"level": "warning", "code": "coarse_mesh", "message": (
+            f"Coarse shell mesh along the beams: in {len(coarse)} slab panel(s) the shell elements next to the panel "
+            f"edges are wider than {COARSE_EDGE:.2f} m (widest: {w:.2f} m in {pid}). Beam moments next to such panels "
+            f"can come out too low: in convergence checks on 2-5 m slab panels, beam end moments were 5-17% low with "
+            f"0.5 m elements along the beams and within 2% with 0.25 m. Use a smaller mesh size or mesh grading "
+            f"(settings.mesh_grading) for design.")})
 
     out = copy.deepcopy(model)
     all_xyz = {**xyz, **{k: np.array(v) for k, v in new_nodes.items()}}
@@ -236,7 +267,7 @@ def build_fe_model(model: dict, slabs_as_shells: bool):
             g["axes"] = R.tolist()
         g.pop("shells")
 
-    meta = {"split": split, "groups": groups, "mesh_nodes": new_nodes, "mesh_size": h,
+    meta = {"split": split, "groups": groups, "mesh_nodes": new_nodes, "mesh_size": h, "mesh_grading": graded,
             "original_nodes": set(xyz.keys()), "shell_group": {s["id"]: s["group"] for s in shells},
             "shell_nodes": {s["id"]: s["nodes"] for s in shells}}
     return out, meta, warnings
