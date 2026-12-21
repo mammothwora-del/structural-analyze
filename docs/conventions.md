@@ -221,3 +221,25 @@ The integrated values at end j are checked against the FE nodal solution (`end_c
   of the steel and RC design results (capacities, KL/r, Fe, Fcr, Mp, Lp, Lr, Cb, H1 ratios) without recalculating them;
   only the labels with formulas (for example Fcr = 0.877 Fe when KL/r > 4.71√(E/Fy)) are chosen on the page from those
   values. Colours: yellow + blue = INPUT/ASSUMED, green = CALCULATED by the FEM, black = CALCULATED on the page.
+
+## House generator (`type: "house"`, `backend/structural/house.py`)
+* `plan`: one bay map per storey, bottom to top. Row j = Y bay j (row 0 between grid A and B), character i = X bay i:
+  `#` room (floor slab), `o` room with a floor opening (stair hole, double height: beams, no slab), `.` no room.
+* A column stands at a grid point in a storey when a bay next to it has a room in that storey or any storey above,
+  so upper columns always run down to a footing. `floating_columns: ["B2@2"]` starts the column on the floor-2
+  beams instead (a beam must pass through the point, or the generator refuses).
+* `footing_depth` > 0: ground beams on every grid line of the footprint at that height, stub columns below. The
+  ground floor slab sits on them (`ground_slab: "suspended"`) or is on grade and not modelled.
+* Roofs: the bays of a storey with no room above, split into rectangles. Hip / gable / shed roofs: steel rafters at
+  `rafter_spacing` or less from the wall-plate beams to a ridge beam on king posts standing on the beams below the
+  ridge; hip and jack rafters at hip ends; an end that meets another part of the house is a gable end; a shed roof
+  slopes away from the higher part. Rigid joints throughout (assumed). Each rectangle is a separate roof: valleys
+  are not modelled. Purlins and tiles are not modelled: roof covering (per sloped area) and roof live load (per plan
+  area) go to the rafters by tributary width (**assumed**). Hip rafters carry only what the jack rafters bring them,
+  so the roof load near hip corners is approximate (about 1–2 % of the roof load).
+* Walls: `wall_load` (per m² of wall) × storey height as a line load on the beams under the outside walls (or all
+  bay edges), in case SDL. Gable-end walls and parapets are not included.
+* Balconies: cantilever beams from the grid points of a beam line, an edge beam and a slab; floor live load
+  `balcony_live_load`.
+* Wind and seismic: the same simplified generators as the building (net facade pressure lumped at the windward
+  columns of each level above the ground beams; ELF with Cs, ground-beam level excluded). No wind on the roof.
