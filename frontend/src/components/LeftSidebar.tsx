@@ -53,8 +53,9 @@ const OCCUPANCY: Record<string, { label: string; q: number }[]> = {
 const MATS: Record<string, string[]> = { TH: ["TH-fc240", "TH-fc280", "TH-fc320", "TH-fc210", "TH-fc180"], EN1990: ["C30/37", "C25/30", "C40/50"], ASCE7: ["C30/37", "C25/30", "C40/50"] };
 const KGM2 = 0.00980665; // kN/m² per kg/m²
 
-type StructType = "building" | "truss2d" | "warehouse" | "space_truss" | "lattice_roof";
+type StructType = "house" | "building" | "truss2d" | "warehouse" | "space_truss" | "lattice_roof";
 const STRUCT_LABEL: Record<StructType, string> = {
+  house: "House (plan per storey, balconies, pitched roof)",
   building: "Multi-storey building (frame, slabs, walls, bracing)",
   truss2d: "Planar truss (12 types)",
   warehouse: "Steel warehouse (roof trusses or portal frame)",
@@ -70,6 +71,7 @@ function Generator() {
       <select className="input mb-3" value={type} onChange={(e) => setType(e.target.value as StructType)}>
         {(Object.keys(STRUCT_LABEL) as StructType[]).map((t) => <option key={t} value={t}>{STRUCT_LABEL[t]}</option>)}
       </select>
+      {type === "house" && <HouseGen />}
       {type === "building" && <BuildingGen />}
       {type === "truss2d" && <TrussGen />}
       {type === "warehouse" && <WarehouseGen />}
@@ -547,6 +549,192 @@ function Sections() {
           onSave={(sec) => { editModel((m) => { m.sections[newId] = sec; }); setNewId(""); }} />
       )}
       <div className="text-[10px] text-ink-400 mt-2">To change only some members: select them (shift-click, Box select, or Select members in the right panel), then change their size in the right panel.</div>
+    </div>
+  );
+}
+
+type Balcony = { floor: number; line: string; from: string; to: string; depth: number };
+const BAY_NEXT: Record<string, string> = { "#": "o", o: ".", ".": "#" };
+const BAY_STYLE: Record<string, string> = { "#": "bg-sky-500/70 text-ink-950", o: "bg-amber-400/70 text-ink-950", ".": "bg-ink-800 text-ink-500" };
+const ROOF_LABEL: Record<string, string> = { hip: "Hip (ปั้นหยา)", gable: "Gable (จั่ว)", shed: "Shed (เพิงหมาแหงน)", flat: "Flat RC slab" };
+
+/** Resize a storey bay map to ny rows of nx characters, keeping what was there. */
+function fitMap(m: string[] | undefined, nx: number, ny: number, fill: string) {
+  return Array.from({ length: ny }, (_, j) => Array.from({ length: nx }, (_, i) => m?.[j]?.[i] ?? fill).join(""));
+}
+
+function PlanEditor({ maps, setMaps, nx, ny, storey }: { maps: string[][]; setMaps: (m: string[][]) => void; nx: number; ny: number; storey: number }) {
+  const m = maps[storey];
+  const yNames = Array.from({ length: ny + 1 }, (_, j) => String.fromCharCode(65 + j));
+  const flip = (i: number, j: number) => {
+    const rows = m.map((r, jj) => (jj === j ? r.slice(0, i) + BAY_NEXT[r[i]] + r.slice(i + 1) : r));
+    setMaps(maps.map((x, k) => (k === storey ? rows : x)));
+  };
+  const cell = Math.max(14, Math.min(30, Math.floor(200 / Math.max(nx, ny))));
+  return (
+    <div className="inline-block">
+      {Array.from({ length: ny }, (_, r) => ny - 1 - r).map((j) => (
+        <div key={j} className="flex items-center">
+          <div className="w-6 text-[9px] text-ink-500 text-right pr-1">{yNames[j]}-{yNames[j + 1]}</div>
+          {Array.from({ length: nx }, (_, i) => (
+            <button key={i} type="button" onClick={() => flip(i, j)} title={`Bay ${yNames[j]}${i + 1}: click to change`}
+              className={`m-[1px] rounded-sm text-[10px] font-semibold ${BAY_STYLE[m[j][i]]}`} style={{ width: cell, height: cell }}>
+              {m[j][i] === "o" ? "o" : ""}
+            </button>
+          ))}
+        </div>
+      ))}
+      <div className="flex pl-6">{Array.from({ length: nx }, (_, i) => <div key={i} className="text-[9px] text-ink-500 text-center" style={{ width: cell + 2 }}>{i + 1}-{i + 2}</div>)}</div>
+    </div>
+  );
+}
+
+function HouseGen() {
+  const { generate, busy } = useStore();
+  const { p, setP, num, u } = useSI({
+    x: [4, 4, 3.5], y: [4, 3, 4], h: [3, 3], footing_depth: 1.5, ground_slab: "suspended",
+    roof_type: "hip", lower_roof_type: "shed", roof_pitch: 30, overhang: 1.0, rafter_spacing: 1.0, ridge: "auto",
+    colB: 0.2, colH: 0.2, bB: 0.2, bH: 0.4, gbB: 0.2, gbH: 0.4, mat: "TH-fc240", slab: 0.1,
+    rH: 0.1, rB: 0.05, rT: 0.0023, hH: 0.15, hB: 0.05, hT: 0.0032, gH: 0.1, gB: 0.1, gT: 0.0032, pH: 0.1, pB: 0.1, pT: 0.0032,
+    sdl: 100 * KGM2, ll: 150 * KGM2, bll: 150 * KGM2, rsdl: 70 * KGM2, rll: 30 * KGM2, frll: 100 * KGM2, wall: 180 * KGM2, walls_on: "perimeter",
+    support: "fixed", fB: 1.2, fT: 0.4, qa: 100, wind: 0.5, cs: 0, standard: "TH", slabModel: "shell", mesh: 1.0, floating: "",
+  });
+  const nx = p.x.length, ny = p.y.length, ns = p.h.length;
+  const [rawMaps, setMaps] = useState<string[][]>([["###", "o##", "###"], ["##.", "o#.", "##."]]);
+  const maps = Array.from({ length: ns }, (_, k) => fitMap(rawMaps[k] ?? rawMaps[rawMaps.length - 1], nx, ny, "#"));
+  const [storey, setStorey] = useState(0);
+  const st = Math.min(storey, ns - 1);
+  const [balconies, setBalconies] = useState<Balcony[]>([{ floor: 2, line: "A", from: "1", to: "3", depth: -1.2 }]);
+  const [lists, setLists] = useState<Record<string, string>>({});
+  const listText = (k: "x" | "y" | "h") => lists[k + u.sys] ?? p[k].map((v) => +u.c("length", v).toFixed(3)).join(", ");
+  const listInput = (k: "x" | "y" | "h") => (
+    <input className="input" value={listText(k)} onChange={(e) => {
+      setLists({ ...lists, [k + u.sys]: e.target.value });
+      const v = list(e.target.value).map((x) => u.si("length", x));
+      if (v.length) setP({ ...p, [k]: v });
+    }} />
+  );
+  const box = (h: number, b: number, t: number) => ({ shape: "box", h, b, t });
+  const params = {
+    type: "house", x_spans: p.x, y_spans: p.y, story_heights: p.h, plan: maps,
+    footing_depth: p.footing_depth, ground_slab: p.ground_slab,
+    floating_columns: p.floating.split(/[,\s]+/).filter(Boolean),
+    roof_type: p.roof_type, lower_roof_type: p.lower_roof_type, roof_pitch: p.roof_pitch, overhang: p.overhang, rafter_spacing: p.rafter_spacing, ridge: p.ridge,
+    balconies: balconies.filter((b) => b.depth !== 0),
+    column: { shape: "rect", b: p.colB, h: p.colH, material: p.mat }, beam: { shape: "rect", b: p.bB, h: p.bH, material: p.mat },
+    ground_beam: { shape: "rect", b: p.gbB, h: p.gbH, material: p.mat },
+    rafter: box(p.rH, p.rB, p.rT), hip: box(p.hH, p.hB, p.hT), ridge_beam: box(p.gH, p.gB, p.gT), post: box(p.pH, p.pB, p.pT),
+    slab_thickness: p.slab, sdl: p.sdl, live_load: p.ll, balcony_live_load: p.bll, roof_sdl: p.rsdl, roof_live_load: p.rll, flat_roof_live_load: p.frll,
+    wall_load: p.wall, walls_on: p.walls_on, support: p.support, footing: { B: p.fB, L: p.fB, t: p.fT }, allowable_bearing: p.qa,
+    wind_pressure: p.wind, seismic_cs: p.cs, standard: p.standard, slab_model: p.slabModel, mesh_size: p.mesh,
+  };
+  const L = u.u("length"), D = u.u("dim"), A = u.u("areaLoad");
+  const xNames = Array.from({ length: nx + 1 }, (_, i) => String(i + 1));
+  const yNames = Array.from({ length: ny + 1 }, (_, j) => String.fromCharCode(65 + j));
+  const setB = (k: number, b: Partial<Balcony>) => setBalconies(balconies.map((x, i) => (i === k ? { ...x, ...b } : x)));
+  const roofSel = (k: "roof_type" | "lower_roof_type") => (
+    <select className="input" value={p[k]} onChange={(e) => setP({ ...p, [k]: e.target.value })}>
+      {Object.entries(ROOF_LABEL).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+    </select>
+  );
+  const steelRow = (label: string, h: keyof typeof p, b: keyof typeof p, t: keyof typeof p) => (
+    <div className="grid grid-cols-3 gap-x-1">
+      <F label={`${label} h`}>{num(h, "dim")}</F><F label="b">{num(b, "dim")}</F><F label="t">{num(t, "dim")}</F>
+    </div>
+  );
+  return (
+    <div>
+      <GenPreview params={params} />
+      <F label="Standard (combinations, presets)"><select className="input" value={p.standard} onChange={(e) => setP({ ...p, standard: e.target.value })}>{STD_OPTIONS}</select></F>
+      <div className="panel-title mt-3 mb-2">Grid & storeys</div>
+      <F label={`X spans (${L})`} hint="grid 1, 2, 3…">{listInput("x")}</F>
+      <F label={`Y spans (${L})`} hint="grid A, B, C…">{listInput("y")}</F>
+      <F label={`Storey heights (${L})`} hint="from ground beam, bottom → top">{listInput("h")}</F>
+      <div className="grid grid-cols-2 gap-x-2">
+        <F label={`Footing to ground beam (${L})`} hint="0 = none">{num("footing_depth", "length")}</F>
+        <F label="Ground floor slab"><select className="input" value={p.ground_slab} onChange={(e) => setP({ ...p, ground_slab: e.target.value })}>
+          <option value="suspended">on ground beams</option><option value="on_grade">on grade (not modelled)</option></select></F>
+      </div>
+      <div className="panel-title mt-3 mb-1">Plan of each storey</div>
+      <div className="flex gap-1 mb-1">
+        {Array.from({ length: ns }, (_, k) => (
+          <button key={k} type="button" onClick={() => setStorey(k)} className={`px-2 py-0.5 rounded text-[11px] ${k === st ? "bg-accent text-ink-950 font-semibold" : "bg-ink-800 text-ink-300"}`}>Storey {k + 1}</button>
+        ))}
+      </div>
+      <PlanEditor maps={maps} setMaps={setMaps} nx={nx} ny={ny} storey={st} />
+      <div className="text-[10px] text-ink-400 leading-snug mb-2 mt-1">
+        Click a bay: <span className="text-sky-400">room</span> → <span className="text-amber-400">room with floor opening</span> (stair, double height) → none.
+        A bay with no room above gets a roof. Columns run down to the footings.
+      </div>
+      <F label="Floating columns (start on beams)" hint="e.g. B2@2"><input className="input" placeholder="grid@floor, …" value={p.floating} onChange={(e) => setP({ ...p, floating: e.target.value })} /></F>
+      <div className="panel-title mt-3 mb-2">Balconies (cantilever)</div>
+      {balconies.map((b, k) => (
+        <div key={k} className="grid grid-cols-[2.2rem_2.6rem_2.4rem_2.4rem_1fr_1.2rem] gap-1 items-end mb-1">
+          <F label="Floor"><input className="input" type="number" value={b.floor} onChange={(e) => setB(k, { floor: Math.round(+e.target.value) })} /></F>
+          <F label="Line"><select className="input" value={b.line} onChange={(e) => setB(k, { line: e.target.value, from: yNames.includes(e.target.value) ? "1" : "A", to: yNames.includes(e.target.value) ? String(nx + 1) : yNames[ny] })}>{[...yNames, ...xNames].map((n) => <option key={n}>{n}</option>)}</select></F>
+          <F label="From"><select className="input" value={b.from} onChange={(e) => setB(k, { from: e.target.value })}>{(yNames.includes(b.line) ? xNames : yNames).map((n) => <option key={n}>{n}</option>)}</select></F>
+          <F label="To"><select className="input" value={b.to} onChange={(e) => setB(k, { to: e.target.value })}>{(yNames.includes(b.line) ? xNames : yNames).map((n) => <option key={n}>{n}</option>)}</select></F>
+          <F label={`Depth (${L})`} hint="±"><input className="input" type="number" step="any" value={+u.c("length", b.depth).toFixed(3)} onChange={(e) => setB(k, { depth: u.si("length", +e.target.value) })} /></F>
+          <button type="button" className="mb-2 text-ink-400 hover:text-red-400" title="Remove" onClick={() => setBalconies(balconies.filter((_, i) => i !== k))}>×</button>
+        </div>
+      ))}
+      <button type="button" className="text-[11px] text-accent mb-1" onClick={() => setBalconies([...balconies, { floor: 2, line: yNames[ny], from: "1", to: "2", depth: 1.2 }])}>+ Add balcony</button>
+      <div className="text-[10px] text-ink-400 leading-snug mb-2">Depth + points towards higher X / Y, − towards lower. Floor 1 = ground floor, floor {ns + 1} = roof deck.</div>
+      <div className="panel-title mt-3 mb-2">Roof</div>
+      <div className="grid grid-cols-2 gap-x-2">
+        <F label="Main roof">{roofSel("roof_type")}</F>
+        <F label="Lower roofs">{roofSel("lower_roof_type")}</F>
+        <F label="Pitch (°)">{num("roof_pitch", null, 1)}</F>
+        <F label={`Eave overhang (${L})`}>{num("overhang", "length")}</F>
+        <F label={`Rafter spacing ≤ (${L})`}>{num("rafter_spacing", "length")}</F>
+        <F label="Ridge"><select className="input" value={p.ridge} onChange={(e) => setP({ ...p, ridge: e.target.value })}><option value="auto">along longer side</option><option value="x">along X</option><option value="y">along Y</option></select></F>
+      </div>
+      <div className="panel-title mt-3 mb-2">RC members ({D})</div>
+      <F label="Concrete"><select className="input" value={p.mat} onChange={(e) => setP({ ...p, mat: e.target.value })}>{Object.values(MATS).flat().filter((m, i, a) => a.indexOf(m) === i).map((m) => <option key={m} value={m}>{m}</option>)}</select></F>
+      <div className="grid grid-cols-2 gap-x-2">
+        <F label="Column b">{num("colB", "dim")}</F><F label="Column h">{num("colH", "dim")}</F>
+        <F label="Beam b">{num("bB", "dim")}</F><F label="Beam h">{num("bH", "dim")}</F>
+        <F label="Ground beam b">{num("gbB", "dim")}</F><F label="Ground beam h">{num("gbH", "dim")}</F>
+        <F label="Slab t">{num("slab", "dim")}</F>
+        <F label="Slab analysis"><select className="input" value={p.slabModel} onChange={(e) => setP({ ...p, slabModel: e.target.value })}><option value="shell">Shell FEM</option><option value="tributary">Tributary (45°)</option></select></F>
+      </div>
+      <div className="panel-title mt-3 mb-2">Roof steel, box sections ({D}, {STEEL_FOR[p.standard]})</div>
+      {steelRow("Rafter", "rH", "rB", "rT")}
+      {steelRow("Hip", "hH", "hB", "hT")}
+      {steelRow("Ridge beam", "gH", "gB", "gT")}
+      {steelRow("King post", "pH", "pB", "pT")}
+      <div className="panel-title mt-3 mb-2">Foundations</div>
+      <div className="grid grid-cols-2 gap-x-2">
+        <F label="Support"><select className="input" value={p.support} onChange={(e) => setP({ ...p, support: e.target.value })}><option value="fixed">fixed</option><option value="pinned">pinned</option></select></F>
+        <F label={`q allow (${u.u("soil")})`}>{num("qa", "soil")}</F>
+        <F label={`Footing B=L (${L})`}>{num("fB", "length")}</F>
+        <F label={`Footing t (${L})`}>{num("fT", "length")}</F>
+      </div>
+      <div className="panel-title mt-3 mb-2">Loads ({A})</div>
+      <F label="Occupancy preset (floor live load)">
+        <select className="input" value="" onChange={(e) => e.target.value && setP({ ...p, ll: +e.target.value * KGM2 })}>
+          <option value="">Choose…</option>
+          {OCCUPANCY[p.standard].map((o) => <option key={o.label} value={o.q}>{o.label}</option>)}
+        </select>
+      </F>
+      <div className="grid grid-cols-2 gap-x-2">
+        <F label="Floor finishes">{num("sdl", "areaLoad")}</F>
+        <F label="Floor live">{num("ll", "areaLoad")}</F>
+        <F label="Balcony live">{num("bll", "areaLoad")}</F>
+        <F label="Roof covering" hint="sloped">{num("rsdl", "areaLoad")}</F>
+        <F label="Roof live" hint="plan">{num("rll", "areaLoad")}</F>
+        <F label="RC roof live">{num("frll", "areaLoad")}</F>
+        <F label="Wall (per m² of wall)">{num("wall", "areaLoad")}</F>
+        <F label="Walls on"><select className="input" value={p.walls_on} onChange={(e) => setP({ ...p, walls_on: e.target.value })}><option value="perimeter">outside walls</option><option value="all">all bay edges</option><option value="none">none</option></select></F>
+        <F label="Wind net">{num("wind", "areaLoad")}</F>
+        <F label="Seismic Cs">{num("cs", null, 0.01)}</F>
+      </div>
+      <GenNote>
+        Starting values, not a design: defaults are typical Thai house values (walls: half-brick 180 kg/m², roof tiles + purlins 70 kg/m², roof live 30 kg/m², floor live 150 kg/m², Ministerial Regulation No. 6) — check them for your project.
+        Roof: steel rafters from the beams (wall plates) to a ridge beam on king posts standing on the beams; purlins and tiles are not modelled, the roof load goes to the rafters by tributary width (assumed). Each roof rectangle is separate: valleys are not modelled.
+        Wind and seismic are the simplified generators (uniform net pressure on the walls; ELF with your Cs), not DPT 1311 / 1301 calculations.
+      </GenNote>
+      <button className="btn-primary w-full" disabled={busy} onClick={() => generate(params)}>Generate house</button>
     </div>
   );
 }
