@@ -96,7 +96,7 @@ def test_hip_roof_geometry():
     ends = sorted({round(xyz[n][0], 6) for e in ridge for n in (e["i"], e["j"])})
     assert ends[0] == pytest.approx(4.0) and ends[-1] == pytest.approx(8.0)
     assert all(abs(xyz[n][2] - zr) < 1e-9 for e in ridge for n in (e["i"], e["j"]))
-    assert m["roofs"][0]["ends"] == ["hip", "hip"]
+    assert m["roofs"][0]["hips"] == 4 and m["roofs"][0]["gable_ends"] == 0 and m["roofs"][0]["valleys"] == 0
     hips = [e for e in m["elements"] if e["label"].startswith("Hip rafter")]
     assert hips and all(e["section"] == "HP" for e in hips)
 
@@ -150,3 +150,91 @@ def test_api_generates_house():
     r = TestClient(app).post("/api/generate", json={"type": "house", "story_heights": [3.0]})
     assert r.status_code == 200, r.text
     assert r.json()["name"] == "Generated house"
+
+
+def _roof_live(m):
+    """Total roof live load (kN): member loads on roof members and nodal roof loads."""
+    xyz = _xyz(m)
+    els = {e["id"]: e for e in m["elements"]}
+    tot = 0.0
+    for ld in m["loads"]:
+        if ld["case"] != "LL":
+            continue
+        if ld["kind"] == "dist" and els[ld["element"]]["role"] in ("purlin", "eave", "rafter"):
+            e = els[ld["element"]]
+            L = np.linalg.norm(xyz[e["j"]] - xyz[e["i"]])
+            pts = ld["points"]
+            tot += L * sum(0.5 * (a[1] + b[1]) * (b[0] - a[0]) for a, b in zip(pts[:-1], pts[1:]))
+        elif ld["kind"] == "nodal" and "Roof" in ld["label"]:
+            tot -= ld["values"][2]
+    return tot
+
+
+ONE = {**FAST, "story_heights": [3.0], "wind_pressure": 0}
+L_SHAPE = {**ONE, "x_spans": [4.0, 4.0], "y_spans": [4.0, 4.0], "plan": [["##", "#."]]}
+U_SHAPE = {**ONE, "x_spans": [4.0, 4.0, 4.0], "y_spans": [4.0, 4.0], "plan": [["###", "#.#"]]}
+T_SHAPE = {**ONE, "x_spans": [4.0, 4.0, 4.0], "y_spans": [4.0, 4.0], "plan": [["###", ".#."]]}
+
+
+@pytest.mark.parametrize("shape, area, perimeter, convex, reentrant", [
+    (L_SHAPE, 48.0, 32.0, 5, 1), (U_SHAPE, 80.0, 48.0, 6, 2), (T_SHAPE, 64.0, 40.0, 6, 2)])
+@pytest.mark.parametrize("overhang", [0.0, 1.0])
+def test_roof_load_equals_plan_area(shape, area, perimeter, convex, reentrant, overhang):
+    # hip roof: the purlins carry the roof live load of the whole plan, overhang included
+    # (outline offset by o: area + perimeter o + (convex - re-entrant corners) o²)
+    m = generate_house({**shape, "roof_type": "hip", "overhang": overhang})
+    expect = area + perimeter * overhang + (convex - reentrant) * overhang ** 2
+    assert _roof_live(m) == pytest.approx(expect * 30 * KG, rel=1e-6)
+
+
+def test_l_shaped_house_has_one_roof_with_a_valley():
+    m = generate_house({**L_SHAPE, "roof_type": "hip"})
+    assert len(m["roofs"]) == 1
+    r = m["roofs"][0]
+    assert r["valleys"] >= 1 and r["hips"] >= 5 and r["ridges"] >= 2
+    xyz = _xyz(m)
+    zr = 1.5 + 3.0 + 2.0 * np.tan(np.radians(30))
+    valley = [e for e in m["elements"] if e["label"].startswith("Valley rafter (")]
+    # the valley runs at 45 degrees from the re-entrant corner (4, 4) up to where the two ridges meet, 2 m from the eaves
+    top = max((xyz[n] for e in valley for n in (e["i"], e["j"])), key=lambda v: v[2])
+    assert top[:2] == pytest.approx([2.0, 2.0]) and top[2] == pytest.approx(zr)
+    res = analyze(m)
+    assert res["ok"] and not res["unstable_dofs"]
+    g = generate_house({**L_SHAPE, "roof_type": "gable"})
+    assert g["roofs"][0]["gable_ends"] == 2
+
+
+def test_purlins_carry_the_roof_and_frame_into_rafters():
+    m = generate_house({**ONE, "x_spans": [6.0], "y_spans": [8.0], "plan": [["#"]], "roof_type": "hip"})
+    els = {e["id"]: e for e in m["elements"]}
+    loaded = {ld["element"] for ld in m["loads"] if ld["kind"] == "dist" and ld["case"] in ("SDL", "LL")}
+    assert all(els[x]["role"] in ("purlin", "eave") for x in loaded if els[x]["level"] > 2)
+    count = {}
+    for e in m["elements"]:
+        for n in (e["i"], e["j"]):
+            count[n] = count.get(n, 0) + 1
+    purlin_nodes = {n for e in m["elements"] if e["role"] == "purlin" for n in (e["i"], e["j"])}
+    assert all(count[n] >= 3 for n in purlin_nodes)   # every purlin node is on a rafter or a hip
+
+
+def test_lower_roof_against_the_upper_wall():
+    p = {**FAST, "x_spans": [4.0, 4.0, 4.0], "y_spans": [4.0, 4.0], "story_heights": [3.0, 3.0],
+         "plan": [["###", "###"], ["##.", "##."]], "wind_pressure": 0}
+    for kind in ("hip", "gable"):
+        m = generate_house({**p, "lower_roof_type": kind})
+        low = next(r for r in m["roofs"] if r["storey"] == 1)
+        assert low["walls"] == 1
+        assert any(e["label"].startswith("Roof beam along wall") for e in m["elements"])
+        res = analyze(m)
+        assert res["ok"] and not res["unstable_dofs"]
+
+
+def test_steel_design_and_deflection_run_on_a_house():
+    # member loads stay two-point so every load case shares the result stations (combinations add up)
+    from structural.serviceability import deflection_checks
+    from structural.steel_design import steel_design
+    m = generate_house({**L_SHAPE, "story_heights": [3.0, 3.0], "plan": [["##", "#."], ["##", ".."]]})
+    assert all(len(ld["points"]) == 2 for ld in m["loads"] if ld["kind"] == "dist")
+    r = steel_design(m)
+    assert r["summary"]["n_checked"] > 0 and r["summary"]["fail"] == 0
+    assert deflection_checks(m)["items"]

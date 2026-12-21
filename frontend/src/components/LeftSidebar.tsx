@@ -593,9 +593,9 @@ function HouseGen() {
   const { generate, busy } = useStore();
   const { p, setP, num, u } = useSI({
     x: [4, 4, 3.5], y: [4, 3, 4], h: [3, 3], footing_depth: 1.5, ground_slab: "suspended",
-    roof_type: "hip", lower_roof_type: "shed", roof_pitch: 30, overhang: 1.0, rafter_spacing: 1.0, ridge: "auto",
+    roof_type: "hip", lower_roof_type: "shed", roof_pitch: 30, overhang: 1.0, rafter_spacing: 1.0, purlin_spacing: 1.0, ridge: "auto",
     colB: 0.2, colH: 0.2, bB: 0.2, bH: 0.4, gbB: 0.2, gbH: 0.4, mat: "TH-fc240", slab: 0.1,
-    rH: 0.1, rB: 0.05, rT: 0.0023, hH: 0.15, hB: 0.05, hT: 0.0032, gH: 0.1, gB: 0.1, gT: 0.0032, pH: 0.1, pB: 0.1, pT: 0.0032,
+    rH: 0.1, rB: 0.05, rT: 0.0023, hH: 0.15, hB: 0.05, hT: 0.0032, gH: 0.1, gB: 0.1, gT: 0.0032, pH: 0.1, pB: 0.1, pT: 0.0032, uH: 0.05, uB: 0.05, uT: 0.0023,
     sdl: 100 * KGM2, ll: 150 * KGM2, bll: 150 * KGM2, rsdl: 70 * KGM2, rll: 30 * KGM2, frll: 100 * KGM2, wall: 180 * KGM2, walls_on: "perimeter",
     support: "fixed", fB: 1.2, fT: 0.4, qa: 100, wind: 0.5, cs: 0, standard: "TH", slabModel: "shell", mesh: 1.0, floating: "",
   });
@@ -619,11 +619,11 @@ function HouseGen() {
     type: "house", x_spans: p.x, y_spans: p.y, story_heights: p.h, plan: maps,
     footing_depth: p.footing_depth, ground_slab: p.ground_slab,
     floating_columns: p.floating.split(/[,\s]+/).filter(Boolean),
-    roof_type: p.roof_type, lower_roof_type: p.lower_roof_type, roof_pitch: p.roof_pitch, overhang: p.overhang, rafter_spacing: p.rafter_spacing, ridge: p.ridge,
+    roof_type: p.roof_type, lower_roof_type: p.lower_roof_type, roof_pitch: p.roof_pitch, overhang: p.overhang, rafter_spacing: p.rafter_spacing, purlin_spacing: p.purlin_spacing, ridge: p.ridge,
     balconies: balconies.filter((b) => b.depth !== 0),
     column: { shape: "rect", b: p.colB, h: p.colH, material: p.mat }, beam: { shape: "rect", b: p.bB, h: p.bH, material: p.mat },
     ground_beam: { shape: "rect", b: p.gbB, h: p.gbH, material: p.mat },
-    rafter: box(p.rH, p.rB, p.rT), hip: box(p.hH, p.hB, p.hT), ridge_beam: box(p.gH, p.gB, p.gT), post: box(p.pH, p.pB, p.pT),
+    rafter: box(p.rH, p.rB, p.rT), hip: box(p.hH, p.hB, p.hT), ridge_beam: box(p.gH, p.gB, p.gT), post: box(p.pH, p.pB, p.pT), purlin: box(p.uH, p.uB, p.uT),
     slab_thickness: p.slab, sdl: p.sdl, live_load: p.ll, balcony_live_load: p.bll, roof_sdl: p.rsdl, roof_live_load: p.rll, flat_roof_live_load: p.frll,
     wall_load: p.wall, walls_on: p.walls_on, support: p.support, footing: { B: p.fB, L: p.fB, t: p.fT }, allowable_bearing: p.qa,
     wind_pressure: p.wind, seismic_cs: p.cs, standard: p.standard, slab_model: p.slabModel, mesh_size: p.mesh,
@@ -687,6 +687,7 @@ function HouseGen() {
         <F label="Pitch (°)">{num("roof_pitch", null, 1)}</F>
         <F label={`Eave overhang (${L})`}>{num("overhang", "length")}</F>
         <F label={`Rafter spacing ≤ (${L})`}>{num("rafter_spacing", "length")}</F>
+        <F label={`Purlin spacing (${L})`} hint="plan">{num("purlin_spacing", "length")}</F>
         <F label="Ridge"><select className="input" value={p.ridge} onChange={(e) => setP({ ...p, ridge: e.target.value })}><option value="auto">along longer side</option><option value="x">along X</option><option value="y">along Y</option></select></F>
       </div>
       <div className="panel-title mt-3 mb-2">RC members ({D})</div>
@@ -700,9 +701,10 @@ function HouseGen() {
       </div>
       <div className="panel-title mt-3 mb-2">Roof steel, box sections ({D}, {STEEL_FOR[p.standard]})</div>
       {steelRow("Rafter", "rH", "rB", "rT")}
-      {steelRow("Hip", "hH", "hB", "hT")}
+      {steelRow("Hip / valley", "hH", "hB", "hT")}
       {steelRow("Ridge beam", "gH", "gB", "gT")}
       {steelRow("King post", "pH", "pB", "pT")}
+      {steelRow("Purlin", "uH", "uB", "uT")}
       <div className="panel-title mt-3 mb-2">Foundations</div>
       <div className="grid grid-cols-2 gap-x-2">
         <F label="Support"><select className="input" value={p.support} onChange={(e) => setP({ ...p, support: e.target.value })}><option value="fixed">fixed</option><option value="pinned">pinned</option></select></F>
@@ -731,7 +733,7 @@ function HouseGen() {
       </div>
       <GenNote>
         Starting values, not a design: defaults are typical Thai house values (walls: half-brick 180 kg/m², roof tiles + purlins 70 kg/m², roof live 30 kg/m², floor live 150 kg/m², Ministerial Regulation No. 6) — check them for your project.
-        Roof: steel rafters from the beams (wall plates) to a ridge beam on king posts standing on the beams; purlins and tiles are not modelled, the roof load goes to the rafters by tributary width (assumed). Each roof rectangle is separate: valleys are not modelled.
+        Roof: one roof over each connected part of the plan (L, T, U shapes get valleys), equal pitch on every slope. Steel rafters from the beams (wall plates) to the ridge, hips and valleys; ridge beam on king posts standing on the beams; purlins and a fascia at the overhang tip. Tiles are not modelled: their load goes to the purlins by tributary band (assumed). A gable roof has gable ends at the short end edges. Where a roof meets a higher part of the house, a steel beam runs along that wall.
         Wind and seismic are the simplified generators (uniform net pressure on the walls; ELF with your Cs), not DPT 1311 / 1301 calculations.
       </GenNote>
       <button className="btn-primary w-full" disabled={busy} onClick={() => generate(params)}>Generate house</button>

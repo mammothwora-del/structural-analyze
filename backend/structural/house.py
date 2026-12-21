@@ -48,6 +48,7 @@ import string
 import numpy as np
 
 from .generator import STEEL_BY_STD, _cum, _sec_name, default_combinations
+from .house_roof import region_roof, shed_roof
 from .sections import MATERIALS, section_properties
 
 KG = 0.00980665  # kN per kgf
@@ -69,6 +70,7 @@ HOUSE_DEFAULTS = {
     "roof_pitch": 30.0,              # degrees
     "overhang": 1.0,                 # m, horizontal eave overhang on free sides
     "rafter_spacing": 1.0,           # m, at most
+    "purlin_spacing": 1.0,           # m, plan distance between purlins
     "ridge": "auto",                 # 'auto' (along the longer side) | 'x' | 'y'
     "balconies": [],                 # [{"floor": 2, "line": "A", "from": "1", "to": "3", "depth": -1.5}]
     "column": {"shape": "rect", "b": 0.2, "h": 0.2, "material": "TH-fc240"},
@@ -78,6 +80,7 @@ HOUSE_DEFAULTS = {
     "hip": {"shape": "box", "b": 0.05, "h": 0.15, "t": 0.0032},
     "ridge_beam": {"shape": "box", "b": 0.1, "h": 0.1, "t": 0.0032},
     "post": {"shape": "box", "b": 0.1, "h": 0.1, "t": 0.0032},
+    "purlin": {"shape": "box", "b": 0.05, "h": 0.05, "t": 0.0023},
     "slab_thickness": 0.10,
     "sdl": 100 * KG,                 # floor finishes
     "live_load": 150 * KG,           # residence (Thai Ministerial Regulation No. 6)
@@ -148,6 +151,58 @@ def _rectangles(bays):
     return rects
 
 
+def _clip_profile(q, ta, tb):
+    """Load profile on a member part [ta, tb] of its parent: q is a value, (q_start, q_end) or [(t, q), ...]."""
+    if isinstance(q, (int, float)):
+        return [[0.0, float(q)], [1.0, float(q)]]
+    if isinstance(q, tuple):
+        q = [(0.0, q[0]), (1.0, q[1])]
+    q = sorted(q)
+    at = lambda t: float(np.interp(t, [x for x, _ in q], [w for _, w in q]))
+    ts = [ta] + [x for x, _ in q if ta + 1e-12 < x < tb - 1e-12] + [tb]
+    return [[(t - ta) / (tb - ta), at(t)] for t in ts]
+
+
+def _linear_fit(pts):
+    """A linear load with the same total and centroid as a piecewise-linear profile [[x, w], ...] on [0, 1].
+
+    Every load case of a member must share the same result stations, so member loads stay linear (two points);
+    the end reactions of each member part are exact, the shape within a part (at most one rafter spacing) is
+    approximated."""
+    if len(pts) <= 2:
+        return pts
+    F = M1 = 0.0
+    for (xa, wa), (xb, wb) in zip(pts[:-1], pts[1:]):
+        h = xb - xa
+        F += 0.5 * (wa + wb) * h
+        M1 += h * (wa * (2 * xa + xb) + wb * (xa + 2 * xb)) / 6.0
+    # F = (w0 + w1) / 2 ; M1 = (w0 + 2 w1) / 6
+    w1 = 6 * M1 - 2 * F
+    w0 = 2 * F - w1
+    if w0 < 0:
+        w0, w1 = 0.0, 2 * F
+    elif w1 < 0:
+        w0, w1 = 2 * F, 0.0
+    return [[0.0, w0], [1.0, w1]]
+
+
+def _groups(bays):
+    """Connected groups of bays (sharing an edge)."""
+    left, out = set(bays), []
+    while left:
+        stack = [left.pop()]
+        g = set(stack)
+        while stack:
+            i, j = stack.pop()
+            for nb in ((i + 1, j), (i - 1, j), (i, j + 1), (i, j - 1)):
+                if nb in left:
+                    left.discard(nb)
+                    g.add(nb)
+                    stack.append(nb)
+        out.append(sorted(g))
+    return sorted(out)
+
+
 def _positions(a, b, grid, spacing):
     """Grid positions in [a, b] plus equal subdivisions of each stretch so no gap exceeds spacing."""
     pts = sorted({a, b, *[g for g in grid if a - TOL < g < b + TOL]})
@@ -176,6 +231,7 @@ class _Members:
     def __init__(self):
         self.raw = []
         self.pts = {}   # key -> (xyz, level, grid)
+        self.nodal = []   # (point key, case, downward force kN, label, mass level)
 
     def point(self, xyz, level, grid=""):
         k = tuple(round(c, 6) for c in xyz)
@@ -206,7 +262,8 @@ class _Members:
             off = np.linalg.norm(P - A - np.outer(t, d), axis=1)
             on = [(float(t[q]), keys[q]) for q in np.nonzero((off < 1e-5) & (t > 1e-7) & (t < 1 - 1e-7))[0]]
             chain = [m["a"]] + [k for _, k in sorted(on)] + [m["b"]]
-            for a, b in zip(chain[:-1], chain[1:]):
+            tt = [0.0] + [u for u, _ in sorted(on)] + [1.0]
+            for (a, b), trange in zip(zip(chain[:-1], chain[1:]), zip(tt[:-1], tt[1:])):
                 key = (min(a, b), max(a, b))
                 if key in seen:
                     continue
@@ -216,7 +273,7 @@ class _Members:
                      "i": nid[a], "j": nid[b], "section": m["section"], "level": m["level"], "label": m["label"]}
                 e.update({k: v for k, v in m.items() if k not in ("prefix", "a", "b", "section", "type", "role",
                                                                   "level", "label", "loads", "mass_levels")})
-                e["_loads"], e["_mass"] = m["loads"], m["mass_levels"]
+                e["_loads"], e["_mass"], e["_t"] = m["loads"], m["mass_levels"], trange
                 elements.append(e)
         return nodes, nid, elements
 
@@ -376,30 +433,46 @@ def generate_house(params: dict | None = None) -> dict:
     # roofs
     roof_secs = set()
     roofs_info = []
+
+    def on_beam_at(lv):
+        es = edges.get(lv, set())
+
+        def f(x, y):
+            for d, a, b in es:
+                if d == "x" and abs(y - ys[b]) < TOL and xs[a] - TOL <= x <= xs[a + 1] + TOL:
+                    return True
+                if d == "y" and abs(x - xs[a]) < TOL and ys[b] - TOL <= y <= ys[b + 1] + TOL:
+                    return True
+            return False
+        return f
+
     for k in range(1, ns + 1):
         bays = [(i, j) for i in range(nx) for j in range(ny) if room(k, i, j) and not room(k + 1, i, j)]
         kind = p["roof_type"] if k == ns else p["lower_roof_type"]
-        for (i0, i1, j0, j1) in _rectangles(bays):
-            lv = top(k)
-            if kind == "flat":
+        lv = top(k)
+        if kind in ("flat", "shed"):
+            for (i0, i1, j0, j1) in _rectangles(bays):
+                if kind == "shed":
+                    roofs_info.append(shed_roof(M, p, k, lv, (i0, i1, j0, j1), xs, ys, zs[lv], room, roof_secs, xg, yg))
+                    continue
                 for i in range(i0, i1):
                     for j in range(j0, j1):
                         slab(bay_corners(i, j, lv), lv, f"Roof slab storey {k} bay {yg[j]}{xg[i]}", "roof")
                 roofs_info.append({"storey": k, "type": "flat", "bays": f"{xg[i0]}-{xg[i1]}/{yg[j0]}-{yg[j1]}"})
-                continue
-            info = _pitched_roof(M, p, kind, k, lv, (i0, i1, j0, j1), xs, ys, zs[lv], room, roof_secs, xg, yg)
-            roofs_info.append(info)
+            continue
+        for group in _groups(bays):
+            label = ", ".join(f"{xg[a]}-{xg[b]}/{yg[c]}-{yg[d]}" for a, b, c, d in _rectangles(group))
+            roofs_info.append(region_roof(M, p, kind, k, lv, group, xs, ys, zs[lv], room, roof_secs, on_beam_at(lv), label))
 
     # balconies
     for bk in p.get("balconies") or []:
         _balcony(M, p, bk, xs, ys, xg, yg, zs, bot, ns, slab, pt, edges)
 
-    if "RF" in roof_secs or "HP" in roof_secs or "RG" in roof_secs or "PO" in roof_secs:
-        for sid, key, nm in (("RF", "rafter", "Rafter"), ("HP", "hip", "Hip rafter"), ("RG", "ridge_beam", "Ridge beam"),
-                             ("PO", "post", "King post")):
-            if sid in roof_secs:
-                s = {**p[key], "material": steel}
-                sections[sid] = {**s, "name": f"{nm} {_sec_name(s)}"}
+    for sid, key, nm in (("RF", "rafter", "Rafter"), ("HP", "hip", "Hip/valley rafter"), ("RG", "ridge_beam", "Ridge beam"),
+                         ("PO", "post", "King post"), ("PL", "purlin", "Purlin")):
+        if sid in roof_secs:
+            s = {**p[key], "material": steel}
+            sections[sid] = {**s, "name": f"{nm} {_sec_name(s)}"}
 
     nodes, nid, elements = M.build()
     for s in slabs:
@@ -436,11 +509,14 @@ def generate_house(params: dict | None = None) -> dict:
         L = float(np.linalg.norm(b - a))
         cos = float(np.linalg.norm((b - a)[:2])) / L
         for case, how, q, label in e["_loads"]:
-            w = q * cos if how == "plan" else q
-            if abs(w) < 1e-12:
+            f = cos if how == "plan" else 1.0
+            pts = _linear_fit(_clip_profile(q, *e["_t"]))
+            pts = [[x, f * w] for x, w in pts]
+            w = sum(0.5 * (wa + wb) * (xb - xa) for (xa, wa), (xb, wb) in zip(pts[:-1], pts[1:]))   # mean
+            if all(abs(v) < 1e-12 for _, v in pts):
                 continue
             loads.append({"case": case, "kind": "dist", "element": e["id"], "direction": [0, 0, -1],
-                          "points": [[0, w], [1, w]], "relative": True, "label": label})
+                          "points": pts, "relative": True, "label": label})
             if case == "SDL":
                 if how == "line" and e["_mass"]:   # wall: half to the floor below, half to the floor above
                     lv = e["_mass"][0]
@@ -448,6 +524,11 @@ def generate_house(params: dict | None = None) -> dict:
                         extra_mass[l2] = extra_mass.get(l2, 0.0) + w * L / 2
                 elif e["_mass"]:
                     extra_mass[e["_mass"][0]] = extra_mass.get(e["_mass"][0], 0.0) + w * L
+
+    for key, case, F, label, ml in M.nodal:
+        loads.append({"case": case, "kind": "nodal", "node": nid[key], "values": [0, 0, -F, 0, 0, 0], "label": label})
+        if case == "SDL":
+            extra_mass[ml] = extra_mass.get(ml, 0.0) + F
 
     ground = off  # level index at ground (ground beams), 0 without them
     if p["wind_pressure"]:
@@ -483,6 +564,7 @@ def generate_house(params: dict | None = None) -> dict:
 
     for e in elements:
         e.pop("_loads", None)
+        e.pop("_t", None)
         e.pop("_mass", None)
 
     case_ids = {c["id"] for c in cases}
@@ -516,144 +598,6 @@ def _lvname(lv, off, ns):
         return "Base"
     k = lv - off + 1   # floor number (storey above)
     return "Roof" if k > ns else f"FL{k}"
-
-
-def _pitched_roof(M, p, kind, k, lv, rect, xs, ys, ze, room, secs, xg, yg):
-    """Steel rafters, hips, ridge beam and king posts over one rectangle of roof bays."""
-    i0, i1, j0, j1 = rect
-    X0, X1, Y0, Y1 = xs[i0], xs[i1], ys[j0], ys[j1]
-    # sides that meet another room of this storey (the rest of the house or another part of the roof)
-    side_blocked = {
-        "-y": any(room(k, i, j0 - 1) for i in range(i0, i1)), "+y": any(room(k, i, j1) for i in range(i0, i1)),
-        "-x": any(room(k, i0 - 1, j) for j in range(j0, j1)), "+x": any(room(k, i1, j) for j in range(j0, j1)),
-    }
-    ridge = p.get("ridge", "auto")
-    if ridge == "auto":
-        hits = [sd for sd, v in side_blocked.items() if v]
-        if kind == "shed" and len(hits) == 1:
-            ridge = "x" if hits[0][1] == "y" else "y"   # slope away from the higher part of the house
-        else:
-            ridge = "x" if X1 - X0 >= Y1 - Y0 - TOL else "y"
-    # local axes: u along the ridge, v across it
-    if ridge == "x":
-        U0, U1, V0, V1, ug, vg = X0, X1, Y0, Y1, xs, ys
-        P = lambda u, v, z: (u, v, z)
-        side_of = {"v0": "-y", "v1": "+y", "u0": "-x", "u1": "+x"}
-    else:
-        U0, U1, V0, V1, ug, vg = Y0, Y1, X0, X1, ys, xs
-        P = lambda u, v, z: (v, u, z)
-        side_of = {"v0": "-x", "v1": "+x", "u0": "-y", "u1": "+y"}
-    blocked = lambda sd: side_blocked[side_of[sd]]
-
-    free = {s: not blocked(s) for s in ("v0", "v1", "u0", "u1")}
-    t = math.tan(math.radians(float(p["roof_pitch"])))
-    o = float(p.get("overhang") or 0.0)
-    s_max = max(0.2, float(p.get("rafter_spacing") or 1.0))
-    lvl = lv + 1
-    node = lambda u, v, z: M.point(P(u, v, z), lvl)
-    base = lambda u, v: M.point(P(u, v, ze), lv)
-    q_sdl, q_ll = float(p.get("roof_sdl") or 0.0), float(p.get("roof_live_load") or 0.0)
-    where = f"storey {k} roof {xg[i0]}-{xg[i1]}/{yg[j0]}-{yg[j1]}"
-
-    def rafter(a, b, trib, label, sec="RF", prefix="R"):
-        secs.add(sec)
-        loads = []
-        if q_sdl:
-            loads.append(("SDL", "slope", q_sdl * trib, f"Roof covering {q_sdl / KG:.0f} kg/m² × {trib:.2f} m (sloped area, assumed)"))
-        if q_ll:
-            loads.append(("LL", "plan", q_ll * trib, f"Roof live {q_ll / KG:.0f} kg/m² × {trib:.2f} m (plan area)"))
-        M.add(prefix, a, b, sec, "beam", "rafter", lvl, f"{label} ({where})", loads=loads, mass_levels=(lv,))
-
-    upos = _positions(U0, U1, ug, s_max)
-    utrib = _trib(upos)
-    info = {"storey": k, "type": kind, "bays": f"{xg[i0]}-{xg[i1]}/{yg[j0]}-{yg[j1]}", "ridge": ridge, "pitch": p["roof_pitch"]}
-
-    if kind == "shed":
-        if free["v0"] and not free["v1"]:
-            lo, hi = V0, V1
-        elif free["v1"] and not free["v0"]:
-            lo, hi = V1, V0
-        else:
-            lo, hi = V0, V1
-        sgn = 1 if hi > lo else -1
-        supp = [v for v in sorted(vg, key=lambda v: abs(v - lo)) if min(lo, hi) - TOL < v < max(lo, hi) + TOL]
-        zv = lambda v: ze + abs(v - lo) * t
-        for u, tr in zip(upos, utrib):
-            chain = [base(u, lo)] + [node(u, v, zv(v)) for v in supp[1:]]
-            for a, b in zip(chain[:-1], chain[1:]):
-                rafter(a, b, tr, "Rafter")
-            if o and free["v0" if lo == V0 else "v1"]:
-                rafter(node(u, lo - sgn * o, ze - o * t), base(u, lo), tr, "Rafter overhang")
-            if o and free["v1" if lo == V0 else "v0"]:
-                rafter(node(u, hi, zv(hi)), node(u, hi + sgn * o, zv(hi) + o * t), tr, "Rafter overhang")
-        for v in supp[1:]:
-            secs.update({"RG", "PO"})
-            M.add("P", node(U0, v, zv(v)), node(U1, v, zv(v)), "RG", "beam", "purlin", lvl,
-                  f"Roof beam on posts ({where})", mass_levels=(lv,))
-            for u in [g for g in ug if U0 - TOL < g < U1 + TOL]:
-                M.add("K", base(u, v), node(u, v, zv(v)), "PO", "column", "post", lvl, f"Post ({where})", mass_levels=(lv,))
-        info["high_side"] = ("+" if sgn > 0 else "-") + ("y" if ridge == "x" else "x")
-        return info
-
-    b = (V1 - V0) / 2
-    Vm, zr = (V0 + V1) / 2, ze + b * t
-    hip0 = kind == "hip" and free["u0"]
-    hip1 = kind == "hip" and free["u1"]
-    Ur0, Ur1 = U0 + (b if hip0 else 0.0), U1 - (b if hip1 else 0.0)
-    if Ur0 > Ur1:
-        Ur0 = Ur1 = (U0 + U1) / 2 if hip0 and hip1 else (Ur1 if hip0 else Ur0)
-    info["ends"] = ["hip" if hip0 else "gable", "hip" if hip1 else "gable"]
-
-    def hip_pt(end, half, s):
-        """Point at fraction s (0 eave corner .. 1 ridge end) on the hip of end u0/u1, side v0/v1."""
-        Uc, Ur = (U0, Ur0) if end == 0 else (U1, Ur1)
-        Vc = V0 if half == 0 else V1
-        return Uc + s * (Ur - Uc), Vc + s * (Vm - Vc), ze + s * b * t
-
-    for side, Vs, sg in ((0, V0, -1), (1, V1, 1)):
-        for u, tr in zip(upos, utrib):
-            if hip0 and u < Ur0 - TOL:
-                if u < U0 + TOL:
-                    continue
-                top_ = node(*hip_pt(0, side, (u - U0) / (Ur0 - U0)))
-            elif hip1 and u > Ur1 + TOL:
-                if u > U1 - TOL:
-                    continue
-                top_ = node(*hip_pt(1, side, (U1 - u) / (U1 - Ur1)))
-            else:
-                top_ = node(u, Vm, zr)
-            rafter(base(u, Vs), top_, tr, "Rafter" if top_ and (Ur0 - TOL <= u <= Ur1 + TOL) else "Jack rafter")
-            if o and free[f"v{side}"]:
-                rafter(node(u, Vs + sg * o, ze - o * t), base(u, Vs), tr, "Rafter overhang")
-    for end, Ue, ur, sg in ((0, U0, Ur0, -1), (1, U1, Ur1, 1)):
-        if not (hip0 if end == 0 else hip1):
-            continue
-        span_u = abs(ur - Ue)
-        t_end = b * t / span_u if span_u > TOL else t
-        vpos = _positions(V0, V1, vg, s_max)
-        for v, tr in zip(vpos, _trib(vpos)):
-            if v < V0 + TOL or v > V1 - TOL:
-                continue
-            s = min(v - V0, V1 - v) / b
-            top_ = node(*hip_pt(end, 0 if v <= Vm + TOL else 1, s)) if s < 1 - TOL else node(ur, Vm, zr)
-            rafter(base(Ue, v), top_, tr, "Jack rafter" if s < 1 - TOL else "Hip end rafter")
-            if o and free[f"u{end}"]:
-                rafter(node(Ue + sg * o, v, ze - o * t_end), base(Ue, v), tr, "Rafter overhang")
-        for half, Vc, sv in ((0, V0, -1), (1, V1, 1)):
-            secs.add("HP")
-            M.add("H", base(Ue, Vc), node(ur, Vm, zr), "HP", "beam", "rafter", lvl, f"Hip rafter ({where})",
-                  mass_levels=(lv,))
-            if o and free[f"u{end}"] and free[f"v{half}"]:
-                M.add("H", node(Ue + sg * o, Vc + sv * o, ze - o * t), base(Ue, Vc), "HP", "beam", "rafter", lvl,
-                      f"Hip rafter overhang ({where})", mass_levels=(lv,))
-    if Ur1 > Ur0 + TOL:
-        secs.add("RG")
-        M.add("P", node(Ur0, Vm, zr), node(Ur1, Vm, zr), "RG", "beam", "purlin", lvl, f"Ridge beam ({where})",
-              mass_levels=(lv,))
-    for u in [g for g in ug if Ur0 - TOL < g < Ur1 + TOL]:
-        secs.add("PO")
-        M.add("K", base(u, Vm), node(u, Vm, zr), "PO", "column", "post", lvl, f"King post ({where})", mass_levels=(lv,))
-    return info
 
 
 def _balcony(M, p, bk, xs, ys, xg, yg, zs, bot, ns, slab, pt, edges):
