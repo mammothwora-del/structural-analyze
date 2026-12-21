@@ -31,6 +31,11 @@ Roofs
 Balconies
     ``balconies``: cantilever beams from the grid points of a beam line, an edge beam and a slab.
 
+Details (``house_details.py``)
+    Secondary beams in large rooms (``max_slab_span``, ``secondary_beams``), beams under walls that are off the grid
+    (``inner_walls``), a dog-leg stair in the bay below each floor opening (``stairs``) and RC canopies on lintel
+    beams (``canopies``).
+
 Loads
     DL self-weight; SDL floor finishes on slabs, roof covering (per sloped area) or roof slabs, and wall
     weight (``wall_load`` x storey height) on the beams under the walls; LL floor, balcony and roof live loads (roof
@@ -46,6 +51,7 @@ import string
 import numpy as np
 
 from .generator import STEEL_BY_STD, _cum, _sec_name, default_combinations
+from . import house_details as hd
 from .house_roof import region_roof, shed_roof
 from .sections import MATERIALS, section_properties
 
@@ -71,8 +77,18 @@ HOUSE_DEFAULTS = {
     "purlin_spacing": 1.0,           # m, plan distance between purlins
     "ridge": "auto",                 # 'auto' (along the longer side) | 'x' | 'y'
     "balconies": [],                 # [{"floor": 2, "line": "A", "from": "1", "to": "3", "depth": -1.5}]
+    "max_slab_span": 4.5,            # m; a slab bay with a longer shorter side gets secondary beams (0 = never)
+    "secondary_beams": [],           # ["x=6.0 A-B@2"]: extra beams (house_details.py)
+    "inner_walls": [],               # ["x=2.0 A-C@2"]: walls off the grid get a beam under them
+    "stairs": "auto",                # 'auto' (one per floor opening) | 'none' | [{"floor", "bay", "run", "landing"}]
+    "stair_thickness": 0.15,         # m, waist slab
+    "stair_live_load": 300 * KG,     # starting value
+    "canopies": [],                  # [{"floor": 1, "line": "A", "from": "1", "to": "3", "depth": -1.0, "height": 2.2}]
+    "canopy_sdl": 50 * KG,           # starting value
+    "canopy_live_load": 100 * KG,    # starting value
     "column": {"shape": "rect", "b": 0.2, "h": 0.2, "material": "TH-fc240"},
     "beam": {"shape": "rect", "b": 0.2, "h": 0.4, "material": "TH-fc240"},
+    "secondary_beam": {"shape": "rect", "b": 0.2, "h": 0.3, "material": "TH-fc240"},
     "ground_beam": {"shape": "rect", "b": 0.2, "h": 0.4, "material": "TH-fc240"},
     "rafter": {"shape": "box", "b": 0.05, "h": 0.1, "t": 0.0023},
     "hip": {"shape": "box", "b": 0.05, "h": 0.15, "t": 0.0032},
@@ -381,6 +397,23 @@ def generate_house(params: dict | None = None) -> dict:
                         if p["walls_on"] == "all" or not room(k, a, b):
                             wall_lines[(bot(k), ed)] = q_wall * H[k - 1]
 
+    dens = MATERIALS.get(conc, {}).get("density", 25.0)
+    slabs, slab_loads = [], []
+    shell = p.get("slab_model", "shell") == "shell"
+
+    def slab(c4, lv, label, kind, thickness=None, extra=None):
+        slabs.append({"id": f"S{len(slabs) + 1}", "corners": c4, "thickness": thickness or p["slab_thickness"],
+                      "density": dens, "material": conc, "span_type": "auto", "level": lv, "label": label})
+        slab_loads.append((slabs[-1]["id"], kind, extra or {}))
+
+    C = hd.Ctx(p=p, M=M, xs=xs, ys=ys, xg=xg, yg=yg, zs=zs, H=H, ns=ns, bot=bot, top=top, edges=edges, room=room,
+               has_col=has_col, pt=pt, slab=slab, plan=plan, shell=shell, density=dens, KG=KG,
+               q_wall=float(p.get("wall_load") or 0.0), lvname=lambda lv: _lvname(lv, off, ns), used_sb=False)
+    for spec in p.get("inner_walls") or []:
+        hd.add_line(C, spec, "wall", wall_lines)
+    for spec in p.get("secondary_beams") or []:
+        hd.add_line(C, spec, "secondary", wall_lines)
+
     for lv, es in sorted(edges.items()):
         gb = off and lv == bot(1)
         for ed in sorted(es):
@@ -398,6 +431,9 @@ def generate_house(params: dict | None = None) -> dict:
             M.add("G" if gb else "B", A, B, "GB" if gb else "B", "beam", "main", lv,
                   f"{'Ground beam' if gb else 'Beam'} {lab} {_lvname(lv, off, ns)}", loads=loads, mass_levels=(lv,))
 
+    for add in C.pending:
+        add()
+
     # floating columns must stand on a beam that passes through the point
     for (gi, gj), fl in float_from.items():
         lv = bot(fl)
@@ -408,18 +444,12 @@ def generate_house(params: dict | None = None) -> dict:
             raise ValueError(f"Column {gname(gi, gj)} starts on floor {fl}, but no beam passes through "
                              f"{gname(gi, gj)} on that floor to carry it")
 
-    # slabs
-    slabs, slab_loads = [], []
-    dens = MATERIALS.get(conc, {}).get("density", 25.0)
-
-    def slab(c4, lv, label, kind):
-        slabs.append({"id": f"S{len(slabs) + 1}", "corners": c4, "thickness": p["slab_thickness"], "density": dens,
-                      "material": conc, "span_type": "auto", "level": lv, "label": label})
-        slab_loads.append((slabs[-1]["id"], kind))
-
-    def bay_corners(i, j, lv):
-        return [pt(xs[i], ys[j], lv, i, j), pt(xs[i + 1], ys[j], lv, i + 1, j),
-                pt(xs[i + 1], ys[j + 1], lv, i + 1, j + 1), pt(xs[i], ys[j + 1], lv, i, j + 1)]
+    # slabs (split into panels along secondary beams and beams under walls)
+    def bay_slabs(i, j, lv, label, kind):
+        hd.auto_secondary(C, lv, i, j)
+        panels = hd.bay_panels(C, lv, i, j)
+        for n, c4 in enumerate(panels):
+            slab(c4, lv, label + (f" panel {n + 1}" if len(panels) > 1 else ""), kind)
 
     for k in range(1, ns + 1):
         if k == 1 and (not off or p.get("ground_slab", "suspended") != "suspended"):
@@ -427,7 +457,7 @@ def generate_house(params: dict | None = None) -> dict:
         for i in range(nx):
             for j in range(ny):
                 if room(k, i, j) and plan[k - 1][j][i] == "#":
-                    slab(bay_corners(i, j, bot(k)), bot(k), f"Floor slab storey {k} bay {yg[j]}{xg[i]}", "floor")
+                    bay_slabs(i, j, bot(k), f"Floor slab storey {k} bay {yg[j]}{xg[i]}", "floor")
 
     # roofs
     roof_secs = set()
@@ -456,7 +486,7 @@ def generate_house(params: dict | None = None) -> dict:
                     continue
                 for i in range(i0, i1):
                     for j in range(j0, j1):
-                        slab(bay_corners(i, j, lv), lv, f"Roof slab storey {k} bay {yg[j]}{xg[i]}", "roof")
+                        bay_slabs(i, j, lv, f"Roof slab storey {k} bay {yg[j]}{xg[i]}", "roof")
                 roofs_info.append({"storey": k, "type": "flat", "bays": f"{xg[i0]}-{xg[i1]}/{yg[j0]}-{yg[j1]}"})
             continue
         for group in _groups(bays):
@@ -466,6 +496,12 @@ def generate_house(params: dict | None = None) -> dict:
     # balconies
     for bk in p.get("balconies") or []:
         _balcony(M, p, bk, xs, ys, xg, yg, zs, bot, ns, slab, pt, edges)
+    for st in hd.stair_specs(C):
+        hd.add_stair(C, st)
+    for ck in p.get("canopies") or []:
+        hd.add_canopy(C, ck)
+    if C.used_sb:
+        sections["SB"] = {**p["secondary_beam"], "name": "SB " + _sec_name(p["secondary_beam"])}
 
     for sid, key, nm in (("RF", "rafter", "Rafter"), ("HP", "hip", "Hip/valley rafter"), ("RG", "ridge_beam", "Ridge beam"),
                          ("PO", "post", "King post"), ("PL", "purlin", "Purlin")):
@@ -488,9 +524,13 @@ def generate_house(params: dict | None = None) -> dict:
         {"id": "LL", "name": "Live load", "type": "live"},
     ]
     loads = []
-    floor_ids = [s for s, kd in slab_loads if kd == "floor"]
-    roof_ids = [s for s, kd in slab_loads if kd == "roof"]
-    balc_ids = [s for s, kd in slab_loads if kd == "balcony"]
+    floor_ids = [s for s, kd, _ in slab_loads if kd == "floor"]
+    roof_ids = [s for s, kd, _ in slab_loads if kd == "roof"]
+    balc_ids = [s for s, kd, _ in slab_loads if kd == "balcony"]
+    for sid, kd, ex in slab_loads:   # stairs, landings, canopies: their own loads
+        for case, (q, label) in (ex.get("q") or {}).items():
+            if q:
+                loads.append({"case": case, "kind": "area", "slabs": [sid], "q": q, "label": label})
     if p["sdl"] and floor_ids + balc_ids:
         loads.append({"case": "SDL", "kind": "area", "slabs": floor_ids + balc_ids, "q": p["sdl"], "label": "Floor finishes"})
     if p["roof_sdl"] and roof_ids:
@@ -523,6 +563,22 @@ def generate_house(params: dict | None = None) -> dict:
                         extra_mass[l2] = extra_mass.get(l2, 0.0) + w * L / 2
                 elif e["_mass"]:
                     extra_mass[e["_mass"][0]] = extra_mass.get(e["_mass"][0], 0.0) + w * L
+
+    # line loads along beams (stairs and canopies in tributary slab mode)
+    for a, b, case, w, label, ml in C.line_loads:
+        A, B = np.array(a, dtype=float), np.array(b, dtype=float)
+        d = B - A
+        L2 = float(d @ d)
+        for e in elements:
+            ti, tj = ((xyz[e[n]] - A) @ d / L2 for n in ("i", "j"))
+            if min(ti, tj) < -1e-6 or max(ti, tj) > 1 + 1e-6:
+                continue
+            if max(np.linalg.norm(xyz[e[n]] - A - t_ * d) for n, t_ in (("i", ti), ("j", tj))) > 1e-6:
+                continue
+            loads.append({"case": case, "kind": "dist", "element": e["id"], "direction": [0, 0, -1],
+                          "points": [[0.0, w], [1.0, w]], "relative": True, "label": label})
+            if case in ("DL", "SDL"):
+                extra_mass[ml] = extra_mass.get(ml, 0.0) + w * float(np.linalg.norm(xyz[e["j"]] - xyz[e["i"]]))
 
     for key, case, F, label, ml in M.nodal:
         loads.append({"case": case, "kind": "nodal", "node": nid[key], "values": [0, 0, -F, 0, 0, 0], "label": label})
@@ -589,6 +645,8 @@ def generate_house(params: dict | None = None) -> dict:
         "loads": loads,
         "combinations": default_combinations(p["standard"], case_ids),
         "roofs": roofs_info,
+        "stairs": C.stairs,
+        "canopies": C.canopies,
         "generator": p,
     }
 

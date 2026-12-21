@@ -57,6 +57,22 @@ def _axis_aligned(C: np.ndarray):
     return n, (a1, a2)
 
 
+def _one_axis(C: np.ndarray):
+    """Return (k, axis) if C (4x3) is a rectangle (not axis-aligned) with one pair of sides parallel to a global axis.
+
+    k = 1: sides C0-C1 and C3-C2 run along the axis; k = 3: sides C0-C3 and C1-C2 do. Used for sloping panels such
+    as stair flights: along the axis they take the global mesh lines (so they share nodes with the panels and beams
+    beside them), across it they are divided on their own."""
+    e1, e3 = C[1] - C[0], C[3] - C[0]
+    if np.linalg.norm(C[2] - C[0] - e1 - e3) > TOL or abs(e1 @ e3) > TOL * max(1.0, np.linalg.norm(e1) * np.linalg.norm(e3)):
+        return None
+    for k, e in ((1, e1), (3, e3)):
+        nz = [a for a in range(3) if abs(e[a]) > TOL]
+        if len(nz) == 1:
+            return k, nz[0]
+    return None
+
+
 def _subdivide(breaks, h, graded=False):
     """Mesh lines between consecutive breaks (panel edges), elements no longer than h.
 
@@ -105,6 +121,7 @@ def build_fe_model(model: dict, slabs_as_shells: bool):
             raise ValueError(f"{p['kind'].capitalize()} {p['id']} must have 4 existing corner nodes")
         p["C"] = np.array([xyz[c] for c in p["corners"]])
         p["aa"] = _axis_aligned(p["C"])
+        p["oa"] = None if p["aa"] else _one_axis(p["C"])
         if not p.get("material"):
             p["material"] = default_mat
 
@@ -115,6 +132,9 @@ def build_fe_model(model: dict, slabs_as_shells: bool):
             _, (a1, a2) = p["aa"]
             for a in (a1, a2):
                 breaks[a].update(round(float(v), 6) for v in p["C"][:, a])
+        elif p["oa"]:
+            a = p["oa"][1]
+            breaks[a].update(round(float(v), 6) for v in p["C"][:, a])
     lines = [_subdivide(sorted(b), h, graded) if len(b) > 1 else np.array(sorted(b)) for b in breaks]
 
     node_at = {_key(p): nid for nid, p in xyz.items()}
@@ -144,6 +164,21 @@ def build_fe_model(model: dict, slabs_as_shells: bool):
             grid[:, :, n] = C[0, n]
             e1, e2 = np.eye(3)[a1], np.eye(3)[a2]
             flip = np.dot(np.cross(e1, e2), normal) < 0
+        elif p["oa"]:
+            k, a = p["oa"]
+            ea = C[k] - C[0]                         # along the global axis a
+            eb = C[4 - k] - C[0]                     # across (the slope)
+            lo, hi = sorted((C[0, a], C[k, a]))
+            la = lines[a][(lines[a] >= lo - TOL) & (lines[a] <= hi + TOL)]
+            sa = (la - C[0, a]) / ea[a]
+            sa = np.sort(sa)
+            Lb = float(np.linalg.norm(eb))
+            sb = _subdivide([0.0, Lb], h, graded) / Lb
+            if k == 1:
+                grid = C[0] + sa[:, None, None] * ea + sb[None, :, None] * eb
+            else:
+                grid = C[0] + sb[:, None, None] * eb + sa[None, :, None] * ea
+            flip = False
         else:
             n1 = max(1, math.ceil(max(np.linalg.norm(C[1] - C[0]), np.linalg.norm(C[2] - C[3])) / h - 1e-9))
             n2 = max(1, math.ceil(max(np.linalg.norm(C[3] - C[0]), np.linalg.norm(C[2] - C[1])) / h - 1e-9))
