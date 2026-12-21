@@ -18,26 +18,24 @@ Beams
     footings; floor and roof beams on the edges of the bays of the storeys below and above each floor.
 
 Roofs
-    The bays of a storey with no room above are its roof. They are split into rectangles, and each rectangle
-    gets ``roof_type`` (top storey) or ``lower_roof_type`` (lower storeys):
-      ``hip``   ridge along the longer side, hips at the free ends (an end that meets another part of the house
-                becomes a gable end),
-      ``gable`` ridge along the longer side, gable ends,
-      ``shed``  single slope, the high side against the higher part of the house when there is one,
-      ``flat``  RC roof slab.
-    Steel rafters at ``rafter_spacing`` or less, on every grid line, run from the beams (wall plates) to a steel
-    ridge beam on steel king posts standing on the beams under the ridge (Thai practice: the ridge post stands on
-    the tie beam). Hips are steel members; jack rafters frame into them. ``overhang`` eaves on the free sides.
-    Purlins and roof sheeting/tiles are not modelled: the roof load goes to the rafters by tributary width
-    (assumed). Each rectangle is a separate roof: valleys between them are not modelled.
+    The bays of a storey with no room above are its roof. Hip and gable roofs (``house_roof.region_roof``) cover
+    each connected group of those bays as one roof whatever its rectilinear outline (L, T, U...): equal pitch on
+    every slope, hips at convex corners, valleys at re-entrant corners, gable ends (gable roofs) and walls where the
+    roof meets a higher part of the house. ``roof_type`` applies to the top storey, ``lower_roof_type`` below.
+    ``shed`` roofs stay one plane per rectangle of roof bays, sloping away from the higher part of the house;
+    ``flat`` is an RC roof slab. Steel rafters at ``rafter_spacing`` or less and on every grid line, ridge beams on
+    king posts standing on the beams, hip and valley rafters, purlins every ``purlin_spacing`` and a fascia at the
+    ``overhang`` tip. The roof covering is not modelled: each purlin takes the load of its band of the slope
+    (assumed: one-way spanning covering).
 
 Balconies
     ``balconies``: cantilever beams from the grid points of a beam line, an edge beam and a slab.
 
 Loads
-    DL self-weight; SDL floor finishes on slabs, roof covering on rafters (per sloped area) or roof slabs, and wall
+    DL self-weight; SDL floor finishes on slabs, roof covering (per sloped area) or roof slabs, and wall
     weight (``wall_load`` x storey height) on the beams under the walls; LL floor, balcony and roof live loads (roof
-    live per plan area). Wind and seismic are the same simplified generators as the building generator.
+    live per plan area). Roof loads go on the purlins. Wind and seismic are the same simplified generators as the
+    building generator.
 """
 from __future__ import annotations
 
