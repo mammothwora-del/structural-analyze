@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import base64
 import contextvars
+import html
 import datetime as dt
 import io
 from collections import Counter
@@ -32,7 +33,7 @@ from .serviceability import DEFAULT_LIMITS as DEFL_DEFAULTS
 from .steel_design import combine_member, design_combinations
 
 INCLUDE_DEFAULTS = {"model": True, "loads": True, "analysis": True, "members": True, "stability": False,
-                    "steel": True, "rc": True, "footings": True, "slabs": True, "deflection": True,
+                    "steel": True, "rc": True, "footings": True, "slabs": True, "stairs": True, "deflection": True,
                     "boq": True}
 QTY = ("N", "Vy", "Vz", "T", "My", "Mz")
 QTY_UNIT = {"N": "kN", "Vy": "kN", "Vz": "kN", "T": "kN·m", "My": "kN·m", "Mz": "kN·m"}
@@ -129,7 +130,7 @@ def _styles():
 
 # The built-in PDF fonts only have the WinAnsi (Latin-1) characters: spell the others out.
 _GLYPHS = {"α": "alpha", "β": "beta", "γ": "gamma", "δ": "delta", "Δ": "Delta", "ε": "eps", "λ": "lambda", "χ": "chi",
-           "ρ": "rho", "φ": "phi", "ϕ": "phi", "Φ": "phi", "σ": "sigma", "τ": "tau", "Σ": "Sum ", "≥": ">=", "≤": "<=",
+           "ρ": "rho", "φ": "phi", "ϕ": "phi", "Φ": "phi", "σ": "sigma", "τ": "tau", "θ": "theta", "Σ": "Sum ", "≥": ">=", "≤": "<=",
            "∞": "inf", "√": "sqrt", "→": "->", "⁴": "4", "⁻": "-", "₀": "0", "₁": "1", "₂": "2", "ₓ": "x", "ᵧ": "y",
            "′": "'", "−": "-", "≈": "~", "·": "·"}
 
@@ -387,6 +388,14 @@ def _build(model, include, steel_code, rc_options, image_png, stability_load, pr
             sdn = slab_design(model, None, res)
         except (ValueError, KeyError) as exc:
             errors.append(tr("Slab design could not run: {e}", e=exc))
+    stn = None
+    if inc["stairs"] and model.get("slabs") and has_conc:
+        from .stair_design import find_stairs, stair_design
+        if find_stairs(model):
+            try:
+                stn = stair_design(model, None, res)
+            except (ValueError, KeyError) as exc:
+                errors.append(tr("Stair design could not run: {e}", e=exc))
     if inc["deflection"]:
         from .serviceability import deflection_checks
         try:
@@ -666,6 +675,8 @@ def _build(model, include, steel_code, rc_options, image_png, stability_load, pr
         _footings(d, fdn, st)
     if sdn and sdn.get("groups"):
         _slabs(d, sdn, st)
+    if stn and stn.get("groups"):
+        _stairs(d, stn, st)
 
     if defl and defl["items"]:
         d.story.append(PageBreak())
@@ -923,7 +934,11 @@ def _footings(d, fd, st):
             d.bullets([(f"{f_['where']}: " if f_.get("where") else "") + f_["text"] for f_ in g["flags"]], "muted")
         d.gap(5)
     d.h2(tr("Footing design notes and assumptions"), "ASSUMED")
-    d.bullets(fd["notes"])
+    if _th():
+        from .calcsheet_footing import thai_notes
+        d.bullets([html.unescape(t) for t in thai_notes(fd)])
+    else:
+        d.bullets(fd["notes"])
 
 
 SLAB_UNIT = {"kN·m/m": "kN·m/m", "kN/m": "kN/m", "cm²/m": "cm²/m", "cm": "cm", "ratio": ""}
@@ -1007,7 +1022,83 @@ def _slabs(d, sd, st):
                        for f_ in g["flags"]], "muted")
         d.gap(5)
     d.h2(tr("Slab design notes and assumptions"), "ASSUMED")
-    d.bullets(sd["notes"])
+    if _th():
+        from .calcsheet_slab import thai_notes
+        d.bullets([html.unescape(t) for t in thai_notes(sd)])
+    else:
+        d.bullets(sd["notes"])
+
+
+def _stairs(d, sd, st):
+    """RC stair section: schedule, hand check beside the FEM, checks per stair type and the section drawings."""
+    from reportlab.platypus import Table
+
+    from .calcsheet_stair import name_th
+    from .stair_draw import stair_figs
+
+    def nm(c):
+        return name_th(c) if _th() else c["name"]
+
+    def bars(rb):
+        sm = f"{rb['s'] / 100:.3f}"
+        return f"{rb['bar']} @ {sm[:-1] if sm.endswith('0') else sm}"
+    d.story.append(PageBreak())
+    d.h1(tr("RC stair design: {code}", code=sd["code_name"]), "CALCULATED")
+    o = sd["options"]
+    d.p(_esc(tr("STAIR_INTRO", "{n} flights in {g} types. Each flight with its half of the landing spans from the floor beam to "
+                "the landing beam; waist thickness is model input; bars {grade}, cover {cover} cm. Design moments: {src}.",
+                n=sd["summary"]["n_strips"], g=len(sd["groups"]), grade=o["grade"], cover=_f(o["cover"] * 100, 1),
+                src=tr("larger of the FEM and the simply supported hand check") if o["moments"] == "max" else tr("FEM only (option)")))
+        + " " + _tag("INPUT"), "small")
+    if sd.get("not_covered"):
+        d.bullets([f"{n['label']}: {n['reason']}" for n in sd["not_covered"]], "muted")
+    rows = [[tr(h) for h in ("Type", "Flights", "Flight + landing (m)", "Waist (mm)", "Bottom bars", "Top bars", "Distribution", "Util.", "Status")]]
+    for g in sd["groups"]:
+        rb, G = g["rebar"], g["geometry"]
+        rows.append([g["name"], str(len(g["members"])), f"{G['Lf']:.2f} + {G['Ld']:.2f}", f"{g['t'] * 1000:.0f}", bars(rb["bot"]),
+                     Paragraph(_esc(f"{bars(rb['top0'])} / {bars(rb['top1'])}"), st["cell"]), bars(rb["dist"]), _f(g["util"]),
+                     _status(g["status"])])
+    d.add(_table(rows, widths=[11 * mm, 13 * mm, 24 * mm, 15 * mm, 24 * mm, 36 * mm, 24 * mm, 11 * mm, 17 * mm],
+                 styles_extra=_status_styles(rows)))
+    font, fontb = _FN(), _FB()
+    for g in sd["groups"]:
+        figs = stair_figs(g)
+        draws = [F.drawing(500, F.fit_height(500, 300), font=font, font_bold=fontb) for F in figs.values()]
+        d.story.append(CondPageBreak(sum(x.height for x in draws[:1]) + 40))
+        d.h2(tr("Stair {name}: {members}", name=g["name"], members=", ".join(g["labels"])))
+        for dr in draws:
+            d.add(KeepTogether([Table([[dr]], colWidths=[176 * mm])]))
+        c = g["comparison"]
+        crow = [[tr("kN·m/m, kN/m"), tr("Simply supported (hand)"), tr("FEM"), tr("Used")],
+                [tr("Positive moment"), _f(c["M_hand"]), _f(c["M_fem"]), _f(g["rebar"]["bot"]["Mu"])],
+                [tr("Negative at the floor beam"), "0", _f(c["neg0_fem"]), _f(g["rebar"]["top0"]["Mu"])],
+                [tr("Negative at the landing beam"), "0", _f(c["neg1_fem"]), _f(g["rebar"]["top1"]["Mu"])],
+                [tr("Shear at the beam faces"), _f(c["V_hand"]), _f(c["V_fem"]), ""]]
+        if c.get("N_fem") is not None:
+            crow.append([tr("FEM axial compression along the flight"), "", _f(c["N_fem"]), ""])
+        block = [_table(crow, widths=[60 * mm, 38 * mm, 30 * mm, 30 * mm], align_right_from=1)]
+        if c.get("wf") is not None:
+            block += [Spacer(1, 2), Paragraph(_t(_esc(tr("Hand check loads per plan area ({combo}): flight {wf} kN/m², landing {wl} kN/m²; "
+                                                      "largest moment {x} m from the floor beam.", combo=c["combo"], wf=_f(c["wf"]),
+                                                      wl=_f(c["wl"]), x=_f(c["x"])))), st["muted"]), Spacer(1, 3)]
+        d.add(KeepTogether(block))
+        rows = [[tr("Check ").strip(), tr("Clause"), tr("Combo"), tr("Demand"), tr("Capacity"), tr("Unit"), tr("Ratio")]]
+        for k in g["checks"]:
+            dg = 4 if k["unit"] == "ratio" else 2
+            rows.append([Paragraph(_esc(nm(k)), st["cell"]), Paragraph(_esc(k.get("clause", "")), st["cell"]), k.get("combo", ""),
+                         _f(abs(k["demand"]), dg), _f(k["capacity"], dg), SLAB_UNIT.get(k["unit"], k["unit"]), _f(k["ratio"], 3)])
+        d.add(_table(rows, widths=[58 * mm, 28 * mm, 22 * mm, 18 * mm, 18 * mm, 16 * mm, 14 * mm], align_right_from=3,
+                     styles_extra=[("ALIGN", (5, 0), (5, -1), "LEFT")]
+                     + [("TEXTCOLOR", (-1, k), (-1, k), STATUS["fail"][1]) for k, row in enumerate(rows[1:], 1) if _num(row[-1]) > 1.0]))
+        if g["flags"]:
+            d.bullets([(f_.get("text_th") if _th() and f_.get("text_th") else f_["text"]) for f_ in g["flags"]], "muted")
+        d.gap(5)
+    d.h2(tr("Stair design notes and assumptions"), "ASSUMED")
+    if _th():
+        from .calcsheet_stair import thai_notes
+        d.bullets([html.unescape(t) for t in thai_notes(sd)])
+    else:
+        d.bullets(sd["notes"])
 
 
 def _num(s):

@@ -279,6 +279,24 @@ TH: dict[str, str] = {
     "thickness); deflection by calculation, crack widths, openings, punching and sloping slabs are not checked.":
         "พื้นตรวจเฉพาะรายการในหัวข้อพื้น (การดัด เหล็กเสริมน้อยสุด ระยะเรียง แรงเฉือนทางเดียว ความหนาน้อยสุด) ไม่ได้ตรวจการแอ่นตัวโดยการคำนวณ "
         "ความกว้างรอยร้าว ช่องเปิด แรงเฉือนทะลุ และพื้นลาดเอียง",
+    # stairs
+    "Stair design could not run: {e}": "ออกแบบบันไดไม่ได้: {e}",
+    "RC stair design: {code}": "ออกแบบบันได คสล.: {code}",
+    "STAIR_INTRO": "บันได {n} ช่วง จัดเป็น {g} แบบ แต่ละช่วงบันไดกับครึ่งชานพักพาดจากคานพื้นถึงคานชานพัก ความหนาท้องบันไดจากแบบจำลอง "
+                   "เหล็ก {grade} ระยะหุ้ม {cover} ซม. โมเมนต์ออกแบบ: {src}",
+    "larger of the FEM and the simply supported hand check": "ค่ามากของ FEM และแผ่นพาดช่วงเดียว (คำนวณมือ)",
+    "FEM only (option)": "FEM อย่างเดียว (ตัวเลือก)",
+    "Flights": "จำนวนช่วง", "Flight + landing (m)": "ช่วงบันได + ชานพัก (ม.)", "Waist (mm)": "ท้องบันได (มม.)",
+    "Bottom bars": "เหล็กล่าง", "Top bars": "เหล็กบน", "Distribution": "เหล็กกระจาย",
+    "Stair {name}: {members}": "บันได {name}: {members}",
+    "kN·m/m, kN/m": "kN·m/m, kN/m", "Simply supported (hand)": "แผ่นพาดช่วงเดียว (มือ)",
+    "Positive moment": "โมเมนต์บวก", "Negative at the floor beam": "โมเมนต์ลบที่คานพื้น",
+    "Negative at the landing beam": "โมเมนต์ลบที่คานชานพัก", "Shear at the beam faces": "แรงเฉือนที่ผิวคาน",
+    "FEM axial compression along the flight": "แรงอัดตามแนวบันได (FEM)",
+    "Hand check loads per plan area ({combo}): flight {wf} kN/m², landing {wl} kN/m²; largest moment {x} m from "
+    "the floor beam.": "น้ำหนักต่อพื้นที่ราบสำหรับการคำนวณมือ ({combo}): ช่วงบันได {wf} kN/m² ชานพัก {wl} kN/m² "
+                       "โมเมนต์สูงสุดห่างคานพื้น {x} ม.",
+    "Stair design notes and assumptions": "หมายเหตุและสมมติฐานการออกแบบบันได",
     # page furniture
     "{title}: calculation report": "{title}: รายการคำนวณ",
     "Structural Analyze. Results are calculated; see section labels and limitations.":

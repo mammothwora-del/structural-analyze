@@ -194,6 +194,20 @@ def run_slab_design(req: dict):
         raise HTTPException(400, f"Slab design could not be run: {exc}") from exc
 
 
+@app.post("/api/design/stairs")
+def run_stair_design(req: dict):
+    """{"model": {...}, "options": {"grade": "SD40", "bars": [...], "cover": 0.02, "moments": "max" | "fem", ...}}
+    -> RC stair design (flight + half landing strips): FEM and simply supported moments, bars, checks and the section
+    drawing (SVG); see stair_design.py. Options are merged over model["stair_design"]."""
+    from .stair_design import stair_design
+    try:
+        return _r(stair_design(req["model"], req.get("options") or {}))
+    except ModelError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    except (KeyError, ValueError, IndexError, TypeError) as exc:
+        raise HTTPException(400, f"Stair design could not be run: {exc}") from exc
+
+
 @app.get("/api/sections/catalog")
 def section_catalog():
     """Standard steel section sizes (nominal dimensions in m, area in m², mass in kg/m)."""

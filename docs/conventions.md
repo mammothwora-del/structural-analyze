@@ -170,6 +170,9 @@ segments changed the first three buckling factors and the P-Delta amplification 
 | Slab coefficient-method moments (EIT / ACI 318-63 Method 2) | Calculated hand check shown beside the FEM; design moments only with the "max" option or without FEM |
 | Slab top-bar extension 0.30 × clear span, nominal top bars ½ As,min where the FEM gives no negative moment, 20 mm cover, spacing 10-30 cm | **Assumed** practice values, editable |
 | Slab deflection by calculation, crack widths, openings, punching at columns without beams, pattern live loading in the FEM | **Not** checked |
+| RC stair bars and checks (dog-leg flights with a landing between two beams; EIT 1008-38 / ACI 318-95) | Calculated for the listed clauses; design moments = larger of the shell FEM and the simply supported hand check (default); waist thickness is model **input** |
+| Stair top-bar extension 0.25 × clear span, bars crossed at the knee, distribution DB10, 20 mm cover, spacing 10-30 cm | **Assumed** practice values, editable |
+| Stair deflection by calculation, vibration, other stair forms (single flights, cantilever treads, spiral) | **Not** checked |
 | Deflection of beam spans, cantilevers and planar trusses; storey drift | Calculated (linear, gross sections; verified against 5wL⁴/384EI, PL³/3EI) |
 | Deflection and drift limits (L/360, L/240, L/180, H/400, H/200) and the wind factor for deflection | **Assumed** defaults, editable |
 | Seismic drift, vibration, ponding, long-term concrete deflection | **Not** checked |
@@ -361,3 +364,26 @@ segments changed the first three buckling factors and the P-Delta amplification 
   cantilever ACI 318-95 Table 9.5(a) × (0.4 + fy/7030).
 - Panels with the same size, thickness, kind and support/continuity pattern form one type (SL1, SL2, ...) designed for
   the envelope of the group. Drawings (`slab_draw.py`) show one bar of each set with its spread and length.
+
+## RC stair design (`structural/stair_design.py`)
+- A stair is the set of panels with `role` stair/landing labelled "<stair> flight n" / "<stair> landing" (house
+  generator dog-leg stairs). Each flight with its half of the landing is one strip spanning along the run from the floor
+  beam at the free end of the flight to the landing beam at the far edge of the landing (horizontal span = run + landing
+  depth, centre lines). A support is a beam covering ≥ 95 % of the edge; strips without both beams are not covered.
+- Design moments: shell FEM (Wood-Armer for bars along the run, averaged across the flight width, trapezoid rule) per
+  ultimate combination, positive anywhere, negative at the two beam faces; hand check = simply supported strip on the
+  horizontal span with the flight load per plan area (waist / cos θ, steps riser/2, finishes, live) and the landing
+  load. **Default `moments: "max"`** (larger of the two), unlike slabs: in the FEM the flight also works as an inclined
+  strut between the floor beam and the landing (axial compression about 44 kN/m in the default house, held by the
+  landing beam and the mid-height columns), which takes the FEM positive moment down to about 31 % of the simply
+  supported value (8.7 against 27.8 kN·m/m). That arching needs horizontal restraint that cracking and flexible supports
+  reduce, so the usual design basis (the simply supported strip) is kept; `moments: "fem"` gives a warning.
+- Bars: bottom main bars along the run crossed at the knee (rising flight) or bent round the convex knee (flight coming
+  down to the landing), top bars at both supports 0.25 × clear span past the beam face (nominal ½ As,min where the FEM
+  gives no hogging), distribution bars across the width at temperature steel; spacing ≤ min(s_max, 3t, 45 cm) main and
+  ≤ min(s_max, 5t, 45 cm) distribution. One-way shear at the support faces.
+- Minimum waist: ACI 318-95 Table 9.5(a) simply supported one-way slab, ln/20 × (0.4 + fy/7030) with ln = clear
+  horizontal span. The default house waist (15 cm, ln 3.80 m) is below the 18.4 cm it needs and is reported as a fail:
+  use `stair_thickness` ≈ 0.20 m or check deflection by calculation (not implemented).
+- Flights with the same geometry (run, landing depth, rise, width, waist, concrete) form one type (ST1, ...). Drawings
+  (`stair_draw.py`) give both sections (rising / coming down) with bar marks and lengths.
