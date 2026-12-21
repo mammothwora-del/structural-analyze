@@ -180,6 +180,20 @@ def run_foundation_design(req: dict):
         raise HTTPException(400, f"Footing design could not be run: {exc}") from exc
 
 
+@app.post("/api/design/slabs")
+def run_slab_design(req: dict):
+    """{"model": {...}, "options": {"grade": "SD40", "bars": [...], "cover": 0.02, "top_ext": 0.30, "strip": 0.5, ...}}
+    -> RC slab design per panel type: FEM strip moments, coefficient-method hand check, bars, checks and detail
+    drawings (SVG); see slab_design.py. Options are merged over model["slab_design"]."""
+    from .slab_design import slab_design
+    try:
+        return _r(slab_design(req["model"], req.get("options") or {}))
+    except ModelError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    except (KeyError, ValueError, IndexError, TypeError) as exc:
+        raise HTTPException(400, f"Slab design could not be run: {exc}") from exc
+
+
 @app.get("/api/sections/catalog")
 def section_catalog():
     """Standard steel section sizes (nominal dimensions in m, area in m², mass in kg/m)."""

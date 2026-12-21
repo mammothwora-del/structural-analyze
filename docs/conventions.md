@@ -162,10 +162,14 @@ segments changed the first three buckling factors and the P-Delta amplification 
 | Connections, net section, web crippling, open-section torsion, seismic detailing | **Not** checked |
 | RC beam and column reinforcement (EIT 1008-38 / ACI 318-95) | Calculated for the listed clauses (verified against hand calculations); members outside them reported **not covered** |
 | RC column slenderness | **Assumed** nonsway (braced), k = 1.0, Lu = member length |
-| RC deflection, cracking, anchorage, joints, seismic detailing, slabs, walls | **Not** designed |
+| RC deflection, cracking, anchorage, joints, seismic detailing, walls | **Not** designed |
 | RC footing bottom bars and checks (spread footings, pile caps; EIT 1008-38 / ACI 318-95) | Calculated for the listed clauses (verified against hand calculations); footing sizes are model **input** |
 | Footing bar spacing limits 10-30 cm, 90° hooks at every bar end, lean concrete, pile head embedment, FS overturning 1.5 | **Assumed** practice values, editable |
 | Pile capacity, settlement, sliding, deep pile caps (strut-and-tie), top bars under uplift, combined footings | **Not** checked |
+| RC slab bars and checks (flat rectangular panels; EIT 1008-38 / ACI 318-95) | Calculated for the listed clauses from the shell FEM moments (strip averages verified against a closed-form field); slab thickness is model **input** |
+| Slab coefficient-method moments (EIT / ACI 318-63 Method 2) | Calculated hand check shown beside the FEM; design moments only with the "max" option or without FEM |
+| Slab top-bar extension 0.30 × clear span, nominal top bars ½ As,min where the FEM gives no negative moment, 20 mm cover, spacing 10-30 cm | **Assumed** practice values, editable |
+| Slab deflection by calculation, crack widths, openings, punching at columns without beams, pattern live loading in the FEM | **Not** checked |
 | Deflection of beam spans, cantilevers and planar trusses; storey drift | Calculated (linear, gross sections; verified against 5wL⁴/384EI, PL³/3EI) |
 | Deflection and drift limits (L/360, L/240, L/180, H/400, H/200) and the wind factor for deflection | **Assumed** defaults, editable |
 | Seismic drift, vibration, ponding, long-term concrete deflection | **Not** checked |
@@ -337,3 +341,23 @@ segments changed the first three buckling factors and the P-Delta amplification 
   ldc = 0.0754 fy db/√fc' ≥ 0.00427 fy db, 20 cm, without the As,req/As,prov reduction (conservative). Column bar size
   from the RC column design when available.
 - Footings with the same size and column form one type (F1, F2, ...) designed for the largest demand of the group.
+
+## RC slab design (`structural/slab_design.py`)
+- Flat rectangular 4-corner panels; stairs and landings (`role` stair/landing or label "Stair…") are left to the stair
+  design, other sloping or non-rectangular panels are reported not covered. An edge is supported when beams (or walls)
+  cover ≥ 95 % of it, continuous when another panel shares more than half of it. 4 supported edges: two-way when
+  S/L ≥ 0.5, else one-way; 2 opposite edges: one-way; 1 edge: cantilever; 3 edges: two-way from the FEM, no hand check.
+- Design moments (user's choice 2026-12-21): shell FEM resultants per ultimate combination, turned into bar moments by
+  Wood-Armer (bottom m + |mxy|, top m − |mxy|) in the panel axes, averaged over the middle strip (default 50 % of the
+  width, trapezoid rule on 41 points of the nodal values). Positive: largest strip average in the span; negative: at the
+  faces of the supporting beams (half the beam width from the edge). Same bars across the whole width.
+- Hand check: Method 2 coefficients (cases 1-5, columns m = 1.0 … 0.5, linear between) with M = C w S², only for the
+  edge types the panel has; cantilevers w L²/2. Option `moments: "max"` designs for the larger of the two. The FEM has
+  no pattern live loading, so its positive moments can be well below the table (flagged below 70 %); flexible beams also
+  lower the negative moments (flagged). Slab analysis = tributary: coefficient moments are used, labelled ASSUMED.
+- Bars: short-span bars in the outer layers; smallest size with spacing ≥ s_min, rounded down to 2.5 cm and
+  ≤ min(s_max, 2t two-way / 3t one-way main bars / 5t temperature bars, 45 cm); As ≥ ρt b t. One-way shear checked at
+  the support face (conservative). Minimum thickness: two-way perimeter/180 ≥ 9 cm (Method 2 practice), one-way and
+  cantilever ACI 318-95 Table 9.5(a) × (0.4 + fy/7030).
+- Panels with the same size, thickness, kind and support/continuity pattern form one type (SL1, SL2, ...) designed for
+  the envelope of the group. Drawings (`slab_draw.py`) show one bar of each set with its spread and length.

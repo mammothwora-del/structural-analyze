@@ -1,45 +1,14 @@
 import { useEffect, useState } from "react";
 import { api } from "../lib/api";
-import type { FootingCheck, FootingGroup, FootingOptions, FootingResult, Model } from "../lib/types";
+import type { FootingOptions, FootingResult, Model } from "../lib/types";
+import { Checks, pct, tone } from "./rebarCommon";
 import { useStore } from "../store";
+import { SlabTab } from "./SlabRebar";
 
 const BAR_SIZES = ["DB12", "DB16", "DB20", "DB25", "DB28"];
-const KG = 101.97162;
-const pct = (u: number | null | undefined) => (u == null ? "–" : `${(u * 100).toFixed(0)}%`);
-const tone = (g: FootingGroup) => (g.status === "not_covered" ? "text-amber-300" : g.status === "fail" ? "text-red-300" : "text-emerald-300");
-
-/** Display value of a check in Thai practice units (kg, kg-m, ksc) next to SI. */
-function val(c: FootingCheck, v: number) {
-  const a = Math.abs(v);
-  switch (c.unit) {
-    case "kN": return `${a.toFixed(1)} kN (${(a * KG).toLocaleString(undefined, { maximumFractionDigits: 0 })} kg)`;
-    case "kN·m": return `${a.toFixed(1)} kN·m (${(a * KG).toLocaleString(undefined, { maximumFractionDigits: 0 })} kg-m)`;
-    case "kN/m²": return `${a.toFixed(1)} kN/m² (${(a * KG / 1000).toFixed(2)} t/m²)`;
-    case "ratio": return a.toFixed(4);
-    case "": return a.toFixed(2);
-    default: return `${a.toFixed(c.unit === "cm²" ? 2 : 1)} ${c.unit}`;
-  }
-}
-
-function Checks({ checks }: { checks: FootingCheck[] }) {
-  return (
-    <table className="w-full mb-1">
-      <tbody>
-        {checks.map((c) => (
-          <tr key={c.id} className="border-t border-ink-800" title={Object.entries(c.detail).map(([k, v]) => `${k}: ${typeof v === "number" ? +v.toFixed(3) : String(v)}`).join("\n")}>
-            <td className="text-ink-300">{c.name} <span className="text-ink-500">[{c.clause}]</span></td>
-            <td className="text-ink-500">{c.combo}{c.where ? ` · ${c.where}` : ""}</td>
-            <td className="num text-right text-ink-300">{val(c, c.demand)} / {val(c, c.capacity)}</td>
-            <td className={`num text-right ${c.ratio > 1 ? "text-red-300" : "text-ink-200"}`}>{(c.ratio * 100).toFixed(0)}%</td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
-  );
-}
-
+type Tab = "footings" | "slabs";
 /** Reinforcement design of the RC footings (spread footings or pile caps) with plan and section details. */
-export function RebarDialog({ onDone }: { onDone: () => void }) {
+function FootingTab({ onDone }: { onDone: () => void }) {
   const s = useStore();
   const model = s.model as Model;
   const [opt, setOpt] = useState<Partial<FootingOptions>>(model.foundation_design ?? {});
@@ -140,6 +109,23 @@ export function RebarDialog({ onDone }: { onDone: () => void }) {
         <button className="btn flex-1" onClick={onDone}>Close</button>
         <button className="btn-primary flex-1" disabled={busy} onClick={save}>{busy ? "Designing…" : "Save options to the model and design"}</button>
       </div>
+    </>
+  );
+}
+
+/** Reinforcement design and details of RC footings and slabs (stairs follow). */
+export function RebarDialog({ onDone }: { onDone: () => void }) {
+  const [tab, setTab] = useState<Tab>("footings");
+  const tabs: [Tab, string][] = [["footings", "Footings (ฐานราก)"], ["slabs", "Slabs (พื้น)"]];
+  return (
+    <>
+      <div className="flex gap-1 mb-2 border-b border-ink-800">
+        {tabs.map(([k, l]) => (
+          <button key={k} className={`px-3 py-1 -mb-px border-b-2 ${tab === k ? "border-sky-400 text-ink-100" : "border-transparent text-ink-400 hover:text-ink-200"}`}
+            onClick={() => setTab(k)}>{l}</button>
+        ))}
+      </div>
+      {tab === "footings" ? <FootingTab onDone={onDone} /> : <SlabTab onDone={onDone} />}
     </>
   );
 }
