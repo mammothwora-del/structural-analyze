@@ -230,13 +230,26 @@ The integrated values at end j are checked against the FE nodal solution (`end_c
   beams instead (a beam must pass through the point, or the generator refuses).
 * `footing_depth` > 0: ground beams on every grid line of the footprint at that height, stub columns below. The
   ground floor slab sits on them (`ground_slab: "suspended"`) or is on grade and not modelled.
-* Roofs: the bays of a storey with no room above, split into rectangles. Hip / gable / shed roofs: steel rafters at
-  `rafter_spacing` or less from the wall-plate beams to a ridge beam on king posts standing on the beams below the
-  ridge; hip and jack rafters at hip ends; an end that meets another part of the house is a gable end; a shed roof
-  slopes away from the higher part. Rigid joints throughout (assumed). Each rectangle is a separate roof: valleys
-  are not modelled. Purlins and tiles are not modelled: roof covering (per sloped area) and roof live load (per plan
-  area) go to the rafters by tributary width (**assumed**). Hip rafters carry only what the jack rafters bring them,
-  so the roof load near hip corners is approximate (about 1–2 % of the roof load).
+* Roofs: the bays of a storey with no room above. Hip and gable roofs (`backend/structural/house_roof.py`) cover each
+  connected group of those bays as one roof with equal pitch on every slope, whatever its rectilinear outline
+  (L, T, U...): the surface is the straight skeleton of the outline. Each eave edge rises inwards at the pitch; its
+  ends move along 45° lines (inwards at a convex corner: a hip; outwards at a re-entrant corner: a valley). Edges with
+  no slope: gable ends (gable roofs: end edges with convex corners at both ends, no longer than the edges beside them;
+  a tie with a side that could also be an end is decided by `ridge`), and walls, where the roof meets a room of the
+  same storey under a higher roof (a steel beam follows the roof along that wall, on posts where it crosses a beam).
+  Members: rafters perpendicular to each eave at `rafter_spacing` or less and on every grid line, continuous over the
+  wall plate into the overhang; ridge beams, hip and valley rafters along the skeleton; king posts where the ridge
+  crosses a beam line; purlins parallel to each eave every `purlin_spacing` (plan) and a fascia purlin at the
+  overhang tip. Hip and valley overhangs run out to where the fascias meet. Rigid joints throughout (assumed).
+  Shed roofs stay one plane per rectangle of roof bays, sloping away from the higher part of the house, with roof
+  beams on posts on every grid line they cross.
+* Roof loads: tiles and battens are not modelled. Each purlin takes the roof covering (per sloped area) and roof
+  live load (per plan area) of its band of the slope: half-way to the next purlin, or up to the ridge, hip or valley
+  (**assumed**: one-way spanning roof covering). The band area beyond a purlin's end (between it and a hip) is a
+  nodal load at that end. On each purlin part (between two rafters) the band load is a linear load with the same total
+  and centroid as the band profile: every load case of a member must keep two-point loads so that combinations share
+  the result stations. The purlin loads add up to the plan area of the roof including the overhang (tested for L, T
+  and U outlines).
 * Walls: `wall_load` (per m² of wall) × storey height as a line load on the beams under the outside walls (or all
   bay edges), in case SDL. Gable-end walls and parapets are not included.
 * Balconies: cantilever beams from the grid points of a beam line, an edge beam and a slab; floor live load
