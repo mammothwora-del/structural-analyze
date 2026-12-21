@@ -428,6 +428,13 @@ def build_calcsheet(model: dict, info: dict | None = None, steel_code: str | Non
             rc = rc_design(model, rc_options or {}, results=res)
         except (ValueError, KeyError) as exc:
             notes_err.append(f"ออกแบบ คสล. ไม่ได้: {exc}")
+    fdn = None
+    if any(sp.get("footing") for sp in model.get("supports", [])):
+        from .footing_design import footing_design
+        try:
+            fdn = footing_design(model, None, res, rc)
+        except (ValueError, KeyError) as exc:
+            notes_err.append(f"ออกแบบฐานรากไม่ได้: {exc}")
     dopt = deflection or {}
     from .serviceability import deflection_checks
     try:
@@ -456,6 +463,8 @@ def build_calcsheet(model: dict, info: dict | None = None, steel_code: str | Non
                 f"{abs(gv['demand']) * k:,.{dd}f} {u}", f"{gv['capacity'] * k:,.{dd}f} {u}", f"{r['util']:.2f}", mark(r["util"] <= 1)]
     sum_rows = [srow(s, r) for s, r in sorted(g_steel.items(), key=lambda kv: -kv[1]["util"])]
     sum_rows += [srow(s, r) for s, r in sorted(g_rc.items(), key=lambda kv: -kv[1]["util"])]
+    from .calcsheet_footing import add_footing_pages, footing_summary_rows
+    sum_rows += footing_summary_rows(fdn)
     dmax = {}
     if defl:
         for it in defl["items"]:
@@ -479,7 +488,9 @@ def build_calcsheet(model: dict, info: dict | None = None, steel_code: str | Non
             + (f" ตรวจไม่ได้ {n_nc:,}" if n_nc else "") + (f" การแอ่นตัวไม่ผ่าน {d_fail}" if d_fail else "")
             + (" ทุกรายการที่ตรวจผ่าน" if not n_fail and not d_fail else "") + "</p>")
     after = ('<p class="small">ค่าที่ต้องการ/ค่าที่รับได้ เป็นค่าของชิ้นส่วนที่วิกฤตในแต่ละกลุ่มหน้าตัด (แรงประลัย เทียบ กำลังออกแบบ φRn) '
-             'ไม่รวมการตรวจรอยต่อ แผ่นฐาน พุก และฐานราก ซึ่งยังไม่มีในโปรแกรม</p>'
+             'ไม่รวมการตรวจรอยต่อ แผ่นฐานเหล็ก และพุก (ตรวจในหน้าต่าง Connections ของโปรแกรม)'
+             + (' ฐานรากแสดงอัตราส่วนสูงสุดของแต่ละแบบ รายละเอียดอยู่ในรายการคำนวณฐานราก' if fdn and fdn.get("groups") else ' ไม่มีฐานรากในแบบจำลอง')
+             + '</p>'
              + "".join(f'<p class="small ng">{esc(t)}</p>' for t in notes_err))
     S.table_pages("สรุปผลการออกแบบ", "สรุปผลการออกแบบ", "Design Summary", lead,
                   ["รายการ", "ขนาด / เกณฑ์", "ค่าที่ต้องการ", "ค่าที่รับได้", "อัตราส่วน", "ผล"], sum_rows,
@@ -605,6 +616,9 @@ def build_calcsheet(model: dict, info: dict | None = None, steel_code: str | Non
             nm = f"{member_name(S.els[r['id']])} คสล. {s}"
             S.page(nm, f"รายการคำนวณออกแบบ{nm}", f"RC member {s} ({esc(rc.get('code_name') or '')})", S.rc_sheet(r))
 
+    # ---- footings
+    add_footing_pages(S, fdn)
+
     # ---- deflection
     if dmax:
         drows = [[esc(k), esc(it["combo"]), f"{it['L']:.2f}", f'<span class="fem">{it["delta"] * 1000:.1f}</span>', esc(it["limit"]),
@@ -689,6 +703,8 @@ table.grid td { border: 1px solid #9aa; padding: 2px 4px; }
 .r { text-align: right; } .c { text-align: center; } .l { text-align: left; }
 .lead { font-weight: 700; margin: 4px 0 6px; }
 .small { font-size: 9pt; color: #444; margin: 4px 0; }
+.fig { text-align: center; margin: 4px 0 8px; }
+.fig svg { max-width: 100%; height: auto; max-height: 105mm; }
 .pno { position: absolute; bottom: 10mm; right: 12mm; font-weight: 700; }
 table.legend td { padding: 2px 6px; } table.legend td.val { width: 60px; }
 .cover .ctitle { background: #fff1b8; text-align: center; padding: 8px; border-bottom: 3px double #222; margin: 0 14mm; }

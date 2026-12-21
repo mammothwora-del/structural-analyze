@@ -166,6 +166,20 @@ def run_connections(req: dict):
         raise HTTPException(400, f"Connection checks could not be run: {exc}") from exc
 
 
+@app.post("/api/design/foundations")
+def run_foundation_design(req: dict):
+    """{"model": {...}, "options": {"type": "auto" | "spread" | "piles", "grade": "SD40", "cover": 0.075, ...},
+     "rc_options": {...}} -> RC footing design with bar sizes, checks and detail drawings (SVG); see footing_design.py.
+    Options are merged over model["foundation_design"]."""
+    from .footing_design import design_foundations
+    try:
+        return _r(design_foundations(req["model"], req.get("options") or {}, req.get("rc_options") or {}))
+    except ModelError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    except (KeyError, ValueError, IndexError, TypeError) as exc:
+        raise HTTPException(400, f"Footing design could not be run: {exc}") from exc
+
+
 @app.get("/api/sections/catalog")
 def section_catalog():
     """Standard steel section sizes (nominal dimensions in m, area in m², mass in kg/m)."""

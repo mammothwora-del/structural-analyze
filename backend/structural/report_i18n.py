@@ -244,6 +244,22 @@ TH: dict[str, str] = {
         "ต้องแทนด้วยค่าของโครงการก่อนนำผลไปใช้",
     "This report does not state that the structure is safe or code-compliant.":
         "รายการคำนวณนี้ไม่ได้รับรองว่าโครงสร้างปลอดภัยหรือเป็นไปตามมาตรฐาน",
+    # footings
+    "Footing design could not run: {e}": "ออกแบบฐานรากไม่ได้: {e}",
+    "RC footing design: {code}": "ออกแบบฐานราก คสล.: {code}",
+    "pile caps": "ฐานรากบนเสาเข็ม",
+    "spread footings on soil": "ฐานแผ่บนดิน",
+    "FOOT_INTRO": "ฐานราก {n} ฐาน ({kind}) จัดเป็น {g} แบบ ขนาดฐานเป็นข้อมูลจากแบบจำลอง เหล็กเสริมล่าง {grade} ระยะหุ้ม "
+                  "{cover} ซม. โปรแกรมเลือกขนาดเหล็กจาก {bars}",
+    "Type": "แบบ", "Footings": "จำนวนฐาน", "B × L × t (m)": "B × L × t (ม.)", "Column": "เสา",
+    "Bottom bars X": "เหล็กล่างแนว X", "Bottom bars Y": "เหล็กล่างแนว Y", "Footing": "ฐาน",
+    "Footing {name}: {members}": "ฐานราก {name}: {members}",
+    "Footing design notes and assumptions": "หมายเหตุและสมมติฐานการออกแบบฐานราก",
+    "Connections, base plates, slabs, walls, fatigue, fire, vibration, pile capacity, settlement and detailing of "
+    "beams and columns (anchorage, laps, curtailment) are not checked by this report; footings only as listed in "
+    "their section.":
+        "รายการคำนวณนี้ไม่ได้ตรวจ รอยต่อ แผ่นฐานเหล็ก พื้น ผนัง ความล้า ไฟ การสั่นสะเทือน กำลังรับน้ำหนักของเข็ม การทรุดตัว "
+        "และรายละเอียดเหล็กเสริมคานและเสา (ระยะฝัง ระยะทาบ การตัดเหล็ก) ฐานรากตรวจเฉพาะรายการในหัวข้อฐานราก",
     # page furniture
     "{title}: calculation report": "{title}: รายการคำนวณ",
     "Structural Analyze. Results are calculated; see section labels and limitations.":

@@ -35,6 +35,8 @@ export interface Model {
   notes?: string[];
   wind?: Record<string, unknown>;
   /** connection sizes (INPUT) for the base plate and truss-to-column checks (backend connections.py); lengths m, MPa */
+  /** RC footing design options (backend footing_design.py) */
+  foundation_design?: Partial<FootingOptions>;
   connections?: { base_plate?: Partial<BasePlateInput>; truss_column?: Partial<TrussColumnInput>; piles?: Partial<PileInput>; slab?: Partial<SlabInput>; details?: Partial<DetailSwitches> };
 }
 
@@ -200,4 +202,25 @@ export interface ConnectionResult {
   inputs: { base_plate: BasePlateInput; truss_column: TrussColumnInput; piles: PileInput; slab: SlabInput; details: DetailSwitches }; combinations: string[];
   base_plates: BasePlateResult[]; joints: JointResult[]; piles: PileResult;
   summary: { base_plates: ConnSummary; joints: ConnSummary; piles: PileResult["summary"] }; notes: string[];
+}
+
+/** RC footing design (backend footing_design.py). Lengths m; bar data cm, cm². */
+export interface FootingOptions {
+  type: "auto" | "spread" | "piles"; grade: "SR24" | "SD30" | "SD40" | "SD50"; cover: number; bars: string[];
+  s_min: number; s_max: number; fc: number | null; hooks: "always" | "auto"; lean: number; pile_embed: number; fs_overturning: number;
+}
+export interface FootingCheck { id: string; name: string; clause: string; demand: number; capacity: number; unit: string; ratio: number; detail: Record<string, unknown>; combo: string; where: string }
+export interface FootingBars { bar: string; n: number; s: number; As_req: number | null; As_min: number; As_design: number; As_prov: number; d: number; width: number; hook?: boolean; ldh?: number; avail?: number }
+export interface FootingGroup {
+  name: string; type: "spread" | "piles"; B: number; L: number; t: number; members: string[]; nodes: string[];
+  column: { kind: string; c1: number; c2: number; section: string };
+  status: "ok" | "fail" | "not_covered"; util: number | null; governing?: FootingCheck; checks: FootingCheck[];
+  flags: { level: string; text: string; where?: string }[]; fc: number; fy: number; grade: string; cover: number;
+  rebar: { x?: FootingBars; y?: FootingBars; dowels?: { As_min: number; n?: number; bar?: string; source: string } | null };
+  figures?: { plan: string; section: string }; reason?: string;
+}
+export interface FootingResult {
+  code: string; code_name: string; type: "spread" | "piles"; options: FootingOptions; groups: FootingGroup[];
+  footings: { node: string; label: string; flags: { level: string; text: string }[] }[];
+  summary: { ok: number; fail: number; not_covered: number; n: number; n_footings: number; max_util: number | null }; notes: string[];
 }
