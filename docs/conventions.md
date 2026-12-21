@@ -54,6 +54,37 @@ The integrated values at end j are checked against the FE nodal solution (`end_c
 * Slabs are modelled in the plane of the beam centrelines (no offset, no T-beam action). Wall base nodes get the
   wall's base support.
 
+### Shell mesh size and grading
+`settings.mesh_size` h is the target element size (0.1 m to 10 m). With `settings.mesh_grading` (default on) the
+first two elements next to every panel edge are h/4 and h/2 wide (not below 0.1 m), then equal elements of at most h.
+Beams sit on the panel edges, and the slab bends sharply next to them: with coarse elements there the slab is too
+stiff along the beam, carries part of the beam's load to the columns itself, and the beam moments come out too low.
+
+Convergence checks, beam bending moments in load case SDL (walls + finishes) on a two-storey room with one square
+floor slab on four beams (slab 100 mm, beams 0.2 × 0.4 m), against a uniform 0.1 m mesh:
+
+| Slab | uniform 1.0 m | uniform 0.5 m | graded 1.0 m | graded 0.5 m |
+|---|---|---|---|---|
+| 2.0 m | end −109 %, mid −21 % | −17 %, −1.5 % | −1.8 %, −1.8 % | −0.5 %, −1.2 % |
+| 2.5 m | −65 %, −1.7 % | −13 %, −1.2 % | −2.0 %, −3.3 % | −0.5 %, −0.3 % |
+| 3.0 m | −83 %, −1.9 % | −9.9 %, −0.7 % | −1.5 %, −2.3 % | −0.5 %, −0.5 % |
+| 4.0 m | −57 %, −7.6 % | −6.7 %, −0.4 % | −1.4 %, −1.9 % | −0.4 %, −0.4 % |
+| 5.0 m | −44 %, −1.7 % | −5.1 %, −0.3 % | −1.2 %, −1.4 % | −0.4 %, −0.3 % |
+
+(negative = smaller than the converged value). On the generated models, largest difference over all beams relative
+to the largest beam moment, against a graded 0.25 m mesh: default house uniform 1.0 m 23 %, uniform 0.5 m 3 %, graded
+1.0 m 2.4 %, graded 0.5 m 0.4 %; default building uniform 1.0 m 16 %, graded 1.0 m 1.2 %. Column moments changed by
+up to 3.3 % (uniform 1.0 m), roof steel members and displacements by less than 1 %. The error depends on the width of
+the elements along the beams more than on their number: about 2 % at 0.25 m, 3-4 % at 0.375 m, 5-17 % at 0.5 m. A slab
+panel whose elements along its edges are wider than 0.30 m gets a `coarse_mesh` warning.
+
+The house generator uses 0.5 m graded (analysis about 8 s for the default house on the test machine), the building
+generator 1.0 m graded.
+Hogging slab moments over beams next to columns keep growing as the mesh is refined (point-support singularity), so
+peak slab m⁻ values stay mesh-dependent. Frame members need no splitting for linear analysis (exact element loads;
+results at 11 stations per member). Buckling and P-Delta subdivide them (4 and 2 segments): for the house, 8 and 4
+segments changed the first three buckling factors and the P-Delta amplification by less than 0.1 %.
+
 ## End releases and trusses (Phase 3)
 * `element.releases = {"i": [ux,uy,uz,rx,ry,rz], "j": [...]}` in **local** element axes, 1 = released. Only
   rotations can be released (translations raise a model error). Torsion released at both ends is kept at end i.

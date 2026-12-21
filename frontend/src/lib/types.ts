@@ -25,7 +25,7 @@ export interface Load {
 export interface Combination { id: string; name: string; factors: Record<string, number> }
 export interface Model {
   name: string;
-  settings: { standard: string; allowable_bearing: number; stress_limit_concrete: number; stress_limit_steel: number; slab_model?: "shell" | "tributary"; mesh_size?: number };
+  settings: { standard: string; allowable_bearing: number; stress_limit_concrete: number; stress_limit_steel: number; slab_model?: "shell" | "tributary"; mesh_size?: number; mesh_grading?: boolean };
   grid?: { x: { name: string; pos: number }[]; y: { name: string; pos: number }[]; levels: { name: string; z: number }[] };
   materials: Record<string, Material>;
   sections: Record<string, Section>;
