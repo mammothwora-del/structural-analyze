@@ -20,7 +20,7 @@ from .rc_design import DEFAULTS, GRADES, KGF_PER_KN, NotCovered, design_beam
 
 TITLES = OrderedDict([("footings", ("Footings", "ฐานราก")), ("columns", ("Columns", "เสา")), ("beams", ("Beams", "คาน")),
                       ("slabs", ("Slabs", "พื้น")), ("stairs", ("Stairs", "บันได"))])
-DEMANDS = ("Mpos", "Mneg", "Vu", "Tu", "Nmax", "Mlat")
+DEMANDS = ("Mpos", "Mneg", "Vu", "Tu", "Nmax", "Nten", "Mlat")
 
 
 def _names(sid: str, n: int) -> list[str]:
@@ -35,7 +35,8 @@ def _beam_type(ms: list[dict], sec: dict, opt: dict) -> dict | None:
     try:
         checks, rebar, _ = design_beam(float(sec["b"]) * 100, float(sec["h"]) * 100, env["Mpos"] * K * 100, env["Mneg"] * K * 100,
                                        env["Vu"] * K, env["Tu"] * K * 100, env["Nmax"] * K, env["Mlat"] * K * 100, p["fc_ksc"],
-                                       GRADES[opt["main_grade"]], GRADES[opt["tie_grade"]], opt, max(m["params"]["L"] for m in ms) * 100)
+                                       GRADES[opt["main_grade"]], GRADES[opt["tie_grade"]], opt, max(m["params"]["L"] for m in ms) * 100,
+                                       env["Nten"] * K)
     except NotCovered:
         return None
     checks.sort(key=lambda c: -c["ratio"])

@@ -401,3 +401,21 @@ segments changed the first three buckling factors and the P-Delta amplification 
 - A footing, slab or stair type that fails a check is drawn with a red title and "N.G. <ratio>". Beams and columns that fail
   or are not covered get no type; they are listed with the reason.
 - Column crossties follow ACI 318-95 7.10.5.3 and are not counted in the shear check.
+
+## Full recheck of the calculations (2026-12-22)
+Separate scripts (not using the program's design functions) recomputed:
+- frame analysis: a dense stiffness solver against the default building and house (tributary slabs): displacements,
+  reactions and member end forces agree within rounding; load totals by hand equal the reactions in every case;
+- floor statics with shell slabs (default building, 1.0 m mesh): slab + beam moments add up to 97.4 % of w B l^2 / 8;
+- every RC beam and column of three models from the drawn bars: phi Mn, P-M ratio, shear, V + T within 0.1 %, Al within 1 %;
+- footings (spread and pile cap) by numerical integration, the stair hand moment, steel members, and wind resultants.
+
+Corrected because of it (`tests/test_recheck.py`):
+- RC columns with practically no end moments (below 5 % of Pu (1.5 + 0.03 h)) now use M1/M2 = 1.0; round-off signs could count
+  as double curvature and skip the slenderness magnification;
+- RC column ties follow the minimum shear steel (11.5.5) and d/2, d/4 (11.5.4) once Vu > phi Vc / 2;
+- RC beams include their axial tension (bars, phi Mn, Vc by 11-8);
+- pile caps: column moments in the two-way shear stress (11.12.6), the part of a pile cut by the flexure section, and an error
+  when a pile goes into tension under factored loads and the cap bends upwards;
+- footing bar spacing no longer exceeds its limit when the last space is rounded;
+- AISC welded I-sections use the built-up flange limits with kc (Table B4.1) and phi = 0.90 in shear.

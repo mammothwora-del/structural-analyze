@@ -330,13 +330,13 @@ def _cap_demands(B, L, t, col, d, R, layout, dp, w_area):
         M = V = 0.0
         for (x, y), Pi in zip(layout, P):
             u = sign * (x if coord == 0 else y) - sec
-            f = _frac(u, dp)
-            V += f * Pi
-            M += f * Pi * max(u, 0.0)
+            V += _frac(u, dp) * Pi
+            # moment of the part of the pile reaction beyond the section (reaction spread over the pile width)
+            M += Pi * (u if u >= dp / 2 else max(u + dp / 2, 0.0) ** 2 / (2 * dp) if dp > 0 else 0.0)
         ext = max(half_len - sec, 0.0)
         return M - w_area * width * ext ** 2 / 2, V - w_area * width * ext
-    MuX = max(side(0, fx, B / 2, L, s_)[0] for s_ in (1, -1))
-    MuY = max(side(1, fy, L / 2, B, s_)[0] for s_ in (1, -1))
+    mx, my = [side(0, fx, B / 2, L, s_)[0] for s_ in (1, -1)], [side(1, fy, L / 2, B, s_)[0] for s_ in (1, -1)]
+    MuX, MuY = max(mx), max(my)
     VuX = max(side(0, a1 / 2 + dx, B / 2, L, s_)[1] for s_ in (1, -1)) if a1 / 2 + dx < B / 2 else 0.0
     VuY = max(side(1, a2 / 2 + dy, L / 2, B, s_)[1] for s_ in (1, -1)) if a2 / 2 + dy < L / 2 else 0.0
     b1, b2 = min(a1 + da, B), min(a2 + da, L)
@@ -346,6 +346,7 @@ def _cap_demands(B, L, t, col, d, R, layout, dp, w_area):
         Vp += _frac(u, dp) * Pi
     Vp -= w_area * (B * L - b1 * b2)
     out.update(MuX=max(MuX, 0.0), MuY=max(MuY, 0.0), VuX=max(VuX, 0.0), VuY=max(VuY, 0.0), Vp=max(Vp, 0.0), b1=b1, b2=b2,
+               Mt_y=float(abs(R[4])), Mt_x=float(abs(R[3])), Mtop=max(0.0, -min(mx + my)) if min(P) < 0 else 0.0,
                Pmax=max(P), Pmin=min(P), imax=int(np.argmax(P)))
     return out
 
@@ -375,7 +376,7 @@ def choose_bars(As_req, width, n_width, opt, smax):
     def lay(name, s):
         ab = BARS[name][1]
         n = int(math.floor(n_width / s + 1e-9)) + 1
-        while n * ab < As_req and n_width / n >= smin - 1e-9:
+        while (n * ab < As_req and n_width / n >= smin - 1e-9) or n_width / max(n - 1, 1) > smax + 1e-9:
             n += 1
         return name, n, n_width / max(n - 1, 1), n * ab
     for name in opt["bars"]:
@@ -497,7 +498,8 @@ def footing_design(model: dict, options: dict | None = None, results: dict | Non
                      "(Connections input). Factored pile reactions of a rigid cap from the column forces plus the cap "
                      "weight times the combination's dead load factor; the cap weight is deducted again at each section.")
         notes.append("Piles taken as squares of side = pile size for the punching perimeters; reactions of piles cut by a "
-                     "shear section counted by ACI 15.5.4. Pile capacity: see the pile check in Connections.")
+                     "shear section counted by ACI 15.5.4. Two-way shear around the column includes the column "
+                     "moments by eccentric shear (11.12.6, both directions added). Pile capacity: see the pile check in Connections.")
     return {"code": "EIT1008", "code_name": "EIT 1008-38 (strength design, ACI 318-95 based)", "type": kind,
             "options": opt, "groups": out_groups, "footings": items, "layout": layout,
             "summary": {**counts, "n": len(out_groups), "n_footings": len(items), "max_util": max(utils) if utils else None},
@@ -552,17 +554,18 @@ def _design_group(name, members, kind, opt, fy, cover, layout, dp, gamma, qa, mo
                 keep("VuX", dm["VuX"], cid, it["label"], dm)
                 keep("VuY", dm["VuY"], cid, it["label"], dm)
                 keep("P", dm["P"], cid, it["label"], dm)
-                if kind == "spread":
-                    b1, b2 = dm["b1"] * 100, dm["b2"] * 100
-                    b0 = 2 * (b1 + b2)
-                    K = KGF_PER_KN
-                    gy = 1 - 1 / (1 + 2 / 3 * math.sqrt(b1 / b2))          # moment about Y: bending across b1 (X)
-                    gx = 1 - 1 / (1 + 2 / 3 * math.sqrt(b2 / b1))
-                    vu = (dm["Vp"] * K / (b0 * da) + gy * dm["Mt_y"] * K * 100 * (b1 / 2) / _jc(b1, b2, da)
-                          + gx * dm["Mt_x"] * K * 100 * (b2 / 2) / _jc(b2, b1, da))
-                    keep("vp", vu, cid, it["label"], {**dm, "b0": b0, "gx": gx, "gy": gy})
-                else:
-                    keep("Vp", dm["Vp"], cid, it["label"], dm)
+                b1, b2 = dm["b1"] * 100, dm["b2"] * 100
+                b0 = 2 * (b1 + b2)
+                K = KGF_PER_KN
+                gy = 1 - 1 / (1 + 2 / 3 * math.sqrt(b1 / b2))              # moment about Y: bending across b1 (X)
+                gx = 1 - 1 / (1 + 2 / 3 * math.sqrt(b2 / b1))
+                vu = (dm["Vp"] * K / (b0 * da) + gy * dm["Mt_y"] * K * 100 * (b1 / 2) / _jc(b1, b2, da)
+                      + gx * dm["Mt_x"] * K * 100 * (b2 / 2) / _jc(b2, b1, da))
+                keep("vp", vu, cid, it["label"], {**dm, "b0": b0, "gx": gx, "gy": gy})
+                if kind == "piles":
+                    if dm["Pmin"] < 0:
+                        keep("Pten", -dm["Pmin"], cid, it["label"], dm)
+                        keep("Mtop", dm["Mtop"], cid, it["label"], dm)
                     keep("Ppile", dm["Pmax"], cid, it["label"], dm)
                     if dm.get("M_unresisted", 0) > 1e-6:
                         keep("Mun", dm["M_unresisted"], cid, it["label"], dm)
@@ -650,18 +653,20 @@ def _design_group(name, members, kind, opt, fy, cover, layout, dp, gamma, qa, mo
     if a1 + da >= Bc - 1e-9 or a2 + da >= Lc - 1e-9:
         flags.append({"level": "info", "where": "", "text": "the two-way shear perimeter at d/2 lies outside the footing: "
                       "two-way shear around the column does not govern (one-way shear checked)"})
-    elif kind == "spread":
+    else:
         vu, cmb, wh, dm = env["vp"]
-        checks.append(_chk("punching", "Two-way shear at d/2 around the column", "11.12.2.1 / 11.12.6", vu, PHI_V * vc, "ksc",
+        clause = "11.12.2.1 / 11.12.6" if kind == "spread" else "15.5.4 / 11.12.2.1 / 11.12.6"
+        checks.append(_chk("punching", "Two-way shear at d/2 around the column", clause, vu, PHI_V * vc, "ksc",
                            {"b0 (cm)": b0, "d (cm)": da, "Vu (kN)": dm["Vp"], "gamma_v (My)": dm["gy"],
                             "gamma_v (Mx)": dm["gx"], "Mu,y (kN·m)": dm["Mt_y"], "Mu,x (kN·m)": dm["Mt_x"], "beta_c": bc,
                             "vc (ksc)": vc}, cmb, where=wh))
-    else:
-        Vp, cmb, wh, dm = env["Vp"]
-        cap = PHI_V * vc * b0 * da / KGF_PER_KN
-        checks.append(_chk("punching", "Two-way shear at d/2 around the column", "15.5.4 / 11.12.2.1", Vp, cap, "kN",
-                           {"b0 (cm)": b0, "d (cm)": da, "beta_c": bc, "vc (ksc)": vc}, cmb, where=wh))
     if kind == "piles":
+        if "Pten" in env:
+            v, cmb, wh, _ = env["Pten"]
+            top = env["Mtop"][0]
+            flags.append({"level": "error" if top > 0 else "warn", "where": wh, "text": f"pile in tension {v:.1f} kN under "
+                          f"factored loads ({cmb}): the pile's tension capacity and its connection to the cap are not checked"
+                          + (f"; the cap then bends upwards ({top:.1f} kN·m) and its top bars are not designed" if top > 0 else "")})
         Pp, cmb, wh, dm = env["Ppile"]
         xp, yp = layout[dm["imax"]]
         a = dp * 100

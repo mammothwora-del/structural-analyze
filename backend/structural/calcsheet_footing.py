@@ -74,21 +74,13 @@ def footing_sheet(g: dict, fd: dict) -> tuple[str, str]:
     c = ck.get("punching")
     if c:
         d_ = c["detail"]
-        if g["type"] == "spread":
-            parts += [row("เส้นรอบรูปวิกฤตที่ d/2", "b0", f(d_["b0 (cm)"], 1), "ซม."),
-                      row("แรงเฉือนประลัย", "Vu", _kg(d_["Vu (kN)"]), "กก.", note=esc(c["combo"]) + " " + esc(c["where"])),
-                      row("โมเมนต์ถ่ายเข้าฐาน (ACI 11.12.6)", "γv", f"{d_['gamma_v (My)']:.2f} / {d_['gamma_v (Mx)']:.2f}", ""),
-                      row("หน่วยแรงเฉือนประลัย", "vu = Vu/(b0 d) + γv Mu c/Jc", f(c["demand"], 2), "กก./ตร.ซม."),
-                      row("กำลังเฉือนคอนกรีต", "vc", f(d_["vc (ksc)"], 2), "กก./ตร.ซม.",
-                          note="vc = min[0.53(1 + 2/βc), 0.27(αs d/b0 + 2), 1.06] √f'c ; αs = 40"),
-                      row("ตรวจ", "vu ≤ φvc", f"{c['demand']:.2f} ≤ {c['capacity']:.2f}", "กก./ตร.ซม.", ok=_ok(c))]
-        else:
-            parts += [row("เส้นรอบรูปวิกฤตที่ d/2 รอบเสา", "b0", f(d_["b0 (cm)"], 1), "ซม."),
-                      row("แรงเข็มนอกเส้นรอบรูป (ACI 15.5.4) หักน้ำหนักฐาน", "Vu", _kg(c["demand"]), "กก.", "fem",
-                          note=esc(c["combo"]) + " " + esc(c["where"])),
-                      row("กำลังเฉือนคอนกรีต", "vc", f(d_["vc (ksc)"], 2), "กก./ตร.ซม.",
-                          note="vc = min[0.53(1 + 2/βc), 0.27(αs d/b0 + 2), 1.06] √f'c"),
-                      row("ตรวจ", "Vu ≤ φ vc b0 d", f"{_kg(c['demand'])} ≤ {_kg(c['capacity'])}", "กก.", ok=_ok(c))]
+        parts += [row("เส้นรอบรูปวิกฤตที่ d/2", "b0", f(d_["b0 (cm)"], 1), "ซม."),
+                  row("แรงเฉือนประลัย" if g["type"] == "spread" else "แรงเข็มนอกเส้นรอบรูป (ACI 15.5.4) หักน้ำหนักฐาน", "Vu", _kg(d_["Vu (kN)"]), "กก.", note=esc(c["combo"]) + " " + esc(c["where"])),
+                  row("โมเมนต์ถ่ายเข้าฐาน (ACI 11.12.6)", "γv", f"{d_['gamma_v (My)']:.2f} / {d_['gamma_v (Mx)']:.2f}", ""),
+                  row("หน่วยแรงเฉือนประลัย", "vu = Vu/(b0 d) + γv Mu c/Jc", f(c["demand"], 2), "กก./ตร.ซม."),
+                  row("กำลังเฉือนคอนกรีต", "vc", f(d_["vc (ksc)"], 2), "กก./ตร.ซม.",
+                      note="vc = min[0.53(1 + 2/βc), 0.27(αs d/b0 + 2), 1.06] √f'c ; αs = 40"),
+                  row("ตรวจ", "vu ≤ φvc", f"{c['demand']:.2f} ≤ {c['capacity']:.2f}", "กก./ตร.ซม.", ok=_ok(c))]
     c = ck.get("punching_pile")
     if c:
         d_ = c["detail"]

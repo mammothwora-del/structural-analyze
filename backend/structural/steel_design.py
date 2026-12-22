@@ -213,6 +213,11 @@ def aisc_fcr(Fy: float, Fe: float) -> float:
     return (0.658 ** (Fy / Fe)) * Fy if Fy / Fe <= 2.25 else 0.877 * Fe
 
 
+def _kc(g: Geo) -> float:
+    """Table B4.1, note [a]: flange restraint factor of built-up I-shapes."""
+    return min(max(4 / math.sqrt(g.hw / g.tw), 0.35), 0.76)
+
+
 def aisc_cv2(lam, kv, E, Fy):
     """G2-9 to G2-11."""
     s = math.sqrt(kv * E / Fy)
@@ -252,7 +257,8 @@ def aisc_compression(g: Geo, Fy, E, G, p: Params) -> dict:
             slender.append(name)
 
     if g.shape == "I":
-        reduce(g.b / (2 * g.tf), 0.56 * rE, 0.22, 1.49, g.b / 2, g.tf, 4, "flange")
+        lr_f = 0.64 * math.sqrt(_kc(g)) if g.fab == "welded" else 0.56                 # Table B4.1a cases 2 / 1
+        reduce(g.b / (2 * g.tf), lr_f * rE, 0.22, 1.49, g.b / 2, g.tf, 4, "flange")
         reduce(g.hw / g.tw, 1.49 * rE, 0.18, 1.31, g.hw, g.tw, 1, "web")
     elif g.shape == "channel":
         reduce(g.b / g.tf, 0.56 * rE, 0.22, 1.49, g.b, g.tf, 2, "flange")
@@ -287,6 +293,8 @@ def aisc_flexure(g: Geo, Fy, E, axis: str, p: Params, Cb: float) -> dict:
             if chan and lf > lpf:
                 raise NotCovered(f"channel flange b/t = {lf:.1f} > 0.38 sqrt(E/Fy): AISC F2 covers compact channels only")
             Mp, S = Fy * g.Zy, g.Sy
+            if g.fab == "welded" and not chan:
+                lrf = 0.95 * math.sqrt(_kc(g) / 0.7) * rE                               # Table B4.1b case 11, FL = 0.7 Fy
             ho = g.h - g.tf
             rts = math.sqrt(math.sqrt(g.Iz * g.Cw) / S)
             Lp = 1.76 * g.rz * rE                                                       # F2-5
@@ -306,8 +314,7 @@ def aisc_flexure(g: Geo, Fy, E, axis: str, p: Params, Cb: float) -> dict:
             elif lf <= lrf:
                 Mflb = Mp - (Mp - 0.7 * Fy * S) * (lf - lpf) / (lrf - lpf)               # F3-1
             else:
-                kc = min(max(4 / math.sqrt(g.hw / g.tw), 0.35), 0.76)
-                Mflb = 0.9 * E * kc * S / lf ** 2                                       # F3-2
+                Mflb = 0.9 * E * _kc(g) * S / lf ** 2                                       # F3-2
             Mn = min(Mltb, Mflb)
             return {"phiMn": 0.9 * Mn, "Mp": Mp, "Lp": Lp, "Lr": Lr, "Lb": Lb, "Cb": Cb, "M_ltb": Mltb, "M_flb": Mflb,
                     "clause": "F2" if chan else "F2/F3", "limit": "lateral-torsional buckling" if Mltb < Mflb else ("yielding" if Mflb >= Mp else "flange local buckling")}
@@ -404,7 +411,7 @@ def aisc_shear(g: Geo, Fy, E, axis: str, L: float) -> dict:
     if g.shape == "I":
         if axis == "z":
             Aw, lam = g.h * g.tw, g.hw / g.tw
-            if lam <= 2.24 * rE:                                                        # G2.1(a)
+            if lam <= 2.24 * rE and g.fab != "welded":                                                        # G2.1(a)
                 return {"phiVn": 1.0 * 0.6 * Fy * Aw, "Aw": Aw, "Cv": 1.0, "phi": 1.0, "clause": "G2.1"}
             kv = 5.34
             Cv1 = 1.0 if lam <= 1.10 * math.sqrt(kv * E / Fy) else 1.10 * math.sqrt(kv * E / Fy) / lam   # G2-3/4
