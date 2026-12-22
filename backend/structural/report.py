@@ -32,7 +32,7 @@ from .serviceability import DEFAULT_LIMITS as DEFL_DEFAULTS
 from .steel_design import combine_member, design_combinations
 
 INCLUDE_DEFAULTS = {"model": True, "loads": True, "analysis": True, "members": True, "stability": False,
-                    "steel": True, "rc": True, "deflection": True, "boq": True}
+                    "steel": True, "rc": True, "footings": True, "deflection": True, "boq": True}
 QTY = ("N", "Vy", "Vz", "T", "My", "Mz")
 QTY_UNIT = {"N": "kN", "Vy": "kN", "Vz": "kN", "T": "kN·m", "My": "kN·m", "Mz": "kN·m"}
 UNIT = {"force": "kN", "moment": "kN·m", "ratio": ""}
@@ -372,6 +372,13 @@ def _build(model, include, steel_code, rc_options, image_png, stability_load, pr
             rc = rc_design(model, rc_options or {}, results=res)
         except (ValueError, KeyError) as exc:
             errors.append(tr("RC design could not run: {e}", e=exc))
+    fdn = None
+    if inc["footings"] and any(sp.get("footing") for sp in model.get("supports", [])):
+        from .footing_design import footing_design
+        try:
+            fdn = footing_design(model, None, res, rc)
+        except (ValueError, KeyError) as exc:
+            errors.append(tr("Footing design could not run: {e}", e=exc))
     if inc["deflection"]:
         from .serviceability import deflection_checks
         try:
@@ -647,6 +654,9 @@ def _build(model, include, steel_code, rc_options, image_png, stability_load, pr
         _detail_tables(d, rc, st)
         _design_notes(d, rc)
 
+    if fdn and fdn.get("groups"):
+        _footings(d, fdn, st)
+
     if defl and defl["items"]:
         d.story.append(PageBreak())
         d.h1(tr("Deflection and drift (serviceability)"), "CALCULATED")
@@ -723,7 +733,10 @@ def _build(model, include, steel_code, rc_options, image_png, stability_load, pr
     d.bullets([tr(x) for x in (
         "The analysis is linear elastic. Second-order effects are included only where a P-Delta load is listed.",
         "Member design covers only the checks listed in the tables; members marked NOT COVERED or skipped must be checked by hand.",
-        ("Connections, base plates, foundations, punching shear, slabs, walls, fatigue, fire, vibration and detailing "
+        ("Connections, base plates, slabs, walls, fatigue, fire, vibration, pile capacity, settlement and detailing of "
+         "beams and columns (anchorage, laps, curtailment) are not checked by this report; footings only as listed in "
+         "their section." if defl and fdn and fdn.get("groups") else
+         "Connections, base plates, foundations, punching shear, slabs, walls, fatigue, fire, vibration and detailing "
          "(anchorage, laps, curtailment) are not checked by this report." if defl else
          "Connections, base plates, foundations, punching shear, slabs, walls, fatigue, fire, serviceability limits "
          "(deflection, vibration) and detailing (anchorage, laps, curtailment) are not checked by this report."),
@@ -839,6 +852,63 @@ def _detail_tables(d, r, st, n=6):
         if m.get("notes"):
             d.bullets(m["notes"], "muted")
         d.gap(5)
+
+
+FOOT_UNIT = {"kN·m": "kN·m", "kN": "kN", "kN/m²": "kN/m²", "ksc": "ksc", "cm": "cm", "cm²": "cm²", "ratio": "", "": ""}
+
+
+def _footings(d, fd, st):
+    """RC footing section: schedule, checks per footing type, plan and section drawings."""
+    from reportlab.platypus import Table
+
+    from .calcsheet_footing import name_th
+    from .footing_draw import footing_figs
+
+    def nm(c):
+        return name_th(c) if _th() else c["name"]
+    d.story.append(PageBreak())
+    d.h1(tr("RC footing design: {code}", code=fd["code_name"]), "CALCULATED")
+    o = fd["options"]
+    kind = tr("pile caps") if fd["type"] == "piles" else tr("spread footings on soil")
+    d.p(_esc(tr("FOOT_INTRO", "{n} footings ({kind}) in {g} types. Footing sizes are model input; bottom bars {grade}, cover "
+                "{cover} cm, bar sizes {bars} are chosen by the program.", n=len(fd["footings"]), kind=kind,
+                g=len(fd["groups"]), grade=o["grade"], cover=_f(o["cover"] * 100, 1), bars=", ".join(o["bars"])))
+        + " " + _tag("INPUT"), "small")
+    rows = [[tr(h) for h in ("Type", "Footings", "B × L × t (m)", "Column", "Bottom bars X", "Bottom bars Y", "Util.", "Governing", "Status")]]
+    for g in fd["groups"]:
+        rx, ry = g["rebar"].get("x"), g["rebar"].get("y")
+        gv = g.get("governing") or {}
+        rows.append([g["name"], str(len(g["members"])), f"{g['B']:.2f} × {g['L']:.2f} × {g['t']:.2f}",
+                     Paragraph(_esc(g["column"].get("section", "")), st["cell"]),
+                     f"{rx['n']}-{rx['bar']} @ {rx['s'] / 100:.2f}" if rx else "–", f"{ry['n']}-{ry['bar']} @ {ry['s'] / 100:.2f}" if ry else "–",
+                     _f(g["util"]), Paragraph(_esc(nm(gv) if gv.get("name") else g.get("reason", "")), st["cell"]),
+                     _status(g["status"])])
+    d.add(_table(rows, widths=[10 * mm, 15 * mm, 25 * mm, 28 * mm, 24 * mm, 24 * mm, 11 * mm, 27 * mm, 18 * mm],
+                 styles_extra=_status_styles(rows)))
+    font, fontb = _FN(), _FB()
+    for g in fd["groups"]:
+        if not g["rebar"].get("x"):
+            continue
+        d.h2(tr("Footing {name}: {members}", name=g["name"], members=", ".join(g["members"][:12]) + (" …" if len(g["members"]) > 12 else "")))
+        figs = footing_figs(g, o, (g.get("piles") or {}).get("shape", "hexagon"))
+        pic = Table([[figs["plan"].drawing(255, 215, font=font, font_bold=fontb),
+                      figs["section"].drawing(255, 215, font=font, font_bold=fontb)]], colWidths=[87 * mm, 87 * mm])
+        rows = [[tr("Check ").strip(), tr("Clause"), tr("Combo"), tr("Footing"), tr("Demand"), tr("Capacity"), tr("Unit"), tr("Ratio")]]
+        for c in g["checks"]:
+            dg = 4 if c["unit"] == "ratio" else 2
+            rows.append([Paragraph(_esc(nm(c)), st["cell"]), Paragraph(_esc(c.get("clause", "")), st["cell"]),
+                         c.get("combo", ""), Paragraph(_esc(c.get("where", "")), st["cell"]), _f(abs(c["demand"]), dg),
+                         _f(c["capacity"], dg), FOOT_UNIT.get(c["unit"], c["unit"]), _f(c["ratio"], 3)])
+        tab = _table(rows, widths=[50 * mm, 23 * mm, 14 * mm, 23 * mm, 17 * mm, 17 * mm, 12 * mm, 14 * mm], align_right_from=4,
+                     styles_extra=[("ALIGN", (6, 0), (6, -1), "LEFT")]
+                     + [("TEXTCOLOR", (-1, k), (-1, k), STATUS["fail"][1]) for k, row in enumerate(rows[1:], 1) if _num(row[-1]) > 1.0])
+        d.add(KeepTogether([pic]))
+        d.add(tab)
+        if g["flags"]:
+            d.bullets([(f"{f_['where']}: " if f_.get("where") else "") + f_["text"] for f_ in g["flags"]], "muted")
+        d.gap(5)
+    d.h2(tr("Footing design notes and assumptions"), "ASSUMED")
+    d.bullets(fd["notes"])
 
 
 def _num(s):

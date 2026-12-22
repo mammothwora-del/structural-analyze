@@ -151,7 +151,7 @@ segments changed the first three buckling factors and the P-Delta amplification 
 | Elastic critical load factors α<sub>cr</sub>, buckling modes | Calculated (eigenvalue buckling of the perfect elastic structure; verified against Euler) |
 | P-Delta (second-order) displacements and forces | Calculated (geometric stiffness iteration; verified against the exact beam-column solution) |
 | Imperfections, residual stresses, yielding, plate/shell buckling | **Not** included in the stability analysis |
-| Footing soil pressure | **Assumed** rigid footing, linear full-contact pressure |
+| Footing soil pressure | **Assumed** rigid footing; linear pressure, no-tension (partial contact) pressure in the footing design |
 | Wind / seismic loads | **Simplified** generators (net pressure / ELF with user Cs), not code calculations |
 | Load combinations (Thai, EN 1990, ASCE 7) | Presets of the factors only; editable; verify against the edition in force |
 | Thai live loads (Ministerial Regulation 6) | Presets for convenience; verify for the project |
@@ -162,7 +162,10 @@ segments changed the first three buckling factors and the P-Delta amplification 
 | Connections, net section, web crippling, open-section torsion, seismic detailing | **Not** checked |
 | RC beam and column reinforcement (EIT 1008-38 / ACI 318-95) | Calculated for the listed clauses (verified against hand calculations); members outside them reported **not covered** |
 | RC column slenderness | **Assumed** nonsway (braced), k = 1.0, Lu = member length |
-| RC deflection, cracking, anchorage, joints, seismic detailing, slabs, walls, footings | **Not** designed |
+| RC deflection, cracking, anchorage, joints, seismic detailing, slabs, walls | **Not** designed |
+| RC footing bottom bars and checks (spread footings, pile caps; EIT 1008-38 / ACI 318-95) | Calculated for the listed clauses (verified against hand calculations); footing sizes are model **input** |
+| Footing bar spacing limits 10-30 cm, 90° hooks at every bar end, lean concrete, pile head embedment, FS overturning 1.5 | **Assumed** practice values, editable |
+| Pile capacity, settlement, sliding, deep pile caps (strut-and-tie), top bars under uplift, combined footings | **Not** checked |
 | Deflection of beam spans, cantilevers and planar trusses; storey drift | Calculated (linear, gross sections; verified against 5wL⁴/384EI, PL³/3EI) |
 | Deflection and drift limits (L/360, L/240, L/180, H/400, H/200) and the wind factor for deflection | **Assumed** defaults, editable |
 | Seismic drift, vibration, ponding, long-term concrete deflection | **Not** checked |
@@ -312,3 +315,25 @@ segments changed the first three buckling factors and the P-Delta amplification 
   `backend/tests/test_house_details.py`, in both slab modes.
 * Wind and seismic: the same simplified generators as the building (net facade pressure lumped at the windward
   columns of each level above the ground beams; ELF with Cs, ground-beam level excluded). No wind on the roof.
+
+## RC footing design (`structural/footing_design.py`)
+- Footing sizes come from `support.footing` (B along X, L along Y, t); the footing is centred under the column. Options in
+  `model.foundation_design` (type auto/spread/piles, grade, cover, bar sizes, spacing limits, fc', hooks, FS overturning).
+- Type auto = pile cap when the piles in `model.connections.piles` are enabled (the default), else spread footing.
+- Loaded area: RC column b × h projected on X/Y through the element's local axes; steel column = base plate (flexure
+  section halfway between column face and plate edge, ACI 15.4.2 c) or the pedestal when one is given.
+- Spread footing: soil pressure carries the column load plus the factored footing weight; the weight is taken off again
+  at every section, so with full contact the design pressure is the column load alone. Partial contact is solved on a
+  120 × 120 grid with no tension (verified against the triangular closed form). Two-way shear adds the eccentric-shear
+  term of ACI 11.12.6 for both column moments. Service bearing and overturning use the service combinations of
+  `foundations.service_combinations`.
+- Pile cap: rigid-cap pile reactions from the column forces plus the cap weight × the combination's largest dead load
+  factor; pile reactions at a section counted by ACI 15.5.4 (full beyond dp/2, none inside dp/2, linear between); piles
+  treated as squares of side = pile size for punching perimeters (corner/edge perimeters cut at the cap edges).
+- Bars: smallest size with spacing ≥ s_min, spacing rounded down to 2.5 cm and ≤ min(s_max, 3t, 45 cm); As ≥ ρt b t
+  (SR24 0.0025, SD30 0.0020, SD40/SD50 0.0018); short direction of a rectangular footing uses the central-band spacing
+  (15.4.4.2) over the full width. X bars are the bottom layer.
+- Development: ld = 0.1509 (≤ DB20) or 0.1886 fy db/√fc' ≥ 30 cm; ldh = 0.0754 fy db/√fc' ≥ 8db, 15 cm; dowel
+  ldc = 0.0754 fy db/√fc' ≥ 0.00427 fy db, 20 cm, without the As,req/As,prov reduction (conservative). Column bar size
+  from the RC column design when available.
+- Footings with the same size and column form one type (F1, F2, ...) designed for the largest demand of the group.
