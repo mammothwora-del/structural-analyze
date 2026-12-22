@@ -122,6 +122,7 @@ const PARTS: [string, string, boolean][] = [
   ["footings", "RC footings: reinforcement and details", true],
   ["slabs", "RC slabs: reinforcement and details", true],
   ["stairs", "RC stairs: reinforcement and details", true],
+  ["typical", "Typical reinforcement details: all RC parts together (แบบขยายรวม)", true],
   ["deflection", "Deflection and drift (serviceability)", true],
   ["boq", "Quantities and cost (BOQ)", true],
 ];
@@ -220,7 +221,7 @@ function ReportDialog({ onDone }: { onDone: () => void }) {
           </label>
           <p className="text-ink-500">
             Spreadsheet-style pages in Thai, kg / cm units: cover, contents, design summary, criteria, loads, combinations, support
-            reactions, member sheets, deflection and drift, section table. Yellow = input or assumed, green = from the analysis, black =
+            reactions, member sheets, typical reinforcement details, deflection and drift, section table. Yellow = input or assumed, green = from the analysis, black =
             worked out on the page. The server re-runs the analysis and the designs. It opens in a new tab: press its Print button
             and choose "Save as PDF" (A4, Background graphics on).
           </p>

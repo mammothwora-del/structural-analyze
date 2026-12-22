@@ -33,8 +33,8 @@ from .serviceability import DEFAULT_LIMITS as DEFL_DEFAULTS
 from .steel_design import combine_member, design_combinations
 
 INCLUDE_DEFAULTS = {"model": True, "loads": True, "analysis": True, "members": True, "stability": False,
-                    "steel": True, "rc": True, "footings": True, "slabs": True, "stairs": True, "deflection": True,
-                    "boq": True}
+                    "steel": True, "rc": True, "footings": True, "slabs": True, "stairs": True, "typical": True,
+                    "deflection": True, "boq": True}
 QTY = ("N", "Vy", "Vz", "T", "My", "Mz")
 QTY_UNIT = {"N": "kN", "Vy": "kN", "Vz": "kN", "T": "kN·m", "My": "kN·m", "Mz": "kN·m"}
 UNIT = {"force": "kN", "moment": "kN·m", "ratio": ""}
@@ -396,6 +396,12 @@ def _build(model, include, steel_code, rc_options, image_png, stability_load, pr
                 stn = stair_design(model, None, res)
             except (ValueError, KeyError) as exc:
                 errors.append(tr("Stair design could not run: {e}", e=exc))
+    typ = None
+    if inc["typical"] and (has_conc or any(sp.get("footing") for sp in model.get("supports", []))):
+        from .typical import design_all, typical_sheet
+        ds = design_all(model, rc_options, res, {"rc": rc, "fdn": fdn, "sdn": sdn, "stn": stn})
+        typ = typical_sheet(model, ds["rc"], ds["fdn"], ds["sdn"], ds["stn"])
+        errors += [e for e in ds["errors"] if not any(e.split(": ", 1)[1] in x for x in errors)]
     if inc["deflection"]:
         from .serviceability import deflection_checks
         try:
@@ -677,6 +683,8 @@ def _build(model, include, steel_code, rc_options, image_png, stability_load, pr
         _slabs(d, sdn, st)
     if stn and stn.get("groups"):
         _stairs(d, stn, st)
+    if typ and (typ["categories"] or typ["excluded"]):
+        _typical(d, typ, st)
 
     if defl and defl["items"]:
         d.story.append(PageBreak())
@@ -751,12 +759,13 @@ def _build(model, include, steel_code, rc_options, image_png, stability_load, pr
 
     # ------------------------------------------------------------------ closing
     d.h1(tr("Limitations"))
+    lim_f, lim_s = (ds["fdn"], ds["sdn"]) if typ else (fdn, sdn)          # designs that appear anywhere in the report
     lims = [tr(x) for x in (
         "The analysis is linear elastic. Second-order effects are included only where a P-Delta load is listed.",
         "Member design covers only the checks listed in the tables; members marked NOT COVERED or skipped must be checked by hand.",
         ("Connections, base plates, slabs, walls, fatigue, fire, vibration, pile capacity, settlement and detailing of "
          "beams and columns (anchorage, laps, curtailment) are not checked by this report; footings only as listed in "
-         "their section." if defl and fdn and fdn.get("groups") else
+         "their section." if lim_f and lim_f.get("groups") else
          "Connections, base plates, foundations, punching shear, slabs, walls, fatigue, fire, vibration and detailing "
          "(anchorage, laps, curtailment) are not checked by this report." if defl else
          "Connections, base plates, foundations, punching shear, slabs, walls, fatigue, fire, serviceability limits "
@@ -765,7 +774,9 @@ def _build(model, include, steel_code, rc_options, image_png, stability_load, pr
         "replace them with the project values before relying on the results.",
         "This report does not state that the structure is safe or code-compliant.",
     )]
-    if sdn and sdn.get("groups"):
+    if not defl and lim_f and lim_f.get("groups"):
+        lims.insert(3, tr("Serviceability limits (deflection, storey drift) are not checked by this report."))
+    if lim_s and lim_s.get("groups"):
         lims[2] = lims[2].replace("slabs, ", "").replace("แผ่นพื้น ", "").replace(" พื้น ผนัง", " ผนัง")
         lims.insert(3, tr("Slabs only as listed in their section (flexure, minimum steel, spacing, one-way shear, minimum "
                           "thickness); deflection by calculation, crack widths, openings, punching and sloping slabs are not checked."))
@@ -1099,6 +1110,50 @@ def _stairs(d, sd, st):
         d.bullets([html.unescape(t) for t in thai_notes(sd)])
     else:
         d.bullets(sd["notes"])
+
+
+def _typical(d, ty, st):
+    """Typical reinforcement details of every RC part: one schedule, then the drawings by part."""
+    from reportlab.platypus import Table
+
+    from .typical import paper_rows, to_thai
+
+    def loc(t):
+        return to_thai(t) if _th() else t
+
+    def cell(lines):
+        return Paragraph("<br/>".join(_esc(loc(x)) for x in lines) or "–", st["cell"])
+    d.story.append(PageBreak())
+    d.h1(tr("Typical reinforcement details"), "CALCULATED")
+    d.p(_esc(tr("TYP_INTRO", "{n} types of footings, columns, beams, slabs and stairs with the bars chosen by the program ({code}). "
+                "{fail} types do not pass a check; their drawings are marked N.G. and must not be used before the size is changed.",
+                n=ty["summary"]["n"], code=ty["code_name"], fail=ty["summary"]["fail"])), "small")
+    rows = [[tr(h) for h in ("Part", "Type", "Size", "Main bars", "Stirrups / other bars", "Number", "Util.", "Status")]]
+    for c in ty["categories"]:
+        for k, i in enumerate(c["items"]):
+            rows.append([(c["title_th"] if _th() else c["title"]) if k == 0 else "", i["name"], cell([i["size"]]), cell(i["main"]),
+                         cell(i["secondary"]), str(i["n"]), _f(i["util"]), _status(i["status"])])
+    if len(rows) > 1:
+        d.add(_table(rows, widths=[17 * mm, 15 * mm, 34 * mm, 42 * mm, 34 * mm, 11 * mm, 10 * mm, 16 * mm], styles_extra=_status_styles(rows)))
+    if ty["excluded"]:
+        d.p("<b>" + _esc(tr("Members without a type: change their section first")) + "</b>", "small")
+        d.bullets([f"{x['id']} ({x['section']}): " + (_cname(x["check"]) + f" {x['util']:.2f}" if x["status"] == "fail" and x["check"]
+                                                      else str(x["reason"])) for x in ty["excluded"][:30]], "muted")
+        if len(ty["excluded"]) > 30:
+            d.p(tr("… and {n} more.", n=len(ty["excluded"]) - 30), "muted")
+    if ty["not_covered"]:
+        d.bullets([f"{x['label']}: {x['reason']}" for x in ty["not_covered"]], "muted")
+    font, fontb = _FN(), _FB()
+    for c in ty["categories"]:
+        rows_ = paper_rows(c)
+        d.story.append(CondPageBreak(rows_[0][0][2] + 40))
+        d.h2(f"{c['title_th']} ({c['title']})" if _th() else c["title"])
+        for r in rows_:
+            pic = Table([[F.drawing(w, h, font=font, font_bold=fontb) for F, w, h in r]], colWidths=[w for _, w, _ in r], hAlign="LEFT",
+                        style=[(k, (0, 0), (-1, -1), 0) for k in ("LEFTPADDING", "RIGHTPADDING")])
+            d.add(pic)
+    d.h2(tr("Notes on the typical details"), "ASSUMED")
+    d.bullets(ty["notes_th"] if _th() else ty["notes"])
 
 
 def _num(s):

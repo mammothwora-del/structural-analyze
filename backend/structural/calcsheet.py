@@ -639,6 +639,9 @@ def build_calcsheet(model: dict, info: dict | None = None, steel_code: str | Non
     add_footing_pages(S, fdn)
     add_slab_pages(S, sdn)
     add_stair_pages(S, stn)
+    from .calcsheet_typical import add_typical_pages
+    from .typical import typical_sheet
+    add_typical_pages(S, typical_sheet(model, rc, fdn, sdn, stn))
 
     # ---- deflection
     if dmax:
@@ -726,6 +729,8 @@ table.grid td { border: 1px solid #9aa; padding: 2px 4px; }
 .small { font-size: 9pt; color: #444; margin: 4px 0; }
 .fig { text-align: center; margin: 4px 0 8px; }
 .fig svg { max-width: 100%; height: auto; max-height: 105mm; }
+table.typ { border-collapse: collapse; } table.typ td { padding: 0; vertical-align: top; }
+table.typ svg { max-width: none !important; display: block; } .nw { white-space: nowrap; }
 .pno { position: absolute; bottom: 10mm; right: 12mm; font-weight: 700; }
 table.legend td { padding: 2px 6px; } table.legend td.val { width: 60px; }
 .cover .ctitle { background: #fff1b8; text-align: center; padding: 8px; border-bottom: 3px double #222; margin: 0 14mm; }

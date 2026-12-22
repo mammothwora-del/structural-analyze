@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from .rc_design import BARS
+from .member_draw import spacing
 from .rebar_draw import BAR, CONC, DIM, HIDDEN, INK, Fig
 
 
@@ -87,11 +88,11 @@ def plan(g: dict) -> Fig:
     yb = 0.42 * Dy
     F.line(c, yb, Dx - c, yb, w=1.1, color=BAR)
     _spread(F, c, Dy - c, 0.62 * Dx, False, BAR)
-    F.text(0.62 * Dx + 0.05, yb, f"BOTTOM {bx['bar']} @ {bx['s'] / 100:.2f}", size=6, color=BAR, anchor="start", dy_pt=-2)
+    F.text(0.98 * Dx, yb, f"BOTTOM {bx['bar']} @ {spacing(bx['s'] / 100)}", size=6, color=BAR, anchor="end", dy_pt=-2)
     xb = 0.40 * Dx
     F.line(xb, c, xb, Dy - c, w=1.1, color=BAR)
     _spread(F, c, Dx - c, 0.62 * Dy, True, BAR)
-    F.text(xb, 0.80 * Dy, f"BOTTOM {by['bar']} @ {by['s'] / 100:.2f}", size=6, color=BAR, angle=90, dy_pt=-3)
+    F.text(xb, 0.76 * Dy, f"BOTTOM {by['bar']} @ {spacing(by['s'] / 100)}", size=6, color=BAR, angle=90, dy_pt=-3)
     # top bars at supported edges: one bar per edge, with its length past the support face
     pos = {(ax, 0): 0.20, (ax, 1): 0.78, (1 - ax, 0): 0.80, (1 - ax, 1): 0.18}
     for (eax, end), e in ends.items():
@@ -109,7 +110,7 @@ def plan(g: dict) -> Fig:
         back = e0 - sgn * (hw + (0.25 if e["continuous"] else -0.04))
         tip = e0 + sgn * ext
         q = pos[(eax, end)] * (Dy if eax == ax else Dx)
-        label = f"TOP {tb['bar']} @ {tb['s'] / 100:.2f}"
+        label = f"TOP {tb['bar']} @ {spacing(tb['s'] / 100)}"
         if eax == ax:
             F.line(back, q, tip, q, w=1.1, color=TOP)
             if not e["continuous"]:
@@ -212,16 +213,17 @@ def section(g: dict) -> Fig:
             F.poly([(back - sgn * back_len, zt - hook), (back - sgn * back_len, zt), (tip, zt)], w=1.0, color=TOP, closed=False)
         F.line(tip, zt - 0.01, tip, zt + 0.01, w=0.5, color=TOP)
         F.dim(x0, t, tip, t, f"{abs(tip - x0) * 1000:.0f}", off=0.12 if end == 0 else -0.12, size=5.5)
-        F.leader(x0 + sgn * ext * 0.6, zt, x0 + sgn * ext * 0.6, t + 0.32, f"TOP {tb['bar']} @ {tb['s'] / 100:.2f}", size=6,
+        F.leader(x0 + sgn * ext * 0.6, zt, x0 + sgn * ext * 0.6, t + 0.32, f"TOP {tb['bar']} @ {spacing(tb['s'] / 100)}", size=6,
                  color=TOP, anchor="middle")
-    F.leader(Dx * 0.5, zb, Dx * 0.5, -0.25, f"BOTTOM {bx['bar']} @ {bx['s'] / 100:.2f}", size=6, color=BAR, anchor="middle",
+    F.leader(Dx * 0.5, zb, Dx * 0.5, -0.25, f"BOTTOM {bx['bar']} @ {spacing(bx['s'] / 100)}", size=6, color=BAR, anchor="middle",
              dy_pt=7)
-    F.leader(_xs(Dx, by["s"] / 100, c)[len(_xs(Dx, by["s"] / 100, c)) // 2 + 1], zbo, Dx * 0.72, -0.4,
-             f"{by['bar']} @ {by['s'] / 100:.2f} (OTHER DIRECTION)", size=6, color=BAR, anchor="start")
+    F.leader(_xs(Dx, by["s"] / 100, c)[len(_xs(Dx, by["s"] / 100, c)) // 2 + 1], zbo, Dx * 0.68, -0.4,
+             f"{by['bar']} @ {spacing(by['s'] / 100)} (ACROSS)", size=6, color=BAR, anchor="start",
+             dy_pt=8 if Dx < 2.0 else -1.5)            # short spans: under the other label
     e1 = _edge(g, ax, 1)
     xr = Dx + (e1["bw"] / 2 + (0.25 if e1["continuous"] else 0.0) if e1 and e1["supported"] else 0.0)
     F.dim(xr, 0, xr, t, f"{t * 1000:.0f}", off=-0.15)
-    F.dim(0, 0, Dx, 0, f"{Dx * 1000:.0f} (C/L)", off=-0.55)
+    F.dim(0, 0, Dx, 0, f"{Dx * 1000:.0f} (C/L)", off=-0.75 if Dx < 2.0 else -0.55)
     F.text(Dx * 0.25, zb, f"COVER {g['cover'] * 10:.0f}", size=5, color=DIM, dy_pt=8)
     return F
 

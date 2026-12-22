@@ -84,16 +84,17 @@ def section_forces(c: float, b: float, h: float, layers: list[tuple[float, float
     return P, M, -eps_t
 
 
-def beam_capacity(b, h, bottom, top, fc, fy):
-    """phi Mn of a rectangular section with bottom (tension) and top layers [(depth, area)], strain compatibility."""
+def beam_capacity(b, h, bottom, top, fc, fy, Pn=0.0):
+    """phi Mn (about mid-depth) of a rectangular section with bottom (tension) and top layers [(depth, area)] at the
+    nominal axial force Pn (< 0 tension), strain compatibility."""
     layers = list(bottom) + list(top)
     lo, hi = 1e-3, h
-    for _ in range(80):                           # P(c) increases with c: find P = 0
+    for _ in range(80):                           # P(c) increases with c: find P = Pn
         c = 0.5 * (lo + hi)
         P, _, _ = section_forces(c, b, h, layers, fc, fy)
-        lo, hi = (c, hi) if P < 0 else (lo, c)
+        lo, hi = (c, hi) if P < Pn else (lo, c)
     P, M, eps_t = section_forces(c, b, h, layers, fc, fy)
-    return PHI_B * abs(M), c, eps_t
+    return PHI_B * max(M, 0.0), c, eps_t
 
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -130,8 +131,8 @@ def choose_bars(As_req: float, b: float, cover: float, ds: float, names: list[st
     return best
 
 
-def design_beam(b, h, Mpos, Mneg, Vu, Tu, Nmax, Mlat, fc, fy, fyt, opt, L):
-    """All forces in kgf, cm. Returns (checks, rebar, notes)."""
+def design_beam(b, h, Mpos, Mneg, Vu, Tu, Nmax, Mlat, fc, fy, fyt, opt, L, Nten=0.0):
+    """All forces in kgf, cm; Nten = largest axial tension (>= 0). Returns (checks, rebar, notes)."""
     cover = opt["cover"] * 100
     st_name = opt["stirrup"]
     ds, ast = BARS[st_name]
@@ -175,6 +176,8 @@ def design_beam(b, h, Mpos, Mneg, Vu, Tu, Nmax, Mlat, fc, fy, fyt, opt, L):
                 raise NotCovered(f"{face} steel for {Mu / KGF_PER_KN / 100:.0f} kN·m needs more than 0.75 rho_b "
                                  "(compression reinforcement): increase the beam depth or width")
             As_flex = max(As, min(rmin * b * d, 4 / 3 * As)) if Mu > 0 else 0.0     # 10.5.1 / 10.5.3
+            As_n = Nten * (h / 2) / (PHI_B * fy * d)            # share of the axial tension (moments about the other face)
+            As_flex += As_n
             As_req = As_flex + Al_tb
             pick = choose_bars(As_req, b, cover, ds, opt["beam_bars"])
             if pick is None:
@@ -183,16 +186,16 @@ def design_beam(b, h, Mpos, Mneg, Vu, Tu, Nmax, Mlat, fc, fy, fyt, opt, L):
             if abs(d_new - d) < 1e-6:
                 break
             d = d_new
-        out[face] = {"As_req": As_req, "As_flex": As_flex, "As_calc": As, "bars": pick, "d": d, "Mu": Mu}
+        out[face] = {"As_req": As_req, "As_flex": As_flex, "As_calc": As, "As_n": As_n, "bars": pick, "d": d, "Mu": Mu}
     # capacities with the bars actually provided (strain compatibility, both faces)
     for face, Mu in (("bottom", Mpos), ("top", Mneg)):
         tens = [(h - out[face]["bars"][3], out[face]["bars"][1] * BARS[out[face]["bars"][0]][1])]
         other = "top" if face == "bottom" else "bottom"
         comp = [(out[other]["bars"][3], out[other]["bars"][1] * BARS[out[other]["bars"][0]][1])]
-        phiMn, c, eps_t = beam_capacity(b, h, tens, comp, fc, fy)
+        phiMn, c, eps_t = beam_capacity(b, h, tens, comp, fc, fy, -Nten / PHI_B)
         name, n, nl, _ = out[face]["bars"]
         As_prov = n * BARS[name][1]
-        rho = (As_prov - Al_tb) / (b * out[face]["d"])                          # flexural share of the bars
+        rho = (As_prov - Al_tb - out[face]["As_n"]) / (b * out[face]["d"])      # flexural share of the bars
         out[face].update(phiMn=phiMn, rho=rho, c=c, As_prov=As_prov)
         label = "positive (bottom bars)" if face == "bottom" else "negative (top bars)"
         if Mu > 0:
@@ -203,7 +206,7 @@ def design_beam(b, h, Mpos, Mneg, Vu, Tu, Nmax, Mlat, fc, fy, fyt, opt, L):
                              {"rho": rho, "0.75 rho_b": 0.75 * rb}))
     # shear (+ torsion)
     d = min(out["bottom"]["d"], out["top"]["d"])
-    Vc = 0.53 * math.sqrt(fc) * b * d                                        # 11-3
+    Vc = 0.53 * math.sqrt(fc) * b * d * max(1 - Nten / (35 * b * h), 0.0)    # 11-3, with axial tension 11-8
     Vs_lim = 2.1 * math.sqrt(fc) * b * d                                     # 11.5.6.8
     Vs_req = max(Vu / PHI_V - Vc, 0.0)
     if Vs_req > Vs_lim:
@@ -247,6 +250,9 @@ def design_beam(b, h, Mpos, Mneg, Vu, Tu, Nmax, Mlat, fc, fy, fyt, opt, L):
         notes.append(f"Lateral moment Mz up to {Mlat / 1e2 / KGF_PER_KN:.1f} kN·m is not included in the beam design.")
     notes.append("Top bars sized for the largest negative moment along the beam and bottom bars for the largest positive "
                  "moment (constant over the length; curtailment and anchorage not designed).")
+    if Nten > KGF_PER_KN:
+        notes.append(f"Axial tension up to {Nten / KGF_PER_KN:.1f} kN included with the largest moments and shear (conservative): "
+                     "more top and bottom steel, phi Mn at that tension, Vc reduced by 11-8.")
     rebar = {}
     for face in ("bottom", "top"):
         name, n, nl, yc = out[face]["bars"]
@@ -256,6 +262,7 @@ def design_beam(b, h, Mpos, Mneg, Vu, Tu, Nmax, Mlat, fc, fy, fyt, opt, L):
         if out[face]["Mu"] <= 0 and not torsion:
             rebar[face] += " (constructive)"
     rebar["stirrups"] = f"{st_name} @ {s / 100:.3f} m, {legs} legs" + (" (closed)" if torsion else "")
+    rebar.update(tie_bar=st_name, tie_s=s / 100, legs=legs, torsion=bool(torsion))
     if side:
         rebar["side"] = f"{side[0]}-{side[1]} each side (torsion)"
     rebar["d"] = d / 100
@@ -407,6 +414,8 @@ def design_column(b, h, forces, fc, fy, fyt, opt, Lu):
                 for (Mi, Mj, depth, I_) in ((Myi, Myj, h, iy), (Mzi, Mzj, b, iz)):
                     M2, M1 = (Mj, Mi) if abs(Mj) >= abs(Mi) else (Mi, Mj)
                     M1s = abs(M1) * (1 if M1 * M2 >= 0 else -1)              # positive for single curvature
+                    if abs(M2) < 0.05 * max(Pu, 0) * (1.5 + 0.03 * depth):
+                        M1s = abs(M2)                                          # essentially no end moments: M1/M2 = 1.0
                     EI = 0.4 * Ec * (b * h ** 3 / 12 if depth == h else h * b ** 3 / 12) / (1 + bd)
                     dl, sl, lim, Pc = magnifier(Pu, M1s, abs(M2), Lu, 0.3 * depth, k, EI)
                     M2min = max(Pu, 0) * (1.5 + 0.03 * depth)                  # 10.12.3.2
@@ -458,8 +467,10 @@ def design_column(b, h, forces, fc, fy, fyt, opt, Lu):
             Vs_req = max(V / PHI_V - Vc, 0.0)
             if Vs_req > 2.1 * math.sqrt(fc) * width * d:
                 raise NotCovered("column shear needs Vs > 2.1 sqrt(fc') bw d: increase the section")
+            if V > PHI_V * Vc / 2:                                             # 11.5.4.1, 11.5.5.1, 11.5.5.3
+                s = min(s, d / 2, 2 * at * fyt / (3.5 * width))
             if Vs_req > 0:
-                s = min(s, 2 * at * fyt * d / Vs_req, d / 2)
+                s = min(s, 2 * at * fyt * d / Vs_req, d / 4 if Vs_req > 1.1 * math.sqrt(fc) * width * d else d / 2)
             Vsh.append((V, Vc, d, width, combo))
     s = math.floor(s / 2.5) * 2.5
     if s < 5.0:
@@ -476,6 +487,7 @@ def design_column(b, h, forces, fc, fy, fyt, opt, Lu):
     notes.append("Biaxial bending: linear load contour Mux/phiMnx + Muy/phiMny <= 1 at the factored axial load (conservative).")
     rebar = {"bars": f"{len(pts)}-{name}", "layout": f"{nb} per b-face × {nh} per h-face", "rho_percent": 100 * rho,
              "As_cm2": len(pts) * ab, "ties": f"{tie} @ {s / 100:.3f} m",
+             "tie_bar": tie, "tie_s": s / 100, "nb": nb, "nh": nh,
              "sketch": [[y / 100, z / 100, db / 100] for y, z in pts]}
     return checks, rebar, notes
 
@@ -548,8 +560,11 @@ def rc_design(model: dict, options: dict | None = None, results: dict | None = N
                 Vu = max(float(np.max(np.abs(a["Vz"]))) for _, a, _ in per) * K
                 Tu = max(float(np.max(np.abs(a["T"]))) for _, a, _ in per) * K * 100
                 Nmax = max(float(np.max(np.abs(a["N"]))) for _, a, _ in per) * K
+                Nten = max(max(float(np.max(a["N"])) for _, a, _ in per), 0.0) * K
                 Mlat = max(float(np.max(np.abs(a["Mz"]))) for _, a, _ in per) * K * 100
-                checks, rebar, notes = design_beam(b, h, max(Mpos, 0), max(Mneg, 0), Vu, Tu, Nmax, Mlat, fc, fy, fyt, opt, L)
+                out["demands"] = {"Mpos": max(Mpos, 0) / K / 100, "Mneg": max(Mneg, 0) / K / 100, "Vu": Vu / K, "Tu": Tu / K / 100,
+                                  "Nmax": Nmax / K, "Nten": Nten / K, "Mlat": Mlat / K / 100}   # kN, kN·m (all combinations)
+                checks, rebar, notes = design_beam(b, h, max(Mpos, 0), max(Mneg, 0), Vu, Tu, Nmax, Mlat, fc, fy, fyt, opt, L, Nten)
                 for c_ in checks:
                     gov = _governing_combo(per, c_["id"])
                     c_["combo"] = gov

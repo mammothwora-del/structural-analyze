@@ -245,6 +245,7 @@ TH: dict[str, str] = {
     "This report does not state that the structure is safe or code-compliant.":
         "รายการคำนวณนี้ไม่ได้รับรองว่าโครงสร้างปลอดภัยหรือเป็นไปตามมาตรฐาน",
     # footings
+    "Serviceability limits (deflection, storey drift) are not checked by this report.": "รายงานนี้ไม่ได้ตรวจขีดจำกัดการใช้งาน (การแอ่นตัวและการเคลื่อนตัวด้านข้างของชั้น)",
     "Footing design could not run: {e}": "ออกแบบฐานรากไม่ได้: {e}",
     "RC footing design: {code}": "ออกแบบฐานราก คสล.: {code}",
     "pile caps": "ฐานรากบนเสาเข็ม",
@@ -297,6 +298,13 @@ TH: dict[str, str] = {
     "the floor beam.": "น้ำหนักต่อพื้นที่ราบสำหรับการคำนวณมือ ({combo}): ช่วงบันได {wf} kN/m² ชานพัก {wl} kN/m² "
                        "โมเมนต์สูงสุดห่างคานพื้น {x} ม.",
     "Stair design notes and assumptions": "หมายเหตุและสมมติฐานการออกแบบบันได",
+    # typical details
+    "Typical reinforcement details": "แบบขยายเหล็กเสริมทั่วไป (Typical details)",
+    "TYP_INTRO": "รวมแบบฐานราก เสา คาน พื้น และบันได {n} แบบ พร้อมเหล็กเสริมที่โปรแกรมเลือก ({code}) มี {fail} แบบที่ตรวจไม่ผ่าน "
+                 "รูปมีเครื่องหมาย N.G. ห้ามนำไปใช้ก่อนแก้ขนาด",
+    "Part": "ส่วน", "Size": "ขนาด", "Main bars": "เหล็กหลัก", "Stirrups / other bars": "เหล็กปลอก / เหล็กอื่น", "Number": "จำนวน",
+    "Members without a type: change their section first": "ชิ้นส่วนที่ยังไม่มีแบบ ต้องแก้ขนาดหน้าตัดก่อน",
+    "Notes on the typical details": "หมายเหตุแบบขยายเหล็กเสริม",
     # page furniture
     "{title}: calculation report": "{title}: รายการคำนวณ",
     "Structural Analyze. Results are calculated; see section labels and limitations.":

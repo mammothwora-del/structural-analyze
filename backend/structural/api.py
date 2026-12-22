@@ -208,6 +208,24 @@ def run_stair_design(req: dict):
         raise HTTPException(400, f"Stair design could not be run: {exc}") from exc
 
 
+@app.post("/api/design/typical")
+def run_typical_details(req: dict):
+    """{"model": {...}, "rc_options": {...}} -> typical reinforcement details of every RC part that was designed (footings,
+    columns, beams, slabs, stairs) with a schedule and drawings (SVG); see typical.py."""
+    from .rc_design import GRADES
+    from .typical import typical_details
+    try:
+        opt = req.get("rc_options") or {}
+        for k in ("main_grade", "tie_grade"):
+            if k in opt and opt[k] not in GRADES:
+                raise ValueError(f"unknown rebar grade {opt[k]!r}")
+        return _r(typical_details(req["model"], opt))
+    except ModelError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    except (KeyError, ValueError, IndexError, TypeError) as exc:
+        raise HTTPException(400, f"Typical details could not be made: {exc}") from exc
+
+
 @app.get("/api/sections/catalog")
 def section_catalog():
     """Standard steel section sizes (nominal dimensions in m, area in m², mass in kg/m)."""

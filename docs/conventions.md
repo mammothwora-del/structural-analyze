@@ -173,6 +173,8 @@ segments changed the first three buckling factors and the P-Delta amplification 
 | RC stair bars and checks (dog-leg flights with a landing between two beams; EIT 1008-38 / ACI 318-95) | Calculated for the listed clauses; design moments = larger of the shell FEM and the simply supported hand check (default); waist thickness is model **input** |
 | Stair top-bar extension 0.25 × clear span, bars crossed at the knee, distribution DB10, 20 mm cover, spacing 10-30 cm | **Assumed** practice values, editable |
 | Stair deflection by calculation, vibration, other stair forms (single flights, cantilever treads, spiral) | **Not** checked |
+| Typical details: beam and column types | Calculated: every beam type is designed for the envelope of its members' demands; column types keep the designed bars. Members without a passing design are listed, not drawn |
+| Typical details: stirrup hooks, bar bends, bars constant along the span | **Assumed** practice, not designed; anchorage, laps, cut-offs, joints and seismic hoops are neither designed nor drawn |
 | Deflection of beam spans, cantilevers and planar trusses; storey drift | Calculated (linear, gross sections; verified against 5wL⁴/384EI, PL³/3EI) |
 | Deflection and drift limits (L/360, L/240, L/180, H/400, H/200) and the wind factor for deflection | **Assumed** defaults, editable |
 | Seismic drift, vibration, ponding, long-term concrete deflection | **Not** checked |
@@ -387,3 +389,33 @@ segments changed the first three buckling factors and the P-Delta amplification 
   use `stair_thickness` ≈ 0.20 m or check deflection by calculation (not implemented).
 - Flights with the same geometry (run, landing depth, rise, width, waist, concrete) form one type (ST1, ...). Drawings
   (`stair_draw.py`) give both sections (rising / coming down) with bar marks and lengths.
+
+## Typical reinforcement details (`structural/typical.py`)
+- One page with the reinforcement of every designed part: footings, columns, beams, slabs, stairs. The same collection feeds
+  the Typical view (`POST /api/design/typical`), the PDF report (`include.typical`) and the Thai calculation sheet.
+- Columns: members with the same section and the same bars form one type; ties take the closest spacing of the group.
+- Beams: grouped by section, with and without torsion bars apart. A type is designed again (`design_beam`) for the largest
+  M+, M-, V, T of its members taken together; if no arrangement passes, the group is split by its demands and tried again.
+  A single beam in the member tables can therefore have fewer bars than its type.
+- Footings, slabs and stairs keep the types of their own designs.
+- A footing, slab or stair type that fails a check is drawn with a red title and "N.G. <ratio>". Beams and columns that fail
+  or are not covered get no type; they are listed with the reason.
+- Column crossties follow ACI 318-95 7.10.5.3 and are not counted in the shear check.
+
+## Full recheck of the calculations (2026-12-22)
+Separate scripts (not using the program's design functions) recomputed:
+- frame analysis: a dense stiffness solver against the default building and house (tributary slabs): displacements,
+  reactions and member end forces agree within rounding; load totals by hand equal the reactions in every case;
+- floor statics with shell slabs (default building, 1.0 m mesh): slab + beam moments add up to 97.4 % of w B l^2 / 8;
+- every RC beam and column of three models from the drawn bars: phi Mn, P-M ratio, shear, V + T within 0.1 %, Al within 1 %;
+- footings (spread and pile cap) by numerical integration, the stair hand moment, steel members, and wind resultants.
+
+Corrected because of it (`tests/test_recheck.py`):
+- RC columns with practically no end moments (below 5 % of Pu (1.5 + 0.03 h)) now use M1/M2 = 1.0; round-off signs could count
+  as double curvature and skip the slenderness magnification;
+- RC column ties follow the minimum shear steel (11.5.5) and d/2, d/4 (11.5.4) once Vu > phi Vc / 2;
+- RC beams include their axial tension (bars, phi Mn, Vc by 11-8);
+- pile caps: column moments in the two-way shear stress (11.12.6), the part of a pile cut by the flexure section, and an error
+  when a pile goes into tension under factored loads and the cap bends upwards;
+- footing bar spacing no longer exceeds its limit when the last space is rounded;
+- AISC welded I-sections use the built-up flange limits with kc (Table B4.1) and phi = 0.90 in shear.
