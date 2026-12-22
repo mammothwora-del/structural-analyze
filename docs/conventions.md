@@ -48,7 +48,9 @@ The integrated values at end j are checked against the FE nodal solution (`end_c
 * Resultants per unit width: n_x, n_y, n_xy (tension +), m_x, m_y, m_xy (**+ = tension at the −z face**, i.e. sagging
   of a slab), v_x, v_y (force in +z on a face with outward normal +x / +y).
 * Surface stresses: σ = n/t ± 6m/t²; σv = von Mises, max of top and bottom. Elastic, uncracked, no design check.
-* Mesh (`backend/structural/mesh.py`): axis-aligned panels share global mesh lines (conforming mesh). Beams and
+* Mesh (`backend/structural/mesh.py`): axis-aligned panels share global mesh lines (conforming mesh). Sloping
+  rectangular panels with one pair of sides along a global axis (stair flights) take the global lines along that
+  axis and their own division across it, so they share nodes with the panels and beams beside them. Beams and
   columns are split at mesh nodes on them and reported back under their own ids. Slab/wall nodal results are
   averaged per panel.
 * Slabs are modelled in the plane of the beam centrelines (no offset, no T-beam action). Wall base nodes get the
@@ -285,5 +287,28 @@ segments changed the first three buckling factors and the P-Delta amplification 
   bay edges), in case SDL. Gable-end walls and parapets are not included.
 * Balconies: cantilever beams from the grid points of a beam line, an edge beam and a slab; floor live load
   `balcony_live_load`.
+* Secondary beams (`backend/structural/house_details.py`): a slab bay whose shorter side is longer than
+  `max_slab_span` (4.5 m, a starting value, **not** a code limit) gets equally spaced beams (section `SB`) across its
+  longer side, as few as bring the panels' shorter side within the limit; `secondary_beams: ["x=6.0 A-B@2"]` adds
+  others. The slab is split into panels between them. Rigid joints with the grid beams (monolithic, assumed).
+* Walls off the grid: `inner_walls: ["x=2.0 A-C@2"]` puts a beam (`SB`) under the wall on that floor between the beams
+  at its ends, splits the slab along it and loads it with `wall_load` × storey height. A wall on a grid line goes on
+  the beams already there.
+* Stairs (`stairs: "auto"`): one dog-leg stair in the bay below each floor opening (`o`, storey ≥ 2). Flight 1 rises
+  on half of the bay width from the beam at the start line to a half landing (depth min(width/2, 0.4 × run)), flight 2
+  returns to the floor beam at the start line; the landing sits on a landing beam between the columns at the far end,
+  half-way up (the columns are split there). Shell mode: waist slab `stair_thickness` (15 cm) as sloping shells that
+  share mesh nodes with the landing and the beams; steps as load (concrete riser/2 thick per plan area, risers ≤ 18 cm,
+  case SDL); finishes `sdl` and `stair_live_load` (300 kg/m², a starting value) per plan area, applied on the sloping
+  shells × cos θ. The shells are fixed to the beams, so the beams take the slab's end moments as torsion (compatibility
+  torsion; no redistribution is applied in the RC design). Tributary mode: each half (flight + landing) spans one way
+  from its floor beam to the landing beam (**assumed**), its end reactions are line loads on those beams; no torsion.
+  The geometry (riser, going, angle) is reported in `model.stairs`; it is not checked against building regulations.
+* Canopies: `canopies: [{floor, line, from, to, depth, height, thickness}]`, an RC slab cantilevering from a lintel
+  beam (`SB`) between the columns of a grid line, `height` above that floor; loads `canopy_sdl` (50 kg/m²) and
+  `canopy_live_load` (100 kg/m²), both starting values. Tributary mode: the canopy load goes on the lintel as a line
+  load and its torsion on the lintel is not included.
+* Load totals of stairs, secondary beams, walls off the grid and canopies are checked against hand calculations in
+  `backend/tests/test_house_details.py`, in both slab modes.
 * Wind and seismic: the same simplified generators as the building (net facade pressure lumped at the windward
   columns of each level above the ground beams; ELF with Cs, ground-beam level excluded). No wind on the roof.

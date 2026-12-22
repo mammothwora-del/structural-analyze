@@ -59,11 +59,13 @@ def test_live_load_total_matches_hand_calculation():
     total, _ = _total(m, "LL")
     floors = (11.5 * 11 - 4 * 3) + (8 * 8 + 4 * 3)           # storey 1 and 2 floors without the openings
     roof = 11.5 * 11                                           # plan area of the two roofs
-    assert total == pytest.approx(floors * 150 * KG + roof * 30 * KG, rel=1e-6)
+    stair = 4 * 3                                              # stair in the opening B1: flights + landing, plan
+    assert total == pytest.approx(floors * 150 * KG + roof * 30 * KG + stair * 300 * KG, rel=1e-6)
 
 
 def test_wall_load_total():
-    m = generate_house({**FAST, "roof_type": "flat", "lower_roof_type": "flat", "wind_pressure": 0, "sdl": 0, "roof_sdl": 0})
+    m = generate_house({**FAST, "roof_type": "flat", "lower_roof_type": "flat", "wind_pressure": 0, "sdl": 0, "roof_sdl": 0,
+                        "stairs": "none"})
     total, _ = _total(m, "SDL")
     # outside walls: storey 1 = perimeter 2(11.5 + 11) x 3 m, storey 2 = 2(8 + 11) x 3 m
     assert total == pytest.approx((45 + 38) * 3.0 * 180 * KG, rel=1e-6)

@@ -557,6 +557,7 @@ function Sections() {
 }
 
 type Balcony = { floor: number; line: string; from: string; to: string; depth: number };
+type Canopy = Balcony & { height: number; thickness: number };
 const BAY_NEXT: Record<string, string> = { "#": "o", o: ".", ".": "#" };
 const BAY_STYLE: Record<string, string> = { "#": "bg-sky-500/70 text-ink-950", o: "bg-amber-400/70 text-ink-950", ".": "bg-ink-800 text-ink-500" };
 const ROOF_LABEL: Record<string, string> = { hip: "Hip (ปั้นหยา)", gable: "Gable (จั่ว)", shed: "Shed (เพิงหมาแหงน)", flat: "Flat RC slab" };
@@ -601,6 +602,7 @@ function HouseGen() {
     rH: 0.1, rB: 0.05, rT: 0.0023, hH: 0.15, hB: 0.05, hT: 0.0032, gH: 0.1, gB: 0.1, gT: 0.0032, pH: 0.1, pB: 0.1, pT: 0.0032, uH: 0.05, uB: 0.05, uT: 0.0023,
     sdl: 100 * KGM2, ll: 150 * KGM2, bll: 150 * KGM2, rsdl: 70 * KGM2, rll: 30 * KGM2, frll: 100 * KGM2, wall: 180 * KGM2, walls_on: "perimeter",
     support: "fixed", fB: 1.2, fT: 0.4, qa: 100, wind: 0.5, cs: 0, standard: "TH", slabModel: "shell", mesh: 0.5, grade: true, floating: "",
+    stairs: "auto", stairT: 0.15, sll: 300 * KGM2, maxSpan: 4.5, sbB: 0.2, sbH: 0.3, secLines: "", wallLines: "", csdl: 50 * KGM2, cll: 100 * KGM2,
   });
   const nx = p.x.length, ny = p.y.length, ns = p.h.length;
   const [rawMaps, setMaps] = useState<string[][]>([["###", "o##", "###"], ["##.", "o#.", "##."]]);
@@ -608,6 +610,8 @@ function HouseGen() {
   const [storey, setStorey] = useState(0);
   const st = Math.min(storey, ns - 1);
   const [balconies, setBalconies] = useState<Balcony[]>([{ floor: 2, line: "A", from: "1", to: "3", depth: -1.2 }]);
+  const [canopies, setCanopies] = useState<Canopy[]>([]);
+  const specs = (t: string) => t.split(/[,;\n]+/).map((x) => x.trim()).filter(Boolean);
   const [lists, setLists] = useState<Record<string, string>>({});
   const listText = (k: "x" | "y" | "h") => lists[k + u.sys] ?? p[k].map((v) => +u.c("length", v).toFixed(3)).join(", ");
   const listInput = (k: "x" | "y" | "h") => (
@@ -624,6 +628,10 @@ function HouseGen() {
     floating_columns: p.floating.split(/[,\s]+/).filter(Boolean),
     roof_type: p.roof_type, lower_roof_type: p.lower_roof_type, roof_pitch: p.roof_pitch, overhang: p.overhang, rafter_spacing: p.rafter_spacing, purlin_spacing: p.purlin_spacing, ridge: p.ridge,
     balconies: balconies.filter((b) => b.depth !== 0),
+    canopies: canopies.filter((c) => c.depth !== 0),
+    stairs: p.stairs, stair_thickness: p.stairT, stair_live_load: p.sll, max_slab_span: p.maxSpan,
+    secondary_beams: specs(p.secLines), inner_walls: specs(p.wallLines), secondary_beam: { shape: "rect", b: p.sbB, h: p.sbH, material: p.mat },
+    canopy_sdl: p.csdl, canopy_live_load: p.cll,
     column: { shape: "rect", b: p.colB, h: p.colH, material: p.mat }, beam: { shape: "rect", b: p.bB, h: p.bH, material: p.mat },
     ground_beam: { shape: "rect", b: p.gbB, h: p.gbH, material: p.mat },
     rafter: box(p.rH, p.rB, p.rT), hip: box(p.hH, p.hB, p.hT), ridge_beam: box(p.gH, p.gB, p.gT), post: box(p.pH, p.pB, p.pT), purlin: box(p.uH, p.uB, p.uT),
@@ -635,6 +643,7 @@ function HouseGen() {
   const xNames = Array.from({ length: nx + 1 }, (_, i) => String(i + 1));
   const yNames = Array.from({ length: ny + 1 }, (_, j) => String.fromCharCode(65 + j));
   const setB = (k: number, b: Partial<Balcony>) => setBalconies(balconies.map((x, i) => (i === k ? { ...x, ...b } : x)));
+  const setC = (k: number, c: Partial<Canopy>) => setCanopies(canopies.map((x, i) => (i === k ? { ...x, ...c } : x)));
   const roofSel = (k: "roof_type" | "lower_roof_type") => (
     <select className="input" value={p[k]} onChange={(e) => setP({ ...p, [k]: e.target.value })}>
       {Object.entries(ROOF_LABEL).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
@@ -683,6 +692,33 @@ function HouseGen() {
       ))}
       <button type="button" className="text-[11px] text-accent mb-1" onClick={() => setBalconies([...balconies, { floor: 2, line: yNames[ny], from: "1", to: "2", depth: 1.2 }])}>+ Add balcony</button>
       <div className="text-[10px] text-ink-400 leading-snug mb-2">Depth + points towards higher X / Y, − towards lower. Floor 1 = ground floor, floor {ns + 1} = roof deck.</div>
+      <div className="panel-title mt-3 mb-2">Canopies (RC slab on a lintel beam)</div>
+      {canopies.map((c, k) => (
+        <div key={k} className="mb-1">
+          <div className="grid grid-cols-[2.2rem_2.6rem_2.4rem_2.4rem_1fr_1.2rem] gap-1 items-end">
+            <F label="Floor"><input className="input" type="number" value={c.floor} onChange={(e) => setC(k, { floor: Math.round(+e.target.value) })} /></F>
+            <F label="Line"><select className="input" value={c.line} onChange={(e) => setC(k, { line: e.target.value, from: yNames.includes(e.target.value) ? "1" : "A", to: yNames.includes(e.target.value) ? String(nx + 1) : yNames[ny] })}>{[...yNames, ...xNames].map((n) => <option key={n}>{n}</option>)}</select></F>
+            <F label="From"><select className="input" value={c.from} onChange={(e) => setC(k, { from: e.target.value })}>{(yNames.includes(c.line) ? xNames : yNames).map((n) => <option key={n}>{n}</option>)}</select></F>
+            <F label="To"><select className="input" value={c.to} onChange={(e) => setC(k, { to: e.target.value })}>{(yNames.includes(c.line) ? xNames : yNames).map((n) => <option key={n}>{n}</option>)}</select></F>
+            <F label={`Depth (${L})`} hint="±"><input className="input" type="number" step="any" value={+u.c("length", c.depth).toFixed(3)} onChange={(e) => setC(k, { depth: u.si("length", +e.target.value) })} /></F>
+            <button type="button" className="mb-2 text-ink-400 hover:text-red-400" title="Remove" onClick={() => setCanopies(canopies.filter((_, i) => i !== k))}>×</button>
+          </div>
+          <div className="grid grid-cols-2 gap-x-2">
+            <F label={`Height above floor (${L})`}><input className="input" type="number" step="any" value={+u.c("length", c.height).toFixed(3)} onChange={(e) => setC(k, { height: u.si("length", +e.target.value) })} /></F>
+            <F label={`Slab t (${D})`}><input className="input" type="number" step="any" value={+u.c("dim", c.thickness).toFixed(4)} onChange={(e) => setC(k, { thickness: u.si("dim", +e.target.value) })} /></F>
+          </div>
+        </div>
+      ))}
+      <button type="button" className="text-[11px] text-accent mb-1" onClick={() => setCanopies([...canopies, { floor: 1, line: "A", from: "1", to: String(nx + 1), depth: -1.0, height: 2.2, thickness: 0.1 }])}>+ Add canopy</button>
+      <div className="panel-title mt-3 mb-2">Stairs and extra beams</div>
+      <div className="grid grid-cols-2 gap-x-2">
+        <F label="Stairs" hint="in floor openings"><select className="input" value={p.stairs} onChange={(e) => setP({ ...p, stairs: e.target.value })}><option value="auto">dog-leg in each opening</option><option value="none">none</option></select></F>
+        <F label={`Stair waist t (${D})`}>{num("stairT", "dim")}</F>
+        <F label={`Max slab span (${L})`} hint="0 = no auto beams">{num("maxSpan", "length")}</F>
+      </div>
+      <F label="Secondary beams (m)" hint="x=6.0 A-B@2, …"><input className="input" placeholder="x=… grid-grid@floor" value={p.secLines} onChange={(e) => setP({ ...p, secLines: e.target.value })} /></F>
+      <F label="Walls off the grid (m)" hint="beam under each"><input className="input" placeholder="x=2.0 A-C@2, y=5.5 1-2@2" value={p.wallLines} onChange={(e) => setP({ ...p, wallLines: e.target.value })} /></F>
+      <div className="text-[10px] text-ink-400 leading-snug mb-2">A stair goes in the bay below each floor opening (marked o): two flights and a half landing on a beam between the far columns. A room whose shorter side is longer than the max slab span gets secondary beams (a starting value, not a code limit). Lines: x=2.0 A-C@2 = at x 2.0 m from grid A to C on floor 2.</div>
       <div className="panel-title mt-3 mb-2">Roof</div>
       <div className="grid grid-cols-2 gap-x-2">
         <F label="Main roof">{roofSel("roof_type")}</F>
@@ -699,6 +735,7 @@ function HouseGen() {
         <F label="Column b">{num("colB", "dim")}</F><F label="Column h">{num("colH", "dim")}</F>
         <F label="Beam b">{num("bB", "dim")}</F><F label="Beam h">{num("bH", "dim")}</F>
         <F label="Ground beam b">{num("gbB", "dim")}</F><F label="Ground beam h">{num("gbH", "dim")}</F>
+        <F label="Secondary beam b">{num("sbB", "dim")}</F><F label="Secondary beam h">{num("sbH", "dim")}</F>
         <F label="Slab t">{num("slab", "dim")}</F>
         <F label="Slab analysis"><select className="input" value={p.slabModel} onChange={(e) => setP({ ...p, slabModel: e.target.value })}><option value="shell">Shell FEM</option><option value="tributary">Tributary (45°)</option></select></F>
       </div>
@@ -731,6 +768,9 @@ function HouseGen() {
         <F label="Roof covering" hint="sloped">{num("rsdl", "areaLoad")}</F>
         <F label="Roof live" hint="plan">{num("rll", "areaLoad")}</F>
         <F label="RC roof live">{num("frll", "areaLoad")}</F>
+        <F label="Stair live" hint="starting value">{num("sll", "areaLoad")}</F>
+        <F label="Canopy finishes">{num("csdl", "areaLoad")}</F>
+        <F label="Canopy live">{num("cll", "areaLoad")}</F>
         <F label="Wall (per m² of wall)">{num("wall", "areaLoad")}</F>
         <F label="Walls on"><select className="input" value={p.walls_on} onChange={(e) => setP({ ...p, walls_on: e.target.value })}><option value="perimeter">outside walls</option><option value="all">all bay edges</option><option value="none">none</option></select></F>
         <F label="Wind net">{num("wind", "areaLoad")}</F>
@@ -739,6 +779,7 @@ function HouseGen() {
       <GenNote>
         Starting values, not a design: defaults are typical Thai house values (walls: half-brick 180 kg/m², roof tiles + purlins 70 kg/m², roof live 30 kg/m², floor live 150 kg/m², Ministerial Regulation No. 6) — check them for your project.
         Roof: one roof over each connected part of the plan (L, T, U shapes get valleys), equal pitch on every slope. Steel rafters from the beams (wall plates) to the ridge, hips and valleys; ridge beam on king posts standing on the beams; purlins and a fascia at the overhang tip. Tiles are not modelled: their load goes to the purlins by tributary band (assumed). A gable roof has gable ends at the short end edges. Where a roof meets a higher part of the house, a steel beam runs along that wall.
+        Stairs: waist slab as shells, steps as load (riser/2 of concrete, risers ≤ 18 cm); in tributary mode each flight + landing spans one way to its beams (assumed). Canopies cantilever from a lintel beam on the columns. Stair geometry is not checked against building regulations.
         Wind and seismic are the simplified generators (uniform net pressure on the walls; ELF with your Cs), not DPT 1311 / 1301 calculations.
       </GenNote>
       <button className="btn-primary w-full" disabled={busy} onClick={() => generate(params)}>Generate house</button>
