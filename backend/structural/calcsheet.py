@@ -442,6 +442,14 @@ def build_calcsheet(model: dict, info: dict | None = None, steel_code: str | Non
             sdn = slab_design(model, None, res)
         except (ValueError, KeyError) as exc:
             notes_err.append(f"ออกแบบพื้นไม่ได้: {exc}")
+    stn = None
+    if model.get("slabs") and has_conc:
+        from .stair_design import find_stairs, stair_design
+        if find_stairs(model):
+            try:
+                stn = stair_design(model, None, res)
+            except (ValueError, KeyError) as exc:
+                notes_err.append(f"ออกแบบบันไดไม่ได้: {exc}")
     dopt = deflection or {}
     from .serviceability import deflection_checks
     try:
@@ -474,6 +482,8 @@ def build_calcsheet(model: dict, info: dict | None = None, steel_code: str | Non
     sum_rows += footing_summary_rows(fdn)
     from .calcsheet_slab import add_slab_pages, slab_summary_rows
     sum_rows += slab_summary_rows(sdn)
+    from .calcsheet_stair import add_stair_pages, stair_summary_rows
+    sum_rows += stair_summary_rows(stn)
     dmax = {}
     if defl:
         for it in defl["items"]:
@@ -628,6 +638,7 @@ def build_calcsheet(model: dict, info: dict | None = None, steel_code: str | Non
     # ---- footings, slabs
     add_footing_pages(S, fdn)
     add_slab_pages(S, sdn)
+    add_stair_pages(S, stn)
 
     # ---- deflection
     if dmax:

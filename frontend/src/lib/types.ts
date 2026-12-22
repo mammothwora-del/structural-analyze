@@ -38,6 +38,7 @@ export interface Model {
   /** RC footing design options (backend footing_design.py) */
   foundation_design?: Partial<FootingOptions>;
   slab_design?: Partial<SlabOptions>;
+  stair_design?: Partial<StairOptions>;
   connections?: { base_plate?: Partial<BasePlateInput>; truss_column?: Partial<TrussColumnInput>; piles?: Partial<PileInput>; slab?: Partial<SlabInput>; details?: Partial<DetailSwitches> };
 }
 
@@ -249,4 +250,26 @@ export interface SlabResult {
   not_covered: { id: string; label: string; reason: string }[];
   summary: { ok: number; fail: number; not_covered: number; n: number; n_panels: number; n_not_covered: number; max_util: number | null };
   notes: string[];
+}
+
+/** RC stair design (backend stair_design.py): flight + half landing strips spanning along the run. */
+export interface StairOptions {
+  grade: "SR24" | "SD30" | "SD40" | "SD50"; bars: string[]; dist_bar: string; cover: number; s_min: number; s_max: number;
+  top_ext: number; moments: "max" | "fem";
+}
+export interface StairGroup {
+  name: string; t: number; fc: number; fy: number; grade: string; cover: number; status: "ok" | "fail"; util: number;
+  checks: FootingCheck[]; flags: { level: string; text: string }[]; members: string[]; labels: string[];
+  source: "fem" | "max" | "hand"; variants: ("up" | "down")[];
+  rebar: { bot: SlabBars; top0: SlabBars; top1: SlabBars; dist: { bar: string; s: number; As: number; As_min: number } };
+  comparison: { M_hand: number; combo: string; wf?: number; wl?: number; x?: number; R0?: number; R1?: number;
+    M_fem: number | null; neg0_fem: number | null; neg1_fem: number | null; V_hand: number; V_fem: number | null; N_fem?: number | null };
+  geometry: { Lf: number; Ld: number; Lr: number; width: number; rise: number; angle: number; riser?: number; going?: number; n_risers?: number;
+    sup_beam: [number, number]; land_beam: [number, number] };
+  figures?: Record<string, string>;
+}
+export interface StairResult {
+  code: string; code_name: string; options: StairOptions; fem?: boolean; groups: StairGroup[];
+  not_covered: { id: string; label: string; reason: string }[];
+  summary: { ok: number; fail: number; n: number; n_strips: number; n_not_covered: number; max_util: number | null }; notes: string[];
 }
