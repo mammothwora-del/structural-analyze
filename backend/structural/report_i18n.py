@@ -260,6 +260,25 @@ TH: dict[str, str] = {
     "their section.":
         "รายการคำนวณนี้ไม่ได้ตรวจ รอยต่อ แผ่นฐานเหล็ก พื้น ผนัง ความล้า ไฟ การสั่นสะเทือน กำลังรับน้ำหนักของเข็ม การทรุดตัว "
         "และรายละเอียดเหล็กเสริมคานและเสา (ระยะฝัง ระยะทาบ การตัดเหล็ก) ฐานรากตรวจเฉพาะรายการในหัวข้อฐานราก",
+    # slabs
+    "Slab design could not run: {e}": "ออกแบบพื้นไม่ได้: {e}",
+    "RC slab design: {code}": "ออกแบบพื้น คสล.: {code}",
+    "SLAB_INTRO": "พื้น {n} แผ่น จัดเป็น {g} แบบ ความหนาเป็นข้อมูลจากแบบจำลอง เหล็ก {grade} ระยะหุ้ม {cover} ซม. โปรแกรมเลือกขนาดเหล็กจาก "
+                  "{bars} โมเมนต์ออกแบบ: {src} แสดงโมเมนต์จากวิธีสัมประสิทธิ์ (วสท. / ACI 318-63 วิธีที่ 2) เทียบเป็นการตรวจด้วยมือ",
+    "shell FEM moments averaged over the middle strip": "โมเมนต์ FEM ของแผ่นเปลือกเฉลี่ยในแถบกลาง",
+    "coefficient method (no FEM, ASSUMED)": "วิธีสัมประสิทธิ์ (ไม่มีผล FEM, สมมติ)",
+    "Panels": "จำนวนแผ่น", "S × L (m)": "S × L (ม.)", "t (mm)": "t (มม.)", "Bottom short": "ล่าง ด้านสั้น", "Bottom long": "ล่าง ด้านยาว",
+    "Top short": "บน ด้านสั้น", "Top long": "บน ด้านยาว", "Panel": "แผ่น",
+    "Slab {name}: {members}": "พื้น {name}: {members}",
+    "Moment (kN·m/m)": "โมเมนต์ (kN·m/m)", "Coefficient C": "สัมประสิทธิ์ C", "C w S²": "C w S²", "FEM strip": "FEM แถบกลาง",
+    "Used": "ใช้ออกแบบ", "coefficients": "สัมประสิทธิ์", "cantilever, top": "พื้นยื่น ด้านบน", "short": "ด้านสั้น", "long": "ด้านยาว",
+    "− continuous edge": "− ขอบต่อเนื่อง", "− discontinuous edge": "− ขอบไม่ต่อเนื่อง",
+    "Coefficient method case {case}, m = {m}, w = {w} kN/m² ({combo}).": "วิธีสัมประสิทธิ์ กรณีที่ {case}, m = {m}, w = {w} kN/m² ({combo})",
+    "Slab design notes and assumptions": "หมายเหตุและสมมติฐานการออกแบบพื้น",
+    "Slabs only as listed in their section (flexure, minimum steel, spacing, one-way shear, minimum "
+    "thickness); deflection by calculation, crack widths, openings, punching and sloping slabs are not checked.":
+        "พื้นตรวจเฉพาะรายการในหัวข้อพื้น (การดัด เหล็กเสริมน้อยสุด ระยะเรียง แรงเฉือนทางเดียว ความหนาน้อยสุด) ไม่ได้ตรวจการแอ่นตัวโดยการคำนวณ "
+        "ความกว้างรอยร้าว ช่องเปิด แรงเฉือนทะลุ และพื้นลาดเอียง",
     # page furniture
     "{title}: calculation report": "{title}: รายการคำนวณ",
     "Structural Analyze. Results are calculated; see section labels and limitations.":

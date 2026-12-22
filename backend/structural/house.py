@@ -403,7 +403,7 @@ def generate_house(params: dict | None = None) -> dict:
 
     def slab(c4, lv, label, kind, thickness=None, extra=None):
         slabs.append({"id": f"S{len(slabs) + 1}", "corners": c4, "thickness": thickness or p["slab_thickness"],
-                      "density": dens, "material": conc, "span_type": "auto", "level": lv, "label": label})
+                      "density": dens, "material": conc, "span_type": "auto", "level": lv, "label": label, "role": kind})
         slab_loads.append((slabs[-1]["id"], kind, extra or {}))
 
     C = hd.Ctx(p=p, M=M, xs=xs, ys=ys, xg=xg, yg=yg, zs=zs, H=H, ns=ns, bot=bot, top=top, edges=edges, room=room,

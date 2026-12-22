@@ -69,10 +69,10 @@ class Fig:
             ang -= 180 if ang > 0 else -180
         self.text((a1[0] + a2[0]) / 2, (a1[1] + a2[1]) / 2, text, size=size, color=color, angle=ang, dy_pt=-1.5)
 
-    def leader(self, x1, y1, x2, y2, text, size=6.5, color=INK, anchor="start"):
+    def leader(self, x1, y1, x2, y2, text, size=6.5, color=INK, anchor="start", dy_pt=-1.5):
         self.line(x1, y1, x2, y2, w=0.35, color=color)
         self.items.append(("arrow", (x1, y1), (x2, y2), color))
-        self.text(x2, y2, text, size=size, anchor=anchor, color=color, dy_pt=-1.5)
+        self.text(x2, y2, text, size=size, anchor=anchor, color=color, dy_pt=dy_pt)
 
     # ---- extents
     def bounds(self):
@@ -121,7 +121,14 @@ class Fig:
             k = min((width_pt - 2 * pad_pt) / w, (height_pt - 2 * pad_pt - top) / h)
         ox = (width_pt - k * w) / 2 - k * x0
         oy = (height_pt + top - k * h) / 2 + k * y1          # svg y down
+        self._fit = (k, h, top)
         return k, ox, oy
+
+    def fit_height(self, width_pt, max_height_pt, pad_pt=8, min_height_pt=80):
+        """Paper height that fits the drawing at ``width_pt`` without empty bands above and below."""
+        self._map(width_pt, max_height_pt, pad_pt)
+        k, h, top = self._fit
+        return float(min(max_height_pt, max(min_height_pt, k * h + 2 * pad_pt + top + 2)))
 
     # ---- SVG
     def svg(self, width_pt=520, height_pt=300, pad_pt=8) -> str:

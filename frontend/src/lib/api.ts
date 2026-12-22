@@ -1,4 +1,4 @@
-import type { BoqOptions, BoqResult, ConnectionResult, FootingOptions, FootingResult, BucklingResult, WindParams, WindSummary, DeflectionLimits, DeflectionResult, Model, PDeltaResult, RcDesignResult, Results, SteelCatalog, SteelDesignResult, SuggestResult } from "./types";
+import type { BoqOptions, BoqResult, ConnectionResult, FootingOptions, FootingResult, SlabOptions, SlabResult, BucklingResult, WindParams, WindSummary, DeflectionLimits, DeflectionResult, Model, PDeltaResult, RcDesignResult, Results, SteelCatalog, SteelDesignResult, SuggestResult } from "./types";
 
 const BASE = (import.meta as unknown as { env: Record<string, string> }).env.VITE_API_URL ?? "";
 
@@ -59,6 +59,7 @@ export const api = {
   connections: (model: Model) => post<ConnectionResult>("/api/design/connections", { model }),
   foundations: (model: Model, options: Partial<FootingOptions>, rc_options: Record<string, unknown>) =>
     post<FootingResult>("/api/design/foundations", { model, options, rc_options }),
+  slabs: (model: Model, options: Partial<SlabOptions>) => post<SlabResult>("/api/design/slabs", { model, options }),
   boq: (model: Model, options: BoqOptions) => post<BoqResult>("/api/boq", { model, options }),
   boqXlsx: (model: Model, options: BoqOptions) => postBlob("/api/boq/xlsx", { model, options }),
   wind: (model: Model, params: Partial<WindParams>) => post<{ model: Model; summary: WindSummary }>("/api/loads/wind", { model, params }),

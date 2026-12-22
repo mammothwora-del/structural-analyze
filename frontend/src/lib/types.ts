@@ -37,6 +37,7 @@ export interface Model {
   /** connection sizes (INPUT) for the base plate and truss-to-column checks (backend connections.py); lengths m, MPa */
   /** RC footing design options (backend footing_design.py) */
   foundation_design?: Partial<FootingOptions>;
+  slab_design?: Partial<SlabOptions>;
   connections?: { base_plate?: Partial<BasePlateInput>; truss_column?: Partial<TrussColumnInput>; piles?: Partial<PileInput>; slab?: Partial<SlabInput>; details?: Partial<DetailSwitches> };
 }
 
@@ -223,4 +224,29 @@ export interface FootingResult {
   code: string; code_name: string; type: "spread" | "piles"; options: FootingOptions; groups: FootingGroup[];
   footings: { node: string; label: string; flags: { level: string; text: string }[] }[];
   summary: { ok: number; fail: number; not_covered: number; n: number; n_footings: number; max_util: number | null }; notes: string[];
+}
+
+/** RC slab design (backend slab_design.py). Lengths m (cover, s_min, s_max), bar data cm, cm²/m, moments kN·m/m. */
+export interface SlabOptions {
+  grade: "SR24" | "SD30" | "SD40" | "SD50"; bars: string[]; cover: number; s_min: number; s_max: number; top_ext: number; strip: number; moments: "fem" | "max";
+}
+export interface SlabBars { bar: string; s: number; As: number; As_req: number | null; As_min: number; d: number; Mu: number; combo: string; where: string }
+export interface SlabCoefRow { C: number; M: number }
+export interface SlabComparison {
+  dir: "short" | "long" | "cantilever"; pos_coef?: number; pos_C?: number; pos_fem?: number | null;
+  neg_cont?: SlabCoefRow | null; neg_disc?: SlabCoefRow | null; neg_fem?: number | null; neg_coef?: number;
+}
+export interface SlabGroup {
+  name: string; kind: "two-way" | "one-way" | "cantilever"; S: number; L: number; t: number; fc: number; fy: number; grade: string; cover: number;
+  members: string[]; labels: string[]; governing_panel: string; status: "ok" | "fail" | "not_covered"; util: number | null;
+  checks: FootingCheck[]; rebar: Record<"S_bot" | "S_top" | "L_bot" | "L_top", SlabBars>;
+  flags: { level: string; text: string; where?: string }[]; source: "fem" | "coefficient" | "max";
+  coef: { kind: string; case?: number; case_text?: string; m?: number; w: number } | null; comparison: SlabComparison[];
+  w: { value: number; combo: string }; figures?: { plan: string; section: string };
+}
+export interface SlabResult {
+  code: string; code_name: string; options: SlabOptions; fem: boolean; groups: SlabGroup[];
+  not_covered: { id: string; label: string; reason: string }[];
+  summary: { ok: number; fail: number; not_covered: number; n: number; n_panels: number; n_not_covered: number; max_util: number | null };
+  notes: string[];
 }

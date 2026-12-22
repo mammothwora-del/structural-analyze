@@ -22,7 +22,7 @@ from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import mm
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
-from reportlab.platypus import (Image, KeepTogether, PageBreak, Paragraph, SimpleDocTemplate, Spacer, Table,
+from reportlab.platypus import (CondPageBreak, Image, KeepTogether, PageBreak, Paragraph, SimpleDocTemplate, Spacer, Table,
                                 TableStyle)
 
 from .analysis import analyze
@@ -32,7 +32,8 @@ from .serviceability import DEFAULT_LIMITS as DEFL_DEFAULTS
 from .steel_design import combine_member, design_combinations
 
 INCLUDE_DEFAULTS = {"model": True, "loads": True, "analysis": True, "members": True, "stability": False,
-                    "steel": True, "rc": True, "footings": True, "deflection": True, "boq": True}
+                    "steel": True, "rc": True, "footings": True, "slabs": True, "deflection": True,
+                    "boq": True}
 QTY = ("N", "Vy", "Vz", "T", "My", "Mz")
 QTY_UNIT = {"N": "kN", "Vy": "kN", "Vz": "kN", "T": "kN·m", "My": "kN·m", "Mz": "kN·m"}
 UNIT = {"force": "kN", "moment": "kN·m", "ratio": ""}
@@ -379,6 +380,13 @@ def _build(model, include, steel_code, rc_options, image_png, stability_load, pr
             fdn = footing_design(model, None, res, rc)
         except (ValueError, KeyError) as exc:
             errors.append(tr("Footing design could not run: {e}", e=exc))
+    sdn = None
+    if inc["slabs"] and model.get("slabs") and has_conc:
+        from .slab_design import slab_design
+        try:
+            sdn = slab_design(model, None, res)
+        except (ValueError, KeyError) as exc:
+            errors.append(tr("Slab design could not run: {e}", e=exc))
     if inc["deflection"]:
         from .serviceability import deflection_checks
         try:
@@ -656,6 +664,8 @@ def _build(model, include, steel_code, rc_options, image_png, stability_load, pr
 
     if fdn and fdn.get("groups"):
         _footings(d, fdn, st)
+    if sdn and sdn.get("groups"):
+        _slabs(d, sdn, st)
 
     if defl and defl["items"]:
         d.story.append(PageBreak())
@@ -730,7 +740,7 @@ def _build(model, include, steel_code, rc_options, image_png, stability_load, pr
 
     # ------------------------------------------------------------------ closing
     d.h1(tr("Limitations"))
-    d.bullets([tr(x) for x in (
+    lims = [tr(x) for x in (
         "The analysis is linear elastic. Second-order effects are included only where a P-Delta load is listed.",
         "Member design covers only the checks listed in the tables; members marked NOT COVERED or skipped must be checked by hand.",
         ("Connections, base plates, slabs, walls, fatigue, fire, vibration, pile capacity, settlement and detailing of "
@@ -743,7 +753,12 @@ def _build(model, include, steel_code, rc_options, image_png, stability_load, pr
         "Default sections, effective lengths and supports chosen by a generator or by the DXF import are assumptions: "
         "replace them with the project values before relying on the results.",
         "This report does not state that the structure is safe or code-compliant.",
-    )])
+    )]
+    if sdn and sdn.get("groups"):
+        lims[2] = lims[2].replace("slabs, ", "").replace("แผ่นพื้น ", "").replace(" พื้น ผนัง", " ผนัง")
+        lims.insert(3, tr("Slabs only as listed in their section (flexure, minimum steel, spacing, one-way shear, minimum "
+                          "thickness); deflection by calculation, crack widths, openings, punching and sloping slabs are not checked."))
+    d.bullets(lims)
 
     buf = io.BytesIO()
     title = project.get("title") or model.get("name") or tr("Structural model")
@@ -909,6 +924,90 @@ def _footings(d, fd, st):
         d.gap(5)
     d.h2(tr("Footing design notes and assumptions"), "ASSUMED")
     d.bullets(fd["notes"])
+
+
+SLAB_UNIT = {"kN·m/m": "kN·m/m", "kN/m": "kN/m", "cm²/m": "cm²/m", "cm": "cm", "ratio": ""}
+
+
+def _slabs(d, sd, st):
+    """RC slab section: schedule, FEM vs coefficient moments, checks per slab type, plan and section drawings."""
+    from reportlab.platypus import Table
+
+    from .calcsheet_slab import name_th
+    from .slab_draw import slab_figs
+
+    def nm(c):
+        return name_th(c) if _th() else c["name"]
+
+    def bars(rb):
+        sm = f"{rb['s'] / 100:.3f}"
+        return f"{rb['bar']} @ {sm[:-1] if sm.endswith('0') else sm}"
+    d.story.append(PageBreak())
+    d.h1(tr("RC slab design: {code}", code=sd["code_name"]), "CALCULATED")
+    o = sd["options"]
+    d.p(_esc(tr("SLAB_INTRO", "{n} slab panels in {g} types. Thicknesses are model input; bars {grade}, cover {cover} cm, sizes "
+                "{bars} chosen by the program. Design moments: {src}; the coefficient method (EIT / ACI 318-63 Method 2) is "
+                "shown alongside as a hand check.", n=sd["summary"]["n_panels"], g=len(sd["groups"]), grade=o["grade"],
+                cover=_f(o["cover"] * 100, 1), bars=", ".join(o["bars"]),
+                src=tr("shell FEM moments averaged over the middle strip") if sd["fem"] else tr("coefficient method (no FEM, ASSUMED)")))
+        + " " + _tag("INPUT"), "small")
+    if sd.get("not_covered"):
+        d.bullets([f"{n['label']}: {n['reason']}" for n in sd["not_covered"]], "muted")
+    rows = [[tr(h) for h in ("Type", "Panels", "S × L (m)", "t (mm)", "Bottom short", "Bottom long", "Top short", "Top long", "Util.", "Status")]]
+    for g in sd["groups"]:
+        rb = g["rebar"]
+        rows.append([g["name"], str(len(g["members"])), f"{g['S']:.2f} × {g['L']:.2f}", f"{g['t'] * 1000:.0f}",
+                     bars(rb["S_bot"]), bars(rb["L_bot"]), bars(rb["S_top"]), bars(rb["L_top"]), _f(g["util"]), _status(g["status"])])
+    d.add(_table(rows, widths=[11 * mm, 12 * mm, 20 * mm, 12 * mm, 23 * mm, 23 * mm, 23 * mm, 23 * mm, 11 * mm, 17 * mm],
+                 styles_extra=_status_styles(rows)))
+    font, fontb = _FN(), _FB()
+    for g in sd["groups"]:
+        figs = slab_figs(g)
+        ph = figs["plan"].fit_height(340, 300)
+        sh = figs["section"].fit_height(500, 170)
+        d.story.append(CondPageBreak(ph + sh + 40))          # keep the heading with the drawings
+        d.h2(tr("Slab {name}: {members}", name=g["name"], members=", ".join(g["members"][:16]) + (" …" if len(g["members"]) > 16 else "")))
+        pic = Table([[figs["plan"].drawing(340, ph, font=font, font_bold=fontb)],
+                     [figs["section"].drawing(500, sh, font=font, font_bold=fontb)]], colWidths=[176 * mm])
+        d.add(KeepTogether([pic]))
+        cf = g.get("coef") or {}
+        if g["comparison"]:
+            crow = [[tr("Moment (kN·m/m)"), tr("Coefficient C"), tr("C w S²"), tr("FEM strip"), tr("Used")]]
+            def used(fem, co):
+                if g["source"] == "max":
+                    return "FEM" if fem is not None and fem >= co else tr("coefficients")
+                return "FEM" if g["source"] == "fem" else tr("coefficients")
+            for c in g["comparison"]:
+                if c["dir"] == "cantilever":
+                    crow.append([tr("cantilever, top"), "1/2", _f(c["neg_coef"]), _f(c["neg_fem"]), used(c["neg_fem"], c["neg_coef"])])
+                    continue
+                lab = tr("short") if c["dir"] == "short" else tr("long")
+                crow.append([f"{lab} +", _f(c["pos_C"], 3), _f(c["pos_coef"]), _f(c["pos_fem"]), used(c["pos_fem"], c["pos_coef"])])
+                first = True
+                for k, t_ in (("neg_cont", tr("− continuous edge")), ("neg_disc", tr("− discontinuous edge"))):
+                    if c[k]:
+                        crow.append([f"{lab} {t_}", _f(c[k]["C"], 3), _f(c[k]["M"]), _f(c["neg_fem"]) if first else '"',
+                                     used(c["neg_fem"], c[k]["M"])])
+                        first = False
+            d.add(_table(crow, widths=[45 * mm, 25 * mm, 25 * mm, 25 * mm, 20 * mm], align_right_from=1))
+            if cf.get("case"):
+                d.p(_esc(tr("Coefficient method case {case}, m = {m}, w = {w} kN/m² ({combo}).", case=cf["case"], m=_f(cf["m"]),
+                            w=_f(g["w"]["value"]), combo=g["w"]["combo"])), "muted")
+        rows = [[tr("Check ").strip(), tr("Clause"), tr("Combo"), tr("Panel"), tr("Demand"), tr("Capacity"), tr("Unit"), tr("Ratio")]]
+        for c in g["checks"]:
+            dg = 4 if c["unit"] == "ratio" else 2
+            rows.append([Paragraph(_esc(nm(c)), st["cell"]), Paragraph(_esc(c.get("clause", "")), st["cell"]),
+                         c.get("combo", ""), c.get("where", ""), _f(abs(c["demand"]), dg),
+                         _f(c["capacity"], dg), SLAB_UNIT.get(c["unit"], c["unit"]), _f(c["ratio"], 3)])
+        d.add(_table(rows, widths=[50 * mm, 25 * mm, 14 * mm, 14 * mm, 17 * mm, 17 * mm, 15 * mm, 14 * mm], align_right_from=4,
+                     styles_extra=[("ALIGN", (6, 0), (6, -1), "LEFT")]
+                     + [("TEXTCOLOR", (-1, k), (-1, k), STATUS["fail"][1]) for k, row in enumerate(rows[1:], 1) if _num(row[-1]) > 1.0]))
+        if g["flags"]:
+            d.bullets([(f"{f_['where']}: " if f_.get("where") else "") + (f_.get("text_th") if _th() and f_.get("text_th") else f_["text"])
+                       for f_ in g["flags"]], "muted")
+        d.gap(5)
+    d.h2(tr("Slab design notes and assumptions"), "ASSUMED")
+    d.bullets(sd["notes"])
 
 
 def _num(s):

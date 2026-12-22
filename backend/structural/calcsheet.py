@@ -435,6 +435,13 @@ def build_calcsheet(model: dict, info: dict | None = None, steel_code: str | Non
             fdn = footing_design(model, None, res, rc)
         except (ValueError, KeyError) as exc:
             notes_err.append(f"ออกแบบฐานรากไม่ได้: {exc}")
+    sdn = None
+    if model.get("slabs") and has_conc:
+        from .slab_design import slab_design
+        try:
+            sdn = slab_design(model, None, res)
+        except (ValueError, KeyError) as exc:
+            notes_err.append(f"ออกแบบพื้นไม่ได้: {exc}")
     dopt = deflection or {}
     from .serviceability import deflection_checks
     try:
@@ -465,6 +472,8 @@ def build_calcsheet(model: dict, info: dict | None = None, steel_code: str | Non
     sum_rows += [srow(s, r) for s, r in sorted(g_rc.items(), key=lambda kv: -kv[1]["util"])]
     from .calcsheet_footing import add_footing_pages, footing_summary_rows
     sum_rows += footing_summary_rows(fdn)
+    from .calcsheet_slab import add_slab_pages, slab_summary_rows
+    sum_rows += slab_summary_rows(sdn)
     dmax = {}
     if defl:
         for it in defl["items"]:
@@ -616,8 +625,9 @@ def build_calcsheet(model: dict, info: dict | None = None, steel_code: str | Non
             nm = f"{member_name(S.els[r['id']])} คสล. {s}"
             S.page(nm, f"รายการคำนวณออกแบบ{nm}", f"RC member {s} ({esc(rc.get('code_name') or '')})", S.rc_sheet(r))
 
-    # ---- footings
+    # ---- footings, slabs
     add_footing_pages(S, fdn)
+    add_slab_pages(S, sdn)
 
     # ---- deflection
     if dmax:
