@@ -287,6 +287,31 @@ def make_report(req: dict):
                     headers={"Content-Disposition": f'attachment; filename="{name}-report{"-th" if req.get("lang") == "th" else ""}.pdf"'})
 
 
+@app.post("/api/drawings")
+def make_drawings(req: dict):
+    """{"model": {...}, "rc_options": {...}, "steel_code": "", "info": {title block fields, "title", "date"},
+     "include": {"foundation", "framing", "elevations", "details"}, "status": "preliminary" | "approval" | "construction",
+     "lang": "th" | "en"}
+
+    Structural drawings as an A3 PDF. Re-runs the analysis and the designs; parts that fail keep the set at PRELIMINARY."""
+    from .drawings import DrawingError, build_drawings
+    from .rc_design import GRADES
+    from .report import ReportError
+    try:
+        opt = req.get("rc_options") or {}
+        for k in ("main_grade", "tie_grade"):
+            if k in opt and opt[k] not in GRADES:
+                raise ValueError(f"unknown rebar grade {opt[k]!r}")
+        pdf = build_drawings(req["model"], opt, req.get("steel_code") or None, req.get("info"), req.get("include"),
+                             req.get("status") or "preliminary", req.get("lang") or "th")
+    except (ModelError, ReportError, DrawingError) as exc:
+        raise HTTPException(422, str(exc)) from exc
+    except (KeyError, ValueError, IndexError, TypeError) as exc:
+        raise HTTPException(400, f"The drawings could not be made: {exc!r}") from exc
+    name = "".join(ch if ch.isascii() and (ch.isalnum() or ch in "-_") else "_" for ch in (req["model"].get("name") or "model"))[:60]
+    return Response(pdf, media_type="application/pdf", headers={"Content-Disposition": f'attachment; filename="{name}-drawings.pdf"'})
+
+
 @app.post("/api/report/calcsheet")
 def make_calcsheet(req: dict):
     """{"model": {...}, "info": {"title", "project", "owner", "location", "engineer", "license", "revision", "date"},

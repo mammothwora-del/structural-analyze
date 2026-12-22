@@ -44,6 +44,17 @@ export interface ReportRequest {
   boq?: BoqOptions;
 }
 
+export type DrawingPart = "foundation" | "framing" | "elevations" | "details";
+export interface DrawingsRequest {
+  model: Model;
+  rc_options?: Record<string, unknown>;
+  steel_code?: string;
+  info: Partial<Record<"title" | "office" | "owner" | "project" | "location" | "engineer" | "license" | "drawn" | "checked" | "approved" | "revision" | "date", string>>;
+  include: Record<DrawingPart, boolean>;
+  status: "preliminary" | "approval" | "construction";
+  lang: "en" | "th";
+}
+
 export const api = {
   generate: (params: Record<string, unknown>) => post<Model>("/api/generate", params),
   analyze: (model: Model) => post<Results>("/api/analyze", model),
@@ -75,6 +86,7 @@ export const api = {
   rcDesign: (model: Model, options: Record<string, unknown>) => post<RcDesignResult>("/api/design/rc", { model, options }),
   importDxf: (dxf: string, options: Partial<DxfOptions>) => post<Model>("/api/import/dxf", { dxf, options }),
   report: (req: ReportRequest) => postBlob("/api/report", req),
+  drawings: (req: DrawingsRequest) => postBlob("/api/drawings", req),
   calcSheet: (req: CalcSheetRequest) => postBlob("/api/report/calcsheet", req),
   health: async () => { try { const r = await fetch(`${BASE}/api/health`); return r.ok; } catch { return false; } },
 };
