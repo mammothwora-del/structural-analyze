@@ -5,6 +5,7 @@ import { Dashboard } from "./components/Dashboard";
 import { Inspector } from "./components/Inspector";
 import { LeftSidebar } from "./components/LeftSidebar";
 import { TopBar } from "./components/TopBar";
+import { TypicalView } from "./components/TypicalView";
 import { MODES, Viewport } from "./components/Viewport";
 import { api } from "./lib/api";
 import { useStore } from "./store";
@@ -61,7 +62,7 @@ export default function App() {
       <div className="flex-1 flex min-h-0">
         <LeftSidebar />
         <main className="flex-1 flex flex-col min-w-0">
-          {view === "3d" ? <Viewport /> : <Dashboard />}
+          {view === "3d" ? <Viewport /> : view === "dashboard" ? <Dashboard /> : <TypicalView />}
           <BottomPanel />
         </main>
         <Inspector />

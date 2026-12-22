@@ -17,7 +17,7 @@ interface State {
   error: string | null;
   backendOk: boolean | null;
   mode: Mode;
-  view: "3d" | "dashboard";
+  view: "3d" | "dashboard" | "typical";
   loadSel: string;              // case or combination id
   selection: Selection;
   multi: string[];              // multi-selected element ids

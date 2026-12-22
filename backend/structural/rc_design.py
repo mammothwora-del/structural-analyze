@@ -256,6 +256,7 @@ def design_beam(b, h, Mpos, Mneg, Vu, Tu, Nmax, Mlat, fc, fy, fyt, opt, L):
         if out[face]["Mu"] <= 0 and not torsion:
             rebar[face] += " (constructive)"
     rebar["stirrups"] = f"{st_name} @ {s / 100:.3f} m, {legs} legs" + (" (closed)" if torsion else "")
+    rebar.update(tie_bar=st_name, tie_s=s / 100, legs=legs, torsion=bool(torsion))
     if side:
         rebar["side"] = f"{side[0]}-{side[1]} each side (torsion)"
     rebar["d"] = d / 100
@@ -476,6 +477,7 @@ def design_column(b, h, forces, fc, fy, fyt, opt, Lu):
     notes.append("Biaxial bending: linear load contour Mux/phiMnx + Muy/phiMny <= 1 at the factored axial load (conservative).")
     rebar = {"bars": f"{len(pts)}-{name}", "layout": f"{nb} per b-face × {nh} per h-face", "rho_percent": 100 * rho,
              "As_cm2": len(pts) * ab, "ties": f"{tie} @ {s / 100:.3f} m",
+             "tie_bar": tie, "tie_s": s / 100, "nb": nb, "nh": nh,
              "sketch": [[y / 100, z / 100, db / 100] for y, z in pts]}
     return checks, rebar, notes
 
@@ -549,6 +551,8 @@ def rc_design(model: dict, options: dict | None = None, results: dict | None = N
                 Tu = max(float(np.max(np.abs(a["T"]))) for _, a, _ in per) * K * 100
                 Nmax = max(float(np.max(np.abs(a["N"]))) for _, a, _ in per) * K
                 Mlat = max(float(np.max(np.abs(a["Mz"]))) for _, a, _ in per) * K * 100
+                out["demands"] = {"Mpos": max(Mpos, 0) / K / 100, "Mneg": max(Mneg, 0) / K / 100, "Vu": Vu / K, "Tu": Tu / K / 100,
+                                  "Nmax": Nmax / K, "Mlat": Mlat / K / 100}            # kN, kN·m (all combinations)
                 checks, rebar, notes = design_beam(b, h, max(Mpos, 0), max(Mneg, 0), Vu, Tu, Nmax, Mlat, fc, fy, fyt, opt, L)
                 for c_ in checks:
                     gov = _governing_combo(per, c_["id"])

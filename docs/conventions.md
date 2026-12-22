@@ -173,6 +173,8 @@ segments changed the first three buckling factors and the P-Delta amplification 
 | RC stair bars and checks (dog-leg flights with a landing between two beams; EIT 1008-38 / ACI 318-95) | Calculated for the listed clauses; design moments = larger of the shell FEM and the simply supported hand check (default); waist thickness is model **input** |
 | Stair top-bar extension 0.25 × clear span, bars crossed at the knee, distribution DB10, 20 mm cover, spacing 10-30 cm | **Assumed** practice values, editable |
 | Stair deflection by calculation, vibration, other stair forms (single flights, cantilever treads, spiral) | **Not** checked |
+| Typical details: beam and column types | Calculated: every beam type is designed for the envelope of its members' demands; column types keep the designed bars. Members without a passing design are listed, not drawn |
+| Typical details: stirrup hooks, bar bends, bars constant along the span | **Assumed** practice, not designed; anchorage, laps, cut-offs, joints and seismic hoops are neither designed nor drawn |
 | Deflection of beam spans, cantilevers and planar trusses; storey drift | Calculated (linear, gross sections; verified against 5wL⁴/384EI, PL³/3EI) |
 | Deflection and drift limits (L/360, L/240, L/180, H/400, H/200) and the wind factor for deflection | **Assumed** defaults, editable |
 | Seismic drift, vibration, ponding, long-term concrete deflection | **Not** checked |
@@ -387,3 +389,15 @@ segments changed the first three buckling factors and the P-Delta amplification 
   use `stair_thickness` ≈ 0.20 m or check deflection by calculation (not implemented).
 - Flights with the same geometry (run, landing depth, rise, width, waist, concrete) form one type (ST1, ...). Drawings
   (`stair_draw.py`) give both sections (rising / coming down) with bar marks and lengths.
+
+## Typical reinforcement details (`structural/typical.py`)
+- One page with the reinforcement of every designed part: footings, columns, beams, slabs, stairs. The same collection feeds
+  the Typical view (`POST /api/design/typical`), the PDF report (`include.typical`) and the Thai calculation sheet.
+- Columns: members with the same section and the same bars form one type; ties take the closest spacing of the group.
+- Beams: grouped by section, with and without torsion bars apart. A type is designed again (`design_beam`) for the largest
+  M+, M-, V, T of its members taken together; if no arrangement passes, the group is split by its demands and tried again.
+  A single beam in the member tables can therefore have fewer bars than its type.
+- Footings, slabs and stairs keep the types of their own designs.
+- A footing, slab or stair type that fails a check is drawn with a red title and "N.G. <ratio>". Beams and columns that fail
+  or are not covered get no type; they are listed with the reason.
+- Column crossties follow ACI 318-95 7.10.5.3 and are not counted in the shear check.

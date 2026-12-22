@@ -52,7 +52,8 @@ export function TopBar() {
       ["Steel member design  (9)", () => set({ mode: "design", designTab: "steel", view: "3d" }), !model],
       ["RC beam and column design (Thai EIT)", () => set({ mode: "design", designTab: "rc", view: "3d" }), !model],
       ["Connections: base plates and truss joints…", () => set({ dialog: "connections" }), !model],
-      ["RC reinforcement and details (footings, slabs, stairs)…", () => set({ dialog: "rebar" }), !model]],
+      ["RC reinforcement and details (footings, slabs, stairs)…", () => set({ dialog: "rebar" }), !model],
+      ["Typical reinforcement details, all parts (แบบขยายรวม)", () => set({ view: "typical" }), !model]],
     Results: [...MODES.filter((m) => m.needs).map((m) => [m.label, () => set({ mode: m.id, view: "3d" }), !results] as [string, () => void, boolean]),
       ["Dashboard", () => set({ view: "dashboard" }), !results], ["Reactions table", () => set({ bottomTab: "reactions" }), !results], ["Member results table", () => set({ bottomTab: "members" }), !results]],
     Export: [
@@ -103,8 +104,8 @@ export function TopBar() {
             ))}
           </select>
           <div className="ml-2 flex rounded border border-ink-700 overflow-hidden">
-            {(["3d", "dashboard"] as const).map((v) => (
-              <button key={v} onClick={() => set({ view: v })} className={`px-2.5 py-1 text-xs ${view === v ? "bg-ink-700 text-ink-200" : "text-ink-400 hover:bg-ink-800"}`}>{v === "3d" ? "3D View" : "Dashboard"}</button>
+            {(["3d", "dashboard", "typical"] as const).map((v) => (
+              <button key={v} onClick={() => set({ view: v })} className={`px-2.5 py-1 text-xs ${view === v ? "bg-ink-700 text-ink-200" : "text-ink-400 hover:bg-ink-800"}`}>{v === "3d" ? "3D View" : v === "dashboard" ? "Dashboard" : "Typical"}</button>
             ))}
           </div>
         </>

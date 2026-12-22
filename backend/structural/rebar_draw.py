@@ -19,6 +19,7 @@ HIDDEN = "#555555"
 class Fig:
     def __init__(self, title: str = ""):
         self.title = title
+        self.title_color = INK
         self.items: list[tuple] = []
 
     # ---- primitives (model units)
@@ -99,7 +100,7 @@ class Fig:
     def _text_box(self, it, k):
         (x, y), txt, size = it[1], it[2], it[3]
         anchor, angle = it[4], it[6]
-        w, h = 0.58 * size * len(txt) / k, 1.1 * size / k
+        w, h = size * sum(0.68 if ch.isupper() else 0.56 for ch in txt) / k, 1.1 * size / k
         if abs(angle) > 45:
             w, h = h, w
             return x - w / 2, y - h / 2, x + w / 2, y + h / 2
@@ -139,7 +140,7 @@ class Fig:
                f'style="max-width:{width_pt:.0f}px;background:#fff" font-family="Sarabun, sans-serif">']
         if self.title:
             out.append(f'<text x="{width_pt / 2:.1f}" y="12" font-size="9" font-weight="bold" text-anchor="middle" '
-                       f'fill="{INK}" text-decoration="underline">{escape(self.title)}</text>')
+                       f'fill="{self.title_color}" text-decoration="underline">{escape(self.title)}</text>')
 
         def da(dash):
             return f' stroke-dasharray="{" ".join(str(v) for v in dash)}"' if dash else ""
@@ -194,7 +195,8 @@ class Fig:
         Y = lambda y: height_pt - (oy0 - k * y)            # noqa: E731   reportlab y up
         d = Drawing(width_pt, height_pt)
         if self.title:
-            d.add(String(width_pt / 2, height_pt - 11, self.title, fontName=font_bold, fontSize=9, textAnchor="middle"))
+            d.add(String(width_pt / 2, height_pt - 11, self.title, fontName=font_bold, fontSize=9, textAnchor="middle",
+                         fillColor=HexColor(self.title_color)))
         for it in self.items:
             t = it[0]
             if t == "line":
@@ -229,7 +231,7 @@ class Fig:
                               fillColor=HexColor(c), strokeColor=None))
             elif t == "text":
                 (x, y), s, size, anchor, c, angle, dy, bold = it[1:]
-                st = String(0, -size * 0.3 - dy, s, fontName=font_bold if bold else font, fontSize=size,
+                st = String(0, -dy, s, fontName=font_bold if bold else font, fontSize=size,
                             textAnchor=anchor, fillColor=HexColor(c))
                 g = Group(st)
                 g.translate(X(x), Y(y))

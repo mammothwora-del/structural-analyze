@@ -115,6 +115,19 @@ export interface RcMember extends Omit<SteelMember, "params" | "props"> {
   /** beams: bottom/top/stirrups/side; columns: bars/layout/rho_percent/ties. sketch = [y, z, db] in m from the centre */
   rebar?: Record<string, string | number> & { sketch?: number[][] };
 }
+export interface TypicalItem {
+  name: string; size: string; main: string[]; secondary: string[]; n: number; util: number; status: "ok" | "fail";
+  /** element ids (beams and columns only) */
+  members: string[]; figures: Record<string, string>;
+}
+export type TypicalPart = "footings" | "columns" | "beams" | "slabs" | "stairs";
+export interface TypicalResult {
+  code_name: string;
+  categories: { key: TypicalPart; title: string; title_th: string; items: TypicalItem[] }[];
+  excluded: { id: string; kind: string; section: string; status: string; util: number | null; check: string | null; reason: string | null }[];
+  not_covered: { part: string; label: string; reason: string }[];
+  errors: string[]; notes: string[]; summary: { n: number; ok: number; fail: number };
+}
 export interface RcDesignResult {
   code: "EIT1008"; code_name: string; combinations: string[]; members: Record<string, RcMember>;
   options: { main_grade: string; tie_grade: string; cover: number };

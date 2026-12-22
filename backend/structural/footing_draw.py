@@ -64,7 +64,7 @@ def plan(g: dict, opt: dict, shape: str = "hexagon") -> Fig:
         xs = sorted({round(x, 4) for x, _ in g["piles"]["layout"]})
         if len(xs) > 1:
             F.dim(xs[0], L / 2, xs[-1], L / 2, f"{(xs[-1] - xs[0]) * 1000:.0f}", off=0.06 * max(B, L))
-    F.text(0, -L / 2, "X →", size=6, color=DIM, dy_pt=26)
+    F.text(0, -L / 2, "X", size=6, color=DIM, dy_pt=26)
     return F
 
 
