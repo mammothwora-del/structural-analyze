@@ -107,10 +107,11 @@ class Fig:
         x0 = {"start": x, "middle": x - w / 2, "end": x - w}[anchor]
         return x0, y - h / 2, x0 + w, y + h / 2
 
-    def _map(self, width_pt, height_pt, pad_pt):
+    def _map(self, width_pt, height_pt, pad_pt, fixed=None):
+        """Scale (points per metre) and offsets that fit the figure in the box, or centre it there at the scale ``fixed``."""
         top = 14 if self.title else 0
         x0, y0, x1, y1 = self.bounds()
-        k = None
+        k = fixed
         for _ in range(3):
             if k:
                 bx = [self._text_box(it, k) for it in self.items if it[0] == "text"]
@@ -119,6 +120,9 @@ class Fig:
                     x0, y0 = min([gx0] + [b[0] for b in bx]), min([gy0] + [b[1] for b in bx])
                     x1, y1 = max([gx1] + [b[2] for b in bx]), max([gy1] + [b[3] for b in bx])
             w, h = max(x1 - x0, 1e-6), max(y1 - y0, 1e-6)
+            if fixed:
+                self._extent = (k * w, k * h)
+                break
             k = min((width_pt - 2 * pad_pt) / w, (height_pt - 2 * pad_pt - top) / h)
         ox = (width_pt - k * w) / 2 - k * x0
         oy = (height_pt + top - k * h) / 2 + k * y1          # svg y down
@@ -130,6 +134,13 @@ class Fig:
         self._map(width_pt, max_height_pt, pad_pt)
         k, h, top = self._fit
         return float(min(max_height_pt, max(min_height_pt, k * h + 2 * pad_pt + top + 2)))
+
+    def paper_size(self, scale: float, pad_pt=4) -> tuple[float, float, float]:
+        """(width, height, points per metre) of the figure, texts included, drawn at 1:``scale``."""
+        k = 72 / 0.0254 / scale
+        self._map(1.0, 1.0, pad_pt, fixed=k)
+        top = 14 if self.title else 0
+        return self._extent[0] + 2 * pad_pt, self._extent[1] + 2 * pad_pt + top, k
 
     # ---- SVG
     def svg(self, width_pt=520, height_pt=300, pad_pt=8) -> str:
@@ -186,11 +197,12 @@ class Fig:
         return "".join(out)
 
     # ---- reportlab
-    def drawing(self, width_pt=480, height_pt=260, pad_pt=8, font="Helvetica", font_bold="Helvetica-Bold"):
+    def drawing(self, width_pt=480, height_pt=260, pad_pt=8, font="Helvetica", font_bold="Helvetica-Bold",
+                fixed=None):
         from reportlab.graphics.shapes import Circle, Drawing, Group, Line, PolyLine, Polygon, String
         from reportlab.lib.colors import HexColor, white
 
-        k, ox, oy0 = self._map(width_pt, height_pt, pad_pt)
+        k, ox, oy0 = self._map(width_pt, height_pt, pad_pt, fixed)
         X = lambda x: ox + k * x                           # noqa: E731
         Y = lambda y: height_pt - (oy0 - k * y)            # noqa: E731   reportlab y up
         d = Drawing(width_pt, height_pt)

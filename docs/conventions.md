@@ -402,6 +402,28 @@ segments changed the first three buckling factors and the P-Delta amplification 
   or are not covered get no type; they are listed with the reason.
 - Column crossties follow ACI 318-95 7.10.5.3 and are not counted in the shear check.
 
+## Structural drawings (`structural/drawings.py`, `drawing_views.py`, `drawing_sheet.py`)
+
+*Export → Structural drawings, A3 (PDF)…*, `POST /api/drawings`. The server re-runs the analysis and the designs and draws the set from
+the model: drawing list and notes, foundation and column plan, one beam/slab plan per floor, roof framing plans, frame elevations,
+reinforcement details with schedules.
+
+- **Scale**: every view is at a standard scale printed under it (plans and elevations from 1:50, details from 1:10) when the sheet
+  is printed on A3 at 100 %. Members are drawn at their section width or depth, not as single lines.
+- **Marks** are the type names of the Typical page (`B-1`, `COL-2`, `F1`, `SL3`, `ST1`). Steel members use the section name.
+- **ASSUMED**: plan positions are the member centrelines of the model (no eccentricity); the top of RC beams is at the floor level.
+- **Not drawn because not designed**: anchorage, laps, bar cut-offs, joints, base plates, gussets, welds, RC wall reinforcement. Base plates
+  and column joints entered under Analyze → Connections are not on these sheets yet.
+- **Open points**: a part whose check fails is red with its ratio (`N.G. 1.20`); a part the design does not cover is red `NOT COVERED`
+  or `NOT DESIGNED`. All are listed on S-01, and any one of them keeps every sheet at "PRELIMINARY - NOT FOR CONSTRUCTION",
+  whatever issue status was chosen. "Issued for construction" is the user's statement, not a check by the program.
+- **Title block**: empty fields print as a line to fill in by hand; no name is made up.
+- **Floors and roofs**: beams with the role main/secondary go on floor plans, all other horizontal and sloping members on roof plans. Members
+  without a role (DXF) are floor beams only at a level that has slabs, concrete beams or beams in two directions.
+- Equal frames share one elevation, titled with all their grid names. Walls are drawn in plan only.
+
+Tests: `tests/test_drawings.py` (paper size, true sizes, marks, open points, title block, other model types, API).
+
 ## Full recheck of the calculations (2026-12-22)
 Separate scripts (not using the program's design functions) recomputed:
 - frame analysis: a dense stiffness solver against the default building and house (tributary slabs): displacements,

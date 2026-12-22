@@ -402,6 +402,10 @@ follows ACI 318-95 strength design; the equations use kgf, cm and ksc as in Thai
   Long tables continue on the next page. The server re-runs the analysis and designs and returns one HTML file with the
   Sarabun font inside. It opens in a new tab; its Print button saves it as PDF (A4, Background graphics on). Base plates,
   anchor bolts and footings are not in it, because the program does not check them.
+- **Structural drawings** (*Export → Structural drawings, A3 (PDF)…*): an A3 set with a title block, made from the model and the designs:
+  foundation plan, floor and roof framing plans, frame elevations, reinforcement details and schedules, at true scale. Parts that fail
+  or are not designed are red, are listed on the first sheet and keep the set at PRELIMINARY. Connections, laps and cut-offs are not
+  designed, so they are not drawn (see `docs/conventions.md`).
 - **Verification**: `tests/test_dxf_import.py` (units, merging, T-junctions, 3D crossings, brace releases, errors) and
   `tests/test_report.py` (the utilisations and reactions printed match the calculation in English and Thai, the API endpoints). 172 tests.
 

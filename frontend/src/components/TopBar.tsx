@@ -58,6 +58,7 @@ export function TopBar() {
       ["Dashboard", () => set({ view: "dashboard" }), !results], ["Reactions table", () => set({ bottomTab: "reactions" }), !results], ["Member results table", () => set({ bottomTab: "members" }), !results]],
     Export: [
       ["PDF calculation report…", () => set({ dialog: "report" }), !model],
+      ["Structural drawings, A3 (PDF)…", () => set({ dialog: "drawings" }), !model],
       ["Quantities and cost (BOQ, Excel)…", () => set({ dialog: "boq" }), !model],
       ["Results (.csv)", exportCsv, !results],
       ["Viewport image (.png)", () => { const c = document.querySelector("canvas"); if (c) c.toBlob((b) => b && download("viewport.png", b)); }],

@@ -187,6 +187,8 @@ export interface BoqResult {
 export interface ReportInfo {
   engineer: string; project: string; lang?: "en" | "th";
   style?: "pdf" | "calcsheet"; owner?: string; location?: string; license?: string; revision?: string; sheets?: "governing" | "none";
+  /** title block of the drawings */
+  office?: string; drawn?: string; checked?: string; approved?: string;
 }
 
 /** Connection checks (backend connections.py). Lengths m, stresses MPa. */

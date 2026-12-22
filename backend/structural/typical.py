@@ -104,7 +104,7 @@ def _s(rb: dict) -> str:
 def _item(name, size, main, secondary, n, util, status, figs, members=()):
     if status != "ok":                                 # a failing type must not look like a finished detail
         for F in figs.values():
-            F.title += f"  N.G. {util:.2f}"
+            F.title += f"  N.G. {util:.{2 if util >= 1.005 else 3}f}" if status == "fail" else "  NOT COVERED"
             F.title_color = "#c0142b"
     return {"name": name, "size": size, "main": main, "secondary": secondary, "n": n, "util": util, "status": status,
             "members": list(members), "figs": figs}

@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { BoqDialog } from "./BoqDialog";
 import { ConnectionsDialog } from "./ConnectionsDialog";
+import { DrawingsDialog } from "./DrawingsDialog";
 import { RebarDialog } from "./RebarDialog";
 import { WindDialog } from "./WindDialog";
 import { api, type DxfOptions } from "../lib/api";
@@ -35,6 +36,7 @@ export function FileDialogs() {
   if (dialog === "boq") return <Modal title="Quantities and cost (BOQ)" onClose={close} wide><BoqDialog onDone={close} /></Modal>;
   if (dialog === "connections") return <Modal title="Connections: base plates (J-bolts) and truss-to-column joints" onClose={close} wide><ConnectionsDialog onDone={close} /></Modal>;
   if (dialog === "rebar") return <Modal title="RC reinforcement design and details: footings, slabs, stairs" onClose={close} xwide><RebarDialog onDone={close} /></Modal>;
+  if (dialog === "drawings") return <Modal title="Structural drawings, A3 (PDF)" onClose={close} wide><DrawingsDialog onDone={close} /></Modal>;
   if (dialog === "report") return <Modal title="PDF calculation report" onClose={close}><ReportDialog onDone={close} /></Modal>;
   return null;
 }
