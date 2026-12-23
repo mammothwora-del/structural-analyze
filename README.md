@@ -69,7 +69,7 @@ Run the solver tests: `cd backend && python -m pytest -q`
 | Where | What it does | Details |
 |---|---|---|
 | Start screen | New model by type, open, recover the autosaved work. Undo / redo: Ctrl+Z, Ctrl+Y | `components/StartDialog.tsx`, `lib/workflow.ts` |
-| **CHECK ALL** (F6) | One run of analysis, steel, RC beams and columns, footings, slabs, stairs, deflection and drift. A part without a design is shown as not covered, never as passed | `check_all.py` |
+| **CHECK ALL** (F6) | One run of analysis, steel, RC beams and columns, footings, slabs, stairs, deflection and drift, seismic rules, and base plates, truss joints and piles once their data are entered. A part without a design is shown as not covered, never as passed | `check_all.py` |
 | Tools → Purlin design (แปเหล็กตัวซี) | Lightest C-lip purlin for dead, live and wind load with sag rods, AISI S100-16 | [purlin.md](docs/tools/purlin.md) |
 | Tools → RC retaining wall (กำแพงกันดิน) | Cantilever wall: stability, soil pressure, stem, heel, toe and key with bars and drawing | [retaining-wall.md](docs/tools/retaining-wall.md) |
 | Tools → Overhead crane (เครนโรงงาน) | Runway beam, column loads, and crane load cases written to a warehouse model | [crane.md](docs/tools/crane.md) |

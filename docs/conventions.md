@@ -478,7 +478,7 @@ Corrected because of it (`tests/test_recheck.py`):
 - AISC welded I-sections use the built-up flange limits with kc (Table B4.1) and phi = 0.90 in shear.
 
 ## Second full recheck (2026-12-23)
-Five separate programs recomputed what the first recheck had only read, and the output against the results: EN 1993-1-1 and AISC 360-16 members
+Separate programs recomputed what the first recheck had only read, and the output against the results: EN 1993-1-1 and AISC 360-16 members
 (random sections and forces), base plates, anchors and hollow-section joints (rod tension against a linear programme), RC beams, columns, slabs and footings
 from the drawn bars, frame, shell, buckling, P-Delta, wind and deflection, and every number of the calculation sheet, report, drawings and screen.
 
@@ -502,8 +502,15 @@ Corrected because of it (`tests/test_recheck2.py`, `tests/test_recheck3.py`). Re
 - **Sheets**: EC3 designs printed as AISC; "all items pass" ignored failing or incomplete footings, slabs and stairs; a ratio of 1.004 printed as
   1.00; drawings did not list deflection failures; members not covered were not red.
 
+- **Tools of PR #32** (recomputed after they were merged): the toe of the retaining wall used 1.7 × the service pressure only, now also the
+  pressure of the factored loads; toe shear on piles left out the water uplift; stem height with a sloping back; a deep key raised the sliding
+  safety without limit. Runway beams used C_b = 1.0 with the wheels on the top flange and 245 MPa above 16 mm. RC columns split at a crane
+  bracket lost their slenderness. The largest solar panel load ignored members that fail from the extra uplift. The foundation load table
+  showed one direction of the earthquake. CHECK ALL had no line for piles, base plates, truss joints and RC walls.
+
 On the safe side before: central-band check of footings, roof area past gable ends, partial phi of columns between tension and compression.
 
 Limits that stay: RC columns are nonsway with k = 1; no pattern live load in the slab FEM; the wind generators of the building and warehouse forms push +X
 only (use the DPT 1311-50 tool); hip ends get no wind; punching perimeters of piles that overlap are checked one by one; S460 uses the buckling
-curves of S235 to S420; hollow-section joint equations and cold-formed rules were checked against secondary sources, not the printed standards.
+curves of S235 to S420; hollow-section joint equations, cold-formed rules and the C_b / 1.4 rule for top flange loads were checked against
+secondary sources or own solutions, not the printed standards.
