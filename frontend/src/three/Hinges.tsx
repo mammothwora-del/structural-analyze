@@ -2,10 +2,12 @@ import { useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { elementReleases, isHinged } from "../lib/geometry";
 import type { Model } from "../lib/types";
+import { useScene } from "../store";
 import { usePositions, useVisibleElements } from "./Members";
 
-/** Hinge symbols (small white rings/spheres) at member ends whose bending moments are released. */
+/** Hinge symbols (small spheres) at member ends whose bending moments are released. */
 export function Hinges({ model }: { model: Model }) {
+  const c = useScene();
   const elements = useVisibleElements(model);
   const pos = usePositions(model);
   const ref = useRef<THREE.InstancedMesh>(null!);
@@ -35,7 +37,7 @@ export function Hinges({ model }: { model: Model }) {
   return (
     <instancedMesh key={pts.length} ref={ref} args={[undefined, undefined, pts.length]} renderOrder={4}>
       <sphereGeometry args={[1, 10, 8]} />
-      <meshBasicMaterial color="#ffffff" depthTest={false} transparent opacity={0.9} />
+      <meshBasicMaterial color={c.hinge} depthTest={false} transparent opacity={0.9} />
     </instancedMesh>
   );
 }

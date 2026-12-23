@@ -5,6 +5,7 @@ import type { ShellComp } from "./lib/shells";
 import type { BoqOptions, ReportInfo, BucklingResult, DeflectionLimits, DeflectionResult, ForceComp, Load, Mode, Model, PDeltaResult, RcDesignResult, Results, SteelDesignResult } from "./lib/types";
 import { U, type UnitSystem } from "./lib/units";
 import { download } from "./lib/download";
+import { applyTheme, initialTheme, scene, type Theme } from "./lib/theme";
 import { projectFile, readProjectFile, safeName } from "./lib/project";
 
 export type Selection = { kind: "element" | "node" | "slab" | "wall"; id: string } | null;
@@ -40,6 +41,7 @@ interface State {
   bottomTab: string;
   colorTransform: "linear" | "sqrt";
   units: UnitSystem;
+  theme: Theme;                 // light or dark screen (kept in this browser, not in the project file)
   log: string[];
   history: Model[];
   /** stability results, cleared whenever the model changes */
@@ -66,6 +68,7 @@ interface State {
   boqSettings: BoqOptions;
   reportInfo: ReportInfo;
   set: (p: Partial<State>) => void;
+  setTheme: (t: Theme) => void;
   /** select these members (replacing the selection, or added to it) */
   selectMembers: (ids: string[], add?: boolean) => void;
   setModel: (m: Model, keepResults?: boolean) => void;
@@ -101,7 +104,9 @@ export const useStore = create<State>((set, get) => ({
   hiddenTypes: {}, maxLevel: null, exploded: 0, ortho: false, pathDir: "auto", trace: null, isolated: null,
   bottomTab: "log", log: [], history: [], buckling: null, pdelta: null, bucklingMode: 0, stabBusy: false, stabError: null, steel: null, steelCode: "", steelBusy: false, steelError: null,
   designTab: "steel", rc: null, rcOptions: { main_grade: "SD40", tie_grade: "SR24", cover: 0.04 }, rcBusy: false, rcError: null, defl: null, deflBusy: false, deflError: null, deflSettings: { limits: {}, wind_factor: null }, boqSettings: { allowance: 0, currency: "THB", prices: {}, concrete_price: null }, dialog: null, reportInfo: { engineer: "", project: "" }, colorTransform: "sqrt", units: (() => { try { return (localStorage.getItem("units") as UnitSystem) || "SI"; } catch { return "SI"; } })(),
+  theme: initialTheme,
   set: (p) => set(p),
+  setTheme: (t) => { applyTheme(t); set({ theme: t }); },
   selectMembers: (ids, add = false) => {
     const st = get();
     const prev = add ? [...(st.selection?.kind === "element" ? [st.selection.id] : []), ...st.multi.filter((x) => st.model?.elements.some((e) => e.id === x))] : [];
@@ -273,3 +278,6 @@ export const useStore = create<State>((set, get) => ({
 
 /** Unit formatter bound to the selected display system. */
 export const useU = () => U(useStore((s) => s.units));
+
+/** Colours of the 3D view and of drawn shapes for the selected theme. */
+export const useScene = () => { useStore((s) => s.theme); return scene(); };

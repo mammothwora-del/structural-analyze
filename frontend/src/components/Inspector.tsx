@@ -5,7 +5,7 @@ import { footingPressure } from "../lib/footing";
 import { computeFlows, elementTransfers, trace } from "../lib/loadpath";
 import { surfaceStress } from "../lib/shells";
 import type { ForceComp, Load, Model, Results, Stations, Support } from "../lib/types";
-import { useStore, useU } from "../store";
+import { useScene, useStore, useU } from "../store";
 import type { UnitsApi } from "../lib/units";
 import { COMP_KIND } from "../lib/display";
 import { elementReleases, isHinged } from "../lib/geometry";
@@ -69,11 +69,11 @@ function MiniDiagram({ st, comp, u }: { st: Stations; comp: ForceComp; u: UnitsA
   const ext = maxAbs(vals);
   return (
     <svg viewBox={`0 0 ${W} ${H}`} className="w-full rounded bg-ink-950 border border-ink-800">
-      <line x1={pad} x2={W - pad} y1={H / 2} y2={H / 2} stroke="#33445a" />
-      <path d={path} fill="rgba(63,182,255,0.25)" stroke="#3fb6ff" strokeWidth={1.4} />
-      <text x={X(st.x[ext.k])} y={Y(ext.v) + (ext.v >= 0 ? -3 : 11)} fill="#d3dce6" fontSize={10} textAnchor="middle" fontFamily="JetBrains Mono">{u.f(COMP_KIND[comp], ext.v)}</text>
-      <text x={pad} y={H - 2} fill="#7f93ab" fontSize={9}>i</text>
-      <text x={W - pad - 4} y={H - 2} fill="#7f93ab" fontSize={9}>j</text>
+      <line x1={pad} x2={W - pad} y1={H / 2} y2={H / 2} className="stroke-ink-600" />
+      <path d={path} className="fill-accent/25 stroke-accent" strokeWidth={1.4} />
+      <text x={X(st.x[ext.k])} y={Y(ext.v) + (ext.v >= 0 ? -3 : 11)} className="fill-ink-200" fontSize={10} textAnchor="middle" fontFamily="JetBrains Mono">{u.f(COMP_KIND[comp], ext.v)}</text>
+      <text x={pad} y={H - 2} className="fill-ink-400" fontSize={9}>i</text>
+      <text x={W - pad - 4} y={H - 2} className="fill-ink-400" fontSize={9}>j</text>
     </svg>
   );
 }
@@ -563,7 +563,7 @@ function SteelDesignSection({ model, id }: { model: Model; id: string }) {
           </table>
           {r.props?.class != null && <div className="text-[11px] text-ink-400 mt-1">Section class {String(r.props.class)}: {String(r.props.class_detail)}</div>}
           {r.notes && r.notes.length > 0 && <ul className="mt-1 list-disc pl-4 space-y-0.5 text-[11px] text-ink-500">{r.notes.map((n, k) => <li key={k}>{n}</li>)}</ul>}
-          <div className="text-[10px] text-ink-600 mt-1">Hover a row for the clause, location and intermediate values.</div>
+          <div className="text-[10px] text-ink-500 mt-1">Hover a row for the clause, location and intermediate values.</div>
         </>
       )}
     </Section>
@@ -613,7 +613,7 @@ function RcDesignSection({ model, id }: { model: Model; id: string }) {
             </tbody>
           </table>
           {r.notes && r.notes.length > 0 && <ul className="mt-1 list-disc pl-4 space-y-0.5 text-[11px] text-ink-500">{r.notes.map((n, k) => <li key={k}>{n}</li>)}</ul>}
-          <div className="text-[10px] text-ink-600 mt-1">Hover a row for the clause and intermediate values (kgf, cm, ksc where noted).</div>
+          <div className="text-[10px] text-ink-500 mt-1">Hover a row for the clause and intermediate values (kgf, cm, ksc where noted).</div>
         </>
       )}
     </Section>
@@ -622,13 +622,14 @@ function RcDesignSection({ model, id }: { model: Model; id: string }) {
 
 /** Cross-section drawing (to scale): concrete outline, stirrup line and bars. */
 function RcSketch({ b, h, bars, cover }: { b: number; h: number; bars: number[][]; cover: number }) {
+  const c = useScene();
   const W = 92, s = W / Math.max(b, h), pad = 4;
   const w = b * s, hh = h * s;
   return (
     <svg width={w + 2 * pad} height={hh + 2 * pad} className="shrink-0">
-      <rect x={pad} y={pad} width={w} height={hh} fill="#8fa3b8" fillOpacity={0.15} stroke="#8fa3b8" strokeWidth={1} />
-      <rect x={pad + cover * s} y={pad + cover * s} width={w - 2 * cover * s} height={hh - 2 * cover * s} fill="none" stroke="#e0b25a" strokeWidth={1} rx={2} />
-      {bars.map(([y, z, d], k) => <circle key={k} cx={pad + w / 2 + y * s} cy={pad + hh / 2 - z * s} r={Math.max(d * s / 2, 1.6)} fill="#ff9d3b" />)}
+      <rect x={pad} y={pad} width={w} height={hh} fill={c.slab} fillOpacity={0.15} stroke={c.slab} strokeWidth={1} />
+      <rect x={pad + cover * s} y={pad + cover * s} width={w - 2 * cover * s} height={hh - 2 * cover * s} fill="none" stroke={c.type.main} strokeWidth={1} rx={2} />
+      {bars.map(([y, z, d], k) => <circle key={k} cx={pad + w / 2 + y * s} cy={pad + hh / 2 - z * s} r={Math.max(d * s / 2, 1.6)} fill={c.loadArea} />)}
     </svg>
   );
 }
