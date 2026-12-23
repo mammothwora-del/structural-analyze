@@ -93,7 +93,7 @@ function DxfDialog({ onDone }: { onDone: () => void }) {
       <div className="grid grid-cols-2 gap-2 mb-3">
         <Field label="Drawing units">
           <select className="input" value={opt.units} onChange={(e) => set("units", e.target.value)}>
-            {[["auto", "From the file ($INSUNITS)"], ["mm", "mm"], ["cm", "cm"], ["m", "m"], ["in", "inch"], ["ft", "foot"]].map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+            {[["auto", "From the file ($INSUNITS)"], ["mm", "mm"], ["cm", "cm"], ["dm", "dm"], ["m", "m"], ["in", "inch"], ["ft", "foot"], ["yd", "yard"]].map(([k, l]) => <option key={k} value={k}>{l}</option>)}
           </select>
         </Field>
         <Field label="Merge tolerance (mm)"><input className="input" type="number" min="0.1" step="1" value={opt.tolMm} onChange={(e) => set("tolMm", +e.target.value)} /></Field>

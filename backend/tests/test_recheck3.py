@@ -442,7 +442,7 @@ def test_drawings_list_deflections_and_members_not_covered():
               [{"case": "LL", "kind": "nodal", "node": "b", "values": [0, 0, -5.0, 0, 0, 0]}], sections={"LC": lc}, materials={},
               combos=(("U", "1.6L", {"LL": 1.6}),))
     res = analyze(m)
-    steel = steel_design(m, None, res)
+    steel = steel_design(m, "EC3", res)                               # no EN 1993-1-3 rules here
     ctx = Ctx(m, {}, steel, None)
     assert ctx.members[0].ng and "NOT COVERED" in ctx.members[0].note
     pts = open_points(ctx, {"errors": []}, steel, deflection_checks(m, res))
