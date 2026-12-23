@@ -4,12 +4,9 @@ import * as THREE from "three";
 import { colorAt, normalize, type Scale } from "../lib/colormap";
 import { allPositions, panelFlux, panelLevel, panelValues, type ShellComp } from "../lib/shells";
 import type { CaseResult, Model, Results, Vec3 } from "../lib/types";
-import { useStore, useU } from "../store";
+import { useScene, useStore, useU } from "../store";
 import { Arrows, type ArrowSpec } from "./Arrows";
 import { Label } from "./Overlays";
-
-export const WALL_COLOR = "#a7b4c2";
-export const SLAB_COLOR = "#8fa3b8";
 
 /** Deformation animation: drives morph target 0 of a mesh between 0 and 1 when animate is on. */
 export function useDeformAnimation(enabled: boolean) {
@@ -45,6 +42,7 @@ interface SurfProps {
 
 /** Shell mesh of slabs and walls: contour colours per node, optional deformed shape (animated). */
 export function ShellSurfaces({ model, results, res, colorMode, comp = "vm", scale, deform = 0, opacity = 1, edges = true }: SurfProps) {
+  const sc = useScene();
   const { hiddenTypes, maxLevel, showSlabs, exploded, selection, set } = useStore();
   const { geo, lines, owners } = useMemo(() => {
     const pos = allPositions(model, results, exploded);
@@ -61,11 +59,11 @@ export function ShellSurfaces({ model, results, res, colorMode, comp = "vm", sca
         P.push(p[0], p[1], p[2]);
         const u = res?.displacements[n] ?? [0, 0, 0];
         D.push(u[0] * deform, u[1] * deform, u[2] * deform);
-        if (selected) col.set("#3fb6ff");
+        if (selected) col.set(sc.selected);
         else if (vals && scale) colorAt(normalize(vals[k], scale), col);
         else if (colorMode === "disp" && scale) colorAt(normalize(Math.hypot(u[0], u[1], u[2]), scale), col);
-        else if (colorMode === "neutral") col.set("#5b6b7e");
-        else col.set(info.kind === "wall" ? WALL_COLOR : SLAB_COLOR);
+        else if (colorMode === "neutral") col.set(sc.neutral);
+        else col.set(info.kind === "wall" ? sc.wall : sc.slab);
         C.push(col.r, col.g, col.b);
       });
       for (const q of info.quads) {
@@ -92,7 +90,7 @@ export function ShellSurfaces({ model, results, res, colorMode, comp = "vm", sca
     if (deform) { lg.morphAttributes.position = [new THREE.Float32BufferAttribute(LD, 3)]; lg.morphTargetsRelative = true; }
     return { geo: g, lines: lg, owners };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [model, results, res, colorMode, comp, scale, deform, exploded, selection, hiddenTypes, maxLevel, showSlabs, edges]);
+  }, [model, results, res, colorMode, comp, scale, deform, exploded, selection, hiddenTypes, maxLevel, showSlabs, edges, sc]);
   const meshRef = useDeformAnimation(deform !== 0);
   const lineRef = useDeformAnimation(deform !== 0);
   const transparent = opacity < 1;
@@ -111,7 +109,7 @@ export function ShellSurfaces({ model, results, res, colorMode, comp = "vm", sca
       </mesh>
       {edges && (
         <lineSegments key={"l" + (deform ? 1 : 0)} ref={lineRef as React.RefObject<THREE.LineSegments>} geometry={lines} renderOrder={2} morphTargetInfluences={deform ? [1] : undefined}>
-          <lineBasicMaterial color="#0b0f14" transparent opacity={transparent ? 0.15 : 0.35} />
+          <lineBasicMaterial color={sc.meshEdge} transparent opacity={transparent ? 0.15 : 0.35} />
         </lineSegments>
       )}
     </group>
@@ -120,6 +118,7 @@ export function ShellSurfaces({ model, results, res, colorMode, comp = "vm", sca
 
 /** Walls before analysis (no mesh yet): plain panels from their corner nodes. */
 export function WallPanels({ model, opacity = 0.45 }: { model: Model; opacity?: number }) {
+  const sc = useScene();
   const { hiddenTypes, maxLevel, exploded, selection, set } = useStore();
   const { geo, owners } = useMemo(() => {
     const pos = allPositions(model, null, exploded);
@@ -139,7 +138,7 @@ export function WallPanels({ model, opacity = 0.45 }: { model: Model; opacity?: 
   const sel = selection?.kind === "wall" ? selection.id : null;
   return (
     <mesh geometry={geo} renderOrder={1} onClick={(e) => { e.stopPropagation(); const id = owners[e.faceIndex ?? -1]; if (id) set({ selection: { kind: "wall", id }, multi: [] }); }}>
-      <meshStandardMaterial color={sel ? "#3fb6ff" : WALL_COLOR} transparent opacity={opacity} side={THREE.DoubleSide} depthWrite={false} />
+      <meshStandardMaterial color={sel ? sc.selected : sc.wall} transparent opacity={opacity} side={THREE.DoubleSide} depthWrite={false} />
     </mesh>
   );
 }
@@ -147,6 +146,7 @@ export function WallPanels({ model, opacity = 0.45 }: { model: Model; opacity?: 
 /** Load flux arrows in slabs and walls: direction and size of the load travelling through the panel
  *  along d (from shell transverse shear and membrane forces, FEM). */
 export function ShellFlowArrows({ model, results, res, d }: { model: Model; results: Results; res: CaseResult; d: Vec3 }) {
+  const sc = useScene();
   const { exploded, animate, showLabels, selection } = useStore();
   const hidden = useStore((s) => s.hiddenTypes);
   const maxLevel = useStore((s) => s.maxLevel);
@@ -184,12 +184,12 @@ export function ShellFlowArrows({ model, results, res, d }: { model: Model; resu
       const lift = it.n.clone().multiplyScalar(0.03);
       const tip = it.c.clone().add(lift).addScaledVector(dir, len / 2);
       const color = colorAt(0.1 + 0.9 * Math.sqrt(t));
-      if (selG && selG !== it.g) color.lerp(new THREE.Color("#1b2430"), 0.7);
+      if (selG && selG !== it.g) color.lerp(new THREE.Color(sc.fade), 0.7);
       arrows.push({ tip, dir, length: len, color, radius: Math.max(0.015, it.size * 0.05) });
       if (showLabels && selG === it.g && t > 0.5) labels.push({ p: it.c, text: u.w("forcePerLen", it.mag) });
     }
     return { arrows, labels: labels.slice(0, 40) };
-  }, [model, results, res, d, exploded, showLabels, selection, hidden, maxLevel, showSlabs, u.sys]);
+  }, [model, results, res, d, exploded, showLabels, selection, hidden, maxLevel, showSlabs, u.sys, sc]);
   return (
     <group>
       <Arrows arrows={arrows} pulse={animate} />

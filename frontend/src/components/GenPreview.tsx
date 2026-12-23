@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { api } from "../lib/api";
 import type { Model } from "../lib/types";
-import { useU } from "../store";
-import { elementColorKey, TYPE_COLORS, TYPE_LABELS } from "../three/Members";
+import { useScene, useU } from "../store";
+import { elementColorKey, TYPE_LABELS } from "../three/Members";
 
 /** Generated models by request, so the picture buttons and repeated previews don't refetch. */
 const cache = new Map<string, Model>();
@@ -39,6 +39,7 @@ interface Props {
 /** Line drawing of the structure the generator will create, from the backend generator itself (no analysis). */
 export function GenPreview({ params, view = "iso", compact = false, height = 150 }: Props) {
   const u = useU();
+  const c = useScene();
   const { model, error, key } = useGenerated(params, compact ? 0 : 250);
   const stale = key !== JSON.stringify(params);
 
@@ -70,28 +71,28 @@ export function GenPreview({ params, view = "iso", compact = false, height = 150
       <div className={`relative rounded border border-ink-800 bg-ink-950/60 ${stale && !compact ? "opacity-70" : ""}`} style={{ height }}>
         {drawing ? (
           <svg viewBox={drawing.vb.join(" ")} className="w-full h-full" preserveAspectRatio="xMidYMid meet">
-            {drawing.panels.map((c, k) => <polygon key={k} points={c.map((p) => p.join(",")).join(" ")} fill="#8fa3b8" fillOpacity={0.12} stroke="none" />)}
+            {drawing.panels.map((q, k) => <polygon key={k} points={q.map((p) => p.join(",")).join(" ")} fill={c.slab} fillOpacity={0.12} stroke="none" />)}
             {drawing.lines.map((l) => (
-              <line key={l.id} x1={l.a[0]} y1={l.a[1]} x2={l.b[0]} y2={l.b[1]} stroke={TYPE_COLORS[l.key] ?? "#9fb7c9"} strokeWidth={stroke} strokeLinecap="round" />
+              <line key={l.id} x1={l.a[0]} y1={l.a[1]} x2={l.b[0]} y2={l.b[1]} stroke={c.type[l.key] ?? c.neutral} strokeWidth={stroke} strokeLinecap="round" />
             ))}
             {!compact && drawing.supports.map((p, k) => (
-              <polygon key={k} points={`${p[0]},${p[1]} ${p[0] - 2.2 * stroke},${p[1] + 3.5 * stroke} ${p[0] + 2.2 * stroke},${p[1] + 3.5 * stroke}`} fill="#6b7a8c" />
+              <polygon key={k} points={`${p[0]},${p[1]} ${p[0] - 2.2 * stroke},${p[1] + 3.5 * stroke} ${p[0] + 2.2 * stroke},${p[1] + 3.5 * stroke}`} fill={c.footing} />
             ))}
           </svg>
         ) : (
-          <div className="h-full flex items-center justify-center text-[10px] text-ink-600">{error ? "" : "…"}</div>
+          <div className="h-full flex items-center justify-center text-[10px] text-ink-500">{error ? "" : "…"}</div>
         )}
         {!compact && error && <div className="absolute inset-x-0 bottom-0 p-1 text-[10px] text-amber-300 bg-ink-950/80">Can't preview: {error}</div>}
       </div>
       {!compact && drawing && (
         <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] text-ink-400">
           {drawing.keys.map((k) => (
-            <span key={k} className="flex items-center gap-1"><span className="w-2.5 h-[3px] rounded" style={{ background: TYPE_COLORS[k] }} />{TYPE_LABELS[k] ?? k}</span>
+            <span key={k} className="flex items-center gap-1"><span className="w-2.5 h-[3px] rounded" style={{ background: c.type[k] }} />{TYPE_LABELS[k] ?? k}</span>
           ))}
           <span className="ml-auto num">
             {view === "front" ? `${u.f("length", drawing.dims.x, 1)} × ${u.f("length", drawing.dims.z, 1)}` : `${u.f("length", drawing.dims.x, 1)} × ${u.f("length", drawing.dims.y, 1)} × ${u.f("length", drawing.dims.z, 1)}`} {u.u("length")}
           </span>
-          <span className="w-full text-ink-600">Preview of the geometry that will be generated. Not analysed.</span>
+          <span className="w-full text-ink-500">Preview of the geometry that will be generated. Not analysed.</span>
         </div>
       )}
     </div>

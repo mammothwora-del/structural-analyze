@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import type { Section } from "../lib/types";
 import { defaultStandard } from "../lib/workflow";
-import { useStore, useU, type StructType } from "../store";
-import { elementColorKey, TYPE_COLORS, TYPE_LABELS } from "../three/Members";
+import { useScene, useStore, useU, type StructType } from "../store";
+import { elementColorKey, TYPE_LABELS } from "../three/Members";
 import { GenPreview, isRoofTruss, PicturePicker, TRUSS_TYPES, TrussTypePicker } from "./GenPreview";
 import { SectionEditor } from "./SectionEditor";
 
@@ -30,7 +30,7 @@ export function LeftSidebar() {
 
 const F = ({ label, children, hint }: { label: string; children: React.ReactNode; hint?: string }) => (
   <label className="block mb-2">
-    <div className="flex justify-between text-[11px] text-ink-400 mb-0.5"><span>{label}</span>{hint && <span className="text-ink-600">{hint}</span>}</div>
+    <div className="flex justify-between text-[11px] text-ink-400 mb-0.5"><span>{label}</span>{hint && <span className="text-ink-500">{hint}</span>}</div>
     {children}
   </label>
 );
@@ -449,21 +449,22 @@ function BuildingGen() {
 
 function ModelTree() {
   const { model, hiddenTypes, set, maxLevel, exploded, isolated } = useStore();
+  const c = useScene();
   if (!model) return null;
   const levels = Math.max(0, ...model.elements.map((e) => e.level ?? 0));
   const count = (k: string) => k === "slab" ? model.slabs.length : k === "wall" ? (model.walls?.length ?? 0) : k === "footing" ? model.supports.filter((s) => !s.lateral).length :
     model.elements.filter((e) => elementColorKey(e) === k).length;
   const all: [string, string, string][] = [
-    ...Object.keys(TYPE_COLORS).map((k) => [k, TYPE_LABELS[k], TYPE_COLORS[k]] as [string, string, string]),
-    ["slab", "Slabs", "#8fa3b8"], ["wall", "Walls", "#a7b4c2"], ["footing", "Supports & footings", "#6b7a8c"]];
+    ...Object.keys(TYPE_LABELS).map((k) => [k, TYPE_LABELS[k], c.type[k]] as [string, string, string]),
+    ["slab", "Slabs", c.slab], ["wall", "Walls", c.wall], ["footing", "Supports & footings", c.footing]];
   const types = all.filter(([k]) => count(k) > 0);
   return (
     <div>
       <div className="panel-title mb-2">Structural components</div>
-      {types.map(([k, label, c]) => (
+      {types.map(([k, label, color]) => (
         <label key={k} className="flex items-center gap-2 py-1 cursor-pointer">
           <input type="checkbox" checked={!hiddenTypes[k]} onChange={() => set({ hiddenTypes: { ...hiddenTypes, [k]: !hiddenTypes[k] } })} className="accent-sky-400" />
-          <span className="w-3 h-3 rounded-sm" style={{ background: c }} />
+          <span className="w-3 h-3 rounded-sm" style={{ background: color }} />
           <span className="flex-1">{label}</span>
           <span className="num text-ink-400">{count(k)}</span>
         </label>
@@ -575,7 +576,7 @@ function Sections() {
 type Balcony = { floor: number; line: string; from: string; to: string; depth: number };
 type Canopy = Balcony & { height: number; thickness: number };
 const BAY_NEXT: Record<string, string> = { "#": "o", o: ".", ".": "#" };
-const BAY_STYLE: Record<string, string> = { "#": "bg-sky-500/70 text-ink-950", o: "bg-amber-400/70 text-ink-950", ".": "bg-ink-800 text-ink-500" };
+const BAY_STYLE: Record<string, string> = { "#": "bg-sky-500/70 text-black", o: "bg-amber-500/80 text-black", ".": "bg-ink-800 text-ink-500" };
 const ROOF_LABEL: Record<string, string> = { hip: "Hip (ปั้นหยา)", gable: "Gable (จั่ว)", shed: "Shed (เพิงหมาแหงน)", flat: "Flat RC slab" };
 
 /** Resize a storey bay map to ny rows of nx characters, keeping what was there. */
