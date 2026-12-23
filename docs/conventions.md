@@ -157,7 +157,7 @@ segments changed the first three buckling factors and the P-Delta amplification 
 | Imperfections, residual stresses, yielding, plate/shell buckling | **Not** included in the stability analysis |
 | Footing soil pressure | **Assumed** rigid footing; linear pressure, no-tension (partial contact) pressure in the footing design |
 | Wind / seismic loads of the model generators | **Simplified** (net pressure / ELF with user Cs), not code calculations; use the Loads menu for DPT 1311 wind and DPT 1301/1302 seismic loads |
-| Seismic loads, DPT 1301/1302-61 equivalent static method | Calculated from the hazard values the **user** types; R, Ω0, Cd, drift limits and Fa / Fv are ASCE 7-05 values to compare with the DPT text (`docs/tools/seismic.md`) |
+| Seismic loads, DPT 1301/1302-61 equivalent static method | Calculated with the tables of the standard: Ss, S1 and basin zones per district, Fa, Fv, R, Ω0, Cd, drift limits. Rules that are not evaluated are listed in `docs/tools/seismic.md` |
 | Load combinations (Thai, EN 1990, ASCE 7) | Presets of the factors only; editable; verify against the edition in force |
 | Thai live loads (Ministerial Regulation 6) | Presets for convenience; verify for the project |
 | Stress ratio | vs. user-defined limit, **not** a design check |
@@ -182,7 +182,7 @@ segments changed the first three buckling factors and the P-Delta amplification 
 | Typical details: stirrup hooks, bar bends, bars constant along the span | **Assumed** practice, not designed; anchorage, laps, cut-offs, joints and seismic hoops are neither designed nor drawn |
 | Deflection of beam spans, cantilevers and planar trusses; storey drift | Calculated (linear, gross sections; verified against 5wL⁴/384EI, PL³/3EI) |
 | Deflection and drift limits (L/360, L/240, L/180, H/400, H/200) and the wind factor for deflection | **Assumed** defaults, editable |
-| Vibration, ponding, long-term concrete deflection | **Not** checked (seismic drift: only in the seismic load dialog) |
+| Vibration, ponding, long-term concrete deflection | **Not** checked (seismic drift: in the seismic load dialog and CHECK ALL) |
 | Wind pressures, DPT 1311-50 low-rise method (q, Iw, Ce, CpCg Figure ข.1, Cpi) | Calculated from the standard's values (resultants verified by hand calculation) |
 | Wind load path to the frame (walls to columns, sheeting to purlins), zone 5E/6E strip width | **Assumed** |
 | Steel mass and concrete volume of the members (BOQ) | Calculated (centre-line lengths; table kg/m or area × density) |

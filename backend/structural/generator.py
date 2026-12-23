@@ -71,13 +71,13 @@ def generate(params: dict | None = None) -> dict:
 COMBOS = {
     # Thai practice, strength design (EIT 1008-38 / Ministerial Regulation load factors based on ACI 318-95):
     # U = 1.4D + 1.7L ; U = 0.75(1.4D + 1.7L + 1.7W) ; U = 0.9D + 1.3W.
-    # Seismic (DPT 1301/1302-61 style, strength-level E): 1.2D + 1.0L + 1.0E ; 0.9D + 1.0E
-    # (the vertical term 0.2 S_DS D is not included). Verify against the edition in force for the project.
+    # Seismic, DPT 1301/1302-61 cl. 2.5.2 (strength design): U = 0.75(1.4D + 1.7L) + 1.0E ; U = 0.9D + 1.0E
+    # (the standard has no vertical term 0.2 S_DS D). Verify against the edition in force for the project.
     "TH": [
         ("TH1", "1.4D + 1.7L", {"DL": 1.4, "SDL": 1.4, "LL": 1.7}),
         ("TH2", "0.75(1.4D + 1.7L + 1.7W)", {"DL": 1.05, "SDL": 1.05, "LL": 1.275, "WX": 1.275}),
         ("TH3", "0.9D + 1.3W", {"DL": 0.9, "SDL": 0.9, "WX": 1.3}),
-        ("TH4", "1.2D + 1.0L + 1.0E (DPT 1301/1302)", {"DL": 1.2, "SDL": 1.2, "LL": 1.0, "EX": 1.0}),
+        ("TH4", "0.75(1.4D + 1.7L) + 1.0E (DPT 1301/1302)", {"DL": 1.05, "SDL": 1.05, "LL": 1.275, "EX": 1.0}),
         ("TH5", "0.9D + 1.0E (DPT 1301/1302)", {"DL": 0.9, "SDL": 0.9, "EX": 1.0}),
         ("THS", "D + L (service)", {"DL": 1.0, "SDL": 1.0, "LL": 1.0}),
     ],
