@@ -111,8 +111,8 @@ class Ctx:
                 mk = (e["section"], True, "NOT DESIGNED")
             if mk is None:
                 r = (steel or {}).get("members", {}).get(e["id"]) or {}
-                bad = r.get("status") == "fail"
-                mk = (e["section"], bad, ng_text(r["util"]) if bad else "")
+                bad = r.get("status") in ("fail", "not_covered")
+                mk = (e["section"], bad, "" if not bad else ng_text(r["util"]) if r["status"] == "fail" else "NOT COVERED")
             self.members.append(Member(e, self.xyz, sec, conc, mk))
         g = model.get("grid") or {}
         self.gx = [(str(a["name"]), float(a["pos"])) for a in g.get("x") or []]

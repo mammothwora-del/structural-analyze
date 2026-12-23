@@ -42,7 +42,7 @@ DEFAULTS = {"span": 6.0, "spacing": 1.0, "slope": 10.0, "spans": 1, "sag_rods": 
             "sheeting": True, "R": None, "defl_live": 240.0, "defl_total": 180.0, "defl_wind": 240.0, "t_min": None}
 E, NU = MATERIALS["SS400"]["E"] * 1000, 0.3
 GS = E / (2 * (1 + NU))
-N_SUB = 12                                   # stations per part between braced points
+N_SUB = 24                                   # stations per part between braced points
 CASE = {"DL": "D", "SDL": "D", "LL": "L", "WX": "W"}
 
 
@@ -162,7 +162,7 @@ def check_size(entry_or_sec: dict, p: dict, units: dict | None = None) -> dict:
 
     every = tuple([1] * p["spans"])
     base_n, base_p = units[every]
-    reactions = {"down": 0.0, "up": 0.0}
+    reactions = {"down": 0.0, "up": 0.0, "parallel": 0.0}
     combos = []
     for cid, name, fac in _combos():
         winds = [k for k in ("Wd", "Wu") if abs(qn[k]) > 0] if "W" in fac else [None]
@@ -179,6 +179,9 @@ def check_size(entry_or_sec: dict, p: dict, units: dict | None = None) -> dict:
             tag = cid + {"Wd": " (wind down)", "Wu": " (uplift)", None: ""}[wd]
             R = np.concatenate([V[:, 0], [0.0]]) - np.concatenate([[0.0], V[:, -1]])
             reactions["down"], reactions["up"] = max(reactions["down"], float(R.max())), max(reactions["up"], float(-R.min()))
+            # down the slope, on the rafter itself; with sag rods they carry the rest up to the ridge or the eave
+            Rp = np.concatenate([Vp[:, 0], [0.0]]) - np.concatenate([[0.0], Vp[:, -1]])
+            reactions["parallel"] = max(reactions["parallel"], float(np.abs(Rp).max()))
             for i in range(p["spans"]):
                 for k in range(nb):
                     sl = slice(k * N_SUB, (k + 1) * N_SUB + 1)
@@ -327,7 +330,7 @@ CHECK_TH = {"major_top": "โมเมนต์ตั้งฉากหลัง
 
 def sheet(req: dict, info: dict | None = None) -> str:
     from .calcsheet_coldformed import flexure_rows, limit_th, section_rows
-    from .tool_sheet import KG, ToolSheet, bar, esc, f, grid_table, mark, row, rows
+    from .tool_sheet import KG, ToolSheet, bar, esc, f, fr, grid_table, mark, row, rows
     res = run(req)
     p, sel = res["inputs"], res["selected"]
     ck = {c["id"]: c for c in sel["checks"]}
@@ -369,7 +372,7 @@ def sheet(req: dict, info: dict | None = None) -> str:
         d += [bar(f"{n}. โมเมนต์ขนานหลังคา (แกนรอง)"),
               rows(row(f"โมเมนต์ประลัย ({th_where(q['where'])})", "Muy", f(kg(q["demand"]), 1), "กก.-ม."),
                    row(f"กำลังออกแบบ φMny = 0.90 Mny [{limit_th(q['strength']['limit'])}]", "φMny", f(kg(q["capacity"]), 1), "กก.-ม."),
-                   row("อัตราส่วน", "", f(q["ratio"]), "", ok=q["ratio"] <= 1))]
+                   row("อัตราส่วน", "", fr(q["ratio"]), "", ok=q["ratio"] <= 1))]
         n += 1
     if "biaxial" in ck:
         q = ck["biaxial"]
@@ -380,18 +383,19 @@ def sheet(req: dict, info: dict | None = None) -> str:
     d += [bar(f"{n}. แรงเฉือน (G2.1, H2)"),
           rows(row(f"แรงเฉือนประลัย ({th_where(v['where'])})", "Vu", f(kg(v["demand"]), 0), "กก."),
                row("กำลังออกแบบ φVn = 0.95 Vn (kv = 5.34)", "φVn", f(kg(v["capacity"]), 0), "กก."),
-               row("อัตราส่วน", "", f(v["ratio"]), "", ok=v["ratio"] <= 1),
-               row("โมเมนต์ร่วมแรงเฉือน √((M/φMnlo)² + (V/φVn)²)", "", f(ck["bending_shear"]["ratio"]), "≤ 1.00", ok=ck["bending_shear"]["ratio"] <= 1))]
+               row("อัตราส่วน", "", fr(v["ratio"]), "", ok=v["ratio"] <= 1),
+               row("โมเมนต์ร่วมแรงเฉือน √((M/φMnlo)² + (V/φVn)²)", "", fr(ck["bending_shear"]["ratio"]), "≤ 1.00", ok=ck["bending_shear"]["ratio"] <= 1))]
     n += 1
     d += [bar(f"{n}. การแอ่นตัวตั้งฉากหลังคา (น้ำหนักใช้งาน)"),
           rows(*[row(f"{CHECK_TH[k]} ({esc(ck[k]['combo'])})  Δ / ยอมให้", "", f"{ck[k]['demand']:.1f} / {ck[k]['capacity']:.1f}", "มม.", ok=ck[k]["ratio"] <= 1)
                  for k in ("defl_live", "defl_total", "defl_wu", "defl_wd") if k in ck])]
     n += 1
     d += [bar(f"{n}. แรงที่จุดรองรับต่อแป (ประลัย) สำหรับออกแบบจุดยึด"),
-          rows(row("แรงกดสูงสุด / แรงยกสูงสุด", "R", f"{f(kg(sel['reactions']['down']), 0)} / {f(kg(sel['reactions']['up']), 0)}", "กก."))]
+          rows(row("แรงกดสูงสุด / แรงยกสูงสุด", "R", f"{f(kg(sel['reactions']['down']), 0)} / {f(kg(sel['reactions']['up']), 0)}", "กก."),
+               row("แรงตามแนวลาดหลังคาที่จันทัน" + (" (ส่วนที่เหลือลงเหล็กยึดแป)" if p["sag_rods"] else ""), "", f(kg(sel["reactions"]["parallel"]), 0), "กก."))]
     g = sel["checks"][0]
     d += [f'<div class="res {"" if sel["ok"] else "bad"}">{"ใช้" if sel["ok"] else "ไม่ผ่าน:"} {esc(sel["name"])} @ {p["spacing"]:.2f} ม.{" ได้" if sel["ok"] else ""}'
-          f'  อัตราส่วนสูงสุด {sel["util"]:.2f} ({CHECK_TH.get(g["id"], esc(g["name"]))}, {th_where(g["combo"])})</div>',
+          f'  อัตราส่วนสูงสุด {fr(sel["util"])} ({CHECK_TH.get(g["id"], esc(g["name"]))}, {th_where(g["combo"])})</div>',
           '<p class="small">• สมมติ: แผ่นหลังคายึดสกรูช่วยค้ำปีกบน (ตามที่เลือกในข้อ 1) sag rod กันการเคลื่อนตัวด้านข้างและการบิดของแป '
           'และแปรับแรงในแนวขนานหลังคาทั้งหมด</p>'
           '<p class="small">• ไม่ได้ตรวจการยับของเอวที่จุดรองรับ (web crippling) สกรู เพลทยึดแป การต่อทาบ ตัว sag rod และจุดยึดที่สันหลังคา</p>']
@@ -402,7 +406,7 @@ def sheet(req: dict, info: dict | None = None) -> str:
     near = near[max(0, i0 - 5):i0 + 6]
     d += [bar(f"{n + 1}. ขนาดใกล้เคียง เรียงตามน้ำหนัก"),
           grid_table(["หน้าตัด", "กก./ม.", "อัตราส่วนสูงสุด", "ผล"],
-                     [[("<b>%s</b>" if q["name"] == sel["name"] else "%s") % esc(q["name"]), f(q["mass"]), f(q["util"]), mark(q["ok"])] for q in near],
+                     [[("<b>%s</b>" if q["name"] == sel["name"] else "%s") % esc(q["name"]), f(q["mass"]), fr(q["util"]), mark(q["ok"])] for q in near],
                      ["l", "r", "r", "c"])]
     S.page("ผลการออกแบบ", "ออกแบบแปเหล็กตัวซี: ตรวจสอบและสรุปผล", "Lip channel purlin: checks and result", "".join(d))
     return S.html()

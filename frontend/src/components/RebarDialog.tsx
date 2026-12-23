@@ -81,7 +81,7 @@ function FootingTab({ onDone }: { onDone: () => void }) {
                 return [
                   <tr key={g.name} className="border-t border-ink-800 cursor-pointer hover:bg-ink-800" onClick={() => setOpen(open === g.name ? null : g.name)}>
                     <td className="text-ink-200">{open === g.name ? "▾" : "▸"} {g.name} · {g.B.toFixed(2)}×{g.L.toFixed(2)}×{g.t.toFixed(2)} m</td>
-                    <td className="text-ink-400">{x && y ? `X: ${x.n}-${x.bar} @ ${(x.s / 100).toFixed(2)} · Y: ${y.n}-${y.bar} @ ${(y.s / 100).toFixed(2)}` : g.reason}</td>
+                    <td className="text-ink-400">{x && y ? `X: ${x.n}-${x.bar} @ ${(x.s / 100).toFixed(3).replace(/0$/, "")} · Y: ${y.n}-${y.bar} @ ${(y.s / 100).toFixed(3).replace(/0$/, "")}` : g.reason}</td>
                     <td className="text-ink-500">{g.members.length} footings</td>
                     <td className={`num text-right ${tone(g)}`}>{g.status === "not_covered" ? "not covered" : pct(g.util)}</td>
                   </tr>,

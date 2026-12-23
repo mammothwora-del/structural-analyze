@@ -122,13 +122,12 @@ def test_aisc_and_thai_eit_tension_member():
     sec = {"shape": "pipe", "d": 0.1143, "t": 0.006, "material": "SS400"}
     T = 150.0
     m = member_model(sec, 3.0, PINNED_COL, [{"kind": "nodal", "node": "B", "values": [0, 0, T, 0, 0, 0]}], ULS, axis="z")
-    A = math.pi * (0.1143 ** 2 - (0.1143 - 0.012) ** 2) / 4
-    for code in ("AISC360", "EIT"):
+    for code, t in (("AISC360", 0.93 * 0.006), ("EIT", 0.006)):      # B4.2: 0.93 t for ERW tubes to ASTM; Thai tubes nominal t
+        A = math.pi * (0.1143 ** 2 - (0.1143 - 2 * t) ** 2) / 4
         r = steel_design(m, code)
         c = check(r, "tension")
         assert c["capacity"] == pytest.approx(0.9 * 245e3 * A, rel=1e-9)
         assert c["ratio"] == pytest.approx(1.4 * T / (0.9 * 245e3 * A), rel=1e-5)
-    assert steel_design(m, "EIT")["members"]["M"]["util"] == steel_design(m, "AISC360")["members"]["M"]["util"]
 
 
 # ------------------------------------------------------------------ EN 1993-1-1

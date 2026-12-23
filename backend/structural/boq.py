@@ -18,7 +18,7 @@ import io
 
 import numpy as np
 
-from .sections import MATERIALS, section_properties
+from .sections import MATERIALS, member_section, section_properties
 from .steel_catalog import CATALOG
 
 G = 9.80665
@@ -76,9 +76,11 @@ def quantities(model: dict, options: dict | None = None, have: dict | None = Non
     members = []
     for e in model["elements"]:
         sid = e["section"]
-        sec = model["sections"].get(sid)
-        if sec is None:
+        if sid not in model["sections"]:
             raise ValueError(f"Member {e['id']} uses section '{sid}', which is not defined")
+        sec = member_section(model, e)
+        if sec.get("material") != model["sections"][sid].get("material"):
+            sid = f"{sid} ({sec['material']})"                    # the member has a material of its own
         mat = mats.get(sec.get("material", ""), {})
         L = float(np.linalg.norm(xyz[e["j"]] - xyz[e["i"]]))
         g = groups.get(sid)

@@ -31,7 +31,7 @@ type CraneModel = Model & { crane?: { input: Partial<CraneInput>; at: Partial<At
 const START: CraneInput = {
   capacity: 5, span: 13.8, bridge: 3.5, trolley: 0.6, approach: 1, wheels: 2, wheelbase: 2.5, bogie: 0.6, wheel_max: null, wheel_min: null,
   operation: "pendant", impact: null, lateral: 0.2, lateral_share: 0.5, longitudinal: 0.1, beam_span: 6, beam_span_2: null, rail_weight: 22, rail_height: 0.093,
-  section: "H 400x200x8x13", material: "SS400", lb: null, standard: "TH", service_class: "C", defl_v: null, defl_h: 400,
+  section: "H 450x200x9x14", material: "SS400", lb: null, standard: "TH", service_class: "C", defl_v: null, defl_h: 400,
 };
 const kN = (v: number) => `${v.toFixed(1)} kN (${(v * KG).toLocaleString(undefined, { maximumFractionDigits: 0 })} kg)`;
 

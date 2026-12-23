@@ -514,7 +514,7 @@ def check(s: LipC, Fy: float, E: float, G: float, p, forces, chk, gradient) -> d
     phiMnlo = PHI_B * effective_major(s, Fy, E)["Se"] * Fy
     fy0 = None
     for combo, f in forces:
-        Cb = p.Cb if p.Cb is not None else (gradient(f, "My", p.L) if p.Lb is None or p.Lb >= p.L else 1.0)
+        Cb = p.Cb if p.Cb is not None else (gradient(f, "My", p.L) if p.own_diagram and not p.free_end else 1.0)
         fy_ = flexure_major(s, Fy, E, G, Lb, Cb)
         fy0 = fy0 or fy_
         k = int(np.argmax(f.N))

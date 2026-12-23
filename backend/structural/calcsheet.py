@@ -16,7 +16,7 @@ from pathlib import Path
 import numpy as np
 
 from .analysis import analyze
-from .sections import MATERIALS
+from .sections import MATERIALS, member_section, section_properties
 
 KG = 101.97162           # kg per kN
 KSC = 1 / 98.0665        # ksc per kN/m²
@@ -39,7 +39,22 @@ def f(v, d=2) -> str:
     return f"{v:,.{d}f}"
 
 
+def ratio(v) -> str:
+    """Demand / capacity to two decimals; a ratio just over the limit never prints as the limit itself."""
+    t = f(v)
+    return ">1.00" if v is not None and v > 1 and t == "1.00" else t
+
+
 TH_TERMS = [
+    ("Flexural buckling, major axis", "การโก่งเดาะแบบดัด แกนหลัก"), ("Flexural buckling, minor axis", "การโก่งเดาะแบบดัด แกนรอง"),
+    ("Torsional-flexural buckling", "การโก่งเดาะแบบดัด-บิด"), ("Torsional buckling", "การโก่งเดาะแบบบิด"),
+    ("Buckling interaction (Annex B)", "การโก่งเดาะร่วมกับโมเมนต์ (Annex B)"),
+    ("Buckling interaction", "การโก่งเดาะร่วมกับโมเมนต์"), ("Compression resistance", "กำลังอัดของหน้าตัด"),
+    ("Cross-section: bending + axial + shear", "หน้าตัด: โมเมนต์ร่วมกับแรงตามแกนและแรงเฉือน"),
+    ("Biaxial bending with LTB (axial tension neglected)", "โมเมนต์ 2 แกนร่วมกับการโก่งเดาะทางข้าง (ไม่คิดแรงดึงช่วย)"),
+    ("Biaxial bending with LTB", "โมเมนต์ 2 แกนร่วมกับการโก่งเดาะทางข้าง"),
+    ("Axial + bending interaction with shear and torsion", "แรงตามแกน โมเมนต์ แรงเฉือน และแรงบิดร่วมกัน H3-6"),
+    ("Lateral-torsional buckling", "การโก่งเดาะทางข้าง"),
     ("lateral-torsional buckling", "การโก่งเดาะทางข้าง"), ("local buckling", "การโก่งเฉพาะที่"), ("yielding", "การคราก"),
     ("flexural-torsional", "การโก่งเดาะแบบดัด-บิด"), ("flexural, minor axis", "แกนรอง"), ("flexural, major axis", "แกนหลัก"),
     ("Axial + biaxial bending (P-M, load contour)", "แรงอัดร่วมกับโมเมนต์ 2 แกน (P-M)"),
@@ -116,6 +131,7 @@ class Sheet:
         self.gx = {round(float(x["pos"]), 6): x["name"] for x in g.get("x", [])}
         self.gy = {round(float(y["pos"]), 6): y["name"] for y in g.get("y", [])}
         self.mats = {**MATERIALS, **(model.get("materials") or {})}
+        self.steel_code = "EIT"
 
     def page(self, desc, t1, t2, body, toc=True):
         self.pages.append((desc, t1, t2, body, toc))
@@ -216,16 +232,16 @@ class Sheet:
 
     # ---------------------------------------------------------------- steel member sheet
     def steel_sheet(self, r):
-        from .steel_design import geometry
+        from .steel_design import design_section, geometry
         e = self.els[r["id"]]
-        sec = self.m["sections"][e["section"]]
+        sec = member_section(self.m, e)
         mat = self.mats.get(sec.get("material", ""), {})
         if sec.get("shape") == "lipchannel":
             from .calcsheet_coldformed import lipchannel_sheet
             return lipchannel_sheet(self, r, e, sec, mat)
-        E_ksc, fy_ksc = float(mat.get("E", 200000)) * 1000 * KSC, float(mat.get("fy", 0)) * 1000 * KSC
-        g = geometry(sec)
         prm = r["params"]
+        E_ksc, fy_ksc = float(mat.get("E", 200000)) * 1000 * KSC, float(prm.get("fy") or mat.get("fy", 0)) * 1000 * KSC
+        g = geometry(design_section(sec, self.steel_code))
         ck = {c["id"]: c for c in r["checks"]}
         L = float(prm["L"])
         ni, nj = self.nodes[e["i"]], self.nodes[e["j"]]
@@ -244,7 +260,7 @@ class Sheet:
                        row("ชิ้นส่วนที่วิกฤตในกลุ่มหน้าตัดนี้", "", esc(e["id"]), "", "fem", note=where),
                        *dims,
                        row("พื้นที่หน้าตัด", "A", f(g.A * 1e4), "ตร.ซม."),
-                       row("น้ำหนัก", "w", f(g.A * float(mat.get("density", 77.0)) * KG), "กก./ม."),
+                       row("น้ำหนัก", "w", f(geometry(sec).A * float(mat.get("density", 77.0)) * KG), "กก./ม."),
                        row("รัศมีไจเรชัน แกนหลัก / แกนรอง", "rx / ry", f"{f(g.ry * cm)} / {f(g.rz * cm)}", "ซม."),
                        row("โมดูลัสหน้าตัดยืดหยุ่น แกนหลัก / แกนรอง", "Sx / Sy", f"{f(g.Sy * 1e6, 1)} / {f(g.Sz * 1e6, 1)}", "ลบ.ซม."),
                        row("โมดูลัสหน้าตัดพลาสติก แกนหลัก / แกนรอง", "Zx / Zy", f"{f(g.Zy * 1e6, 1)} / {f(g.Zz * 1e6, 1)}", "ลบ.ซม."),
@@ -257,26 +273,44 @@ class Sheet:
                                  else "ค่าที่กำหนดในค่าออกแบบของชิ้นส่วน")),
                        row("ความยาวไม่มีค้ำยันด้านข้าง", "Lb", f((prm.get("Lb") or L) * 100, 0), "ซม.", "in"))]
         part_b = []
+        if self.steel_code == "EC3":
+            groups = [("กำลังรับแรงตามแนวแกน / Axial", ("compression", "buckling", "tension")),
+                      ("กำลังรับโมเมนต์ดัด / Bending", ("bending_y", "bending_z", "ltb")),
+                      ("กำลังรับแรงเฉือน / Shear", ("shear_z", "shear_y"))]
+            done = {i for _, ids in groups for i in ids}
+            groups.append(("แรงร่วมและรายการอื่น / Combined", tuple(i for i in ck if i not in done)))
+            n = 3
+            for title, ids in groups:
+                cs = [ck[i] for i in ids if i in ck]
+                if cs:
+                    (part_a if n == 3 else part_b).append(bar(f"{n}. {title} (EN 1993-1-1)") + rows(*[self._generic_check(c) for c in cs]))
+                    n += 1
+            part_b.append('<p class="small">ค่าที่ต้องการ / กำลังออกแบบ (γM0 = γM1 = 1.00) ข้อกำหนดในวงเล็บเหลี่ยมเป็นข้อของ EN 1993-1-1 '
+                          'แกน y = แกนหลัก แกน z = แกนรอง</p>')
+            part_b.append(self._steel_result(r, sec))
+            return "".join(part_a), "".join(part_b)
         n = 3
         tgt = part_a
         if "compression" in ck:
             c = ck["compression"]
             d = c.get("detail", {})
-            lim = 4.71 * math.sqrt(E_ksc / fy_ksc) if fy_ksc else float("nan")
             klr = d.get("KL/r")
             r_ = [row(f"แรงอัดประลัยสูงสุด ({esc(c['combo'])})", "Pu", f(abs(c["demand"]) * KG, 0), "กก.", "fem")]
+            twist = "torsional" in c["name"]                          # E4: Fe does not come from KL/r
             if klr is not None:
-                r_ += [row("ความชะลูดที่วิกฤต " + th(c["name"].split("(")[-1].rstrip(")")), "KL/r", f(klr, 1), "", ok=klr <= 200,
-                           note="ต้องไม่เกิน 200")]
+                r_ += [row("ความชะลูดมากที่สุดของสองแกน", "KL/r", f(klr, 1), "",
+                           note="AISC E2 แนะนำไม่เกิน 200" + (" (เกินค่าแนะนำ)" if klr > 200 else ""))]
             if d.get("Fe"):
-                r_ += [row("หน่วยแรงวิกฤตยืดหยุ่น Fe = π²E / (KL/r)²", "Fe", f(d["Fe"] * KSC, 0), "กก./ตร.ซม.")]
-            if d.get("Fcr"):
-                form = ("Fcr = 0.658^(Fy/Fe) Fy" if klr is not None and klr <= lim else "Fcr = 0.877 Fe") if klr is not None else "Fcr"
-                r_ += [row(f"4.71√(E/Fy) = {lim:.1f}  →  {form}", "Fcr", f(d["Fcr"] * KSC, 0), "กก./ตร.ซม.")]
+                r_ += [row("หน่วยแรงวิกฤตยืดหยุ่น " + ("Fe จากการโก่งเดาะแบบบิดหรือดัด-บิด (E4)" if twist else "Fe = π²E / (KL/r)² (E3-4)"),
+                           "Fe", f(d["Fe"] * KSC, 0), "กก./ตร.ซม.")]
+            if d.get("Fcr") and d.get("Fe"):
+                fyfe = fy_ksc / (d["Fe"] * KSC)
+                form = "≤ 2.25  →  Fcr = 0.658^(Fy/Fe) Fy" if fyfe <= 2.25 else "> 2.25  →  Fcr = 0.877 Fe"
+                r_ += [row(f"Fy/Fe = {fyfe:.2f} {form}", "Fcr", f(d["Fcr"] * KSC, 0), "กก./ตร.ซม.")]
             if "Ae/A" in d:
                 r_ += [row("สัดส่วนพื้นที่ประสิทธิผล (ชิ้นส่วนบาง, E7)", "Ae/A", f(d["Ae/A"]), "")]
             r_ += [row(f"กำลังรับแรงอัดออกแบบ φPn = 0.90 Fcr Ae [AISC {esc(c['clause'])}]", "φPn", f(c["capacity"] * KG, 0), "กก."),
-                   row("อัตราส่วน Pu / φPn", "", f(c["ratio"]), "", ok=c["ratio"] <= 1)]
+                   row("อัตราส่วน Pu / φPn", "", ratio(c["ratio"]), "", ok=c["ratio"] <= 1)]
             tgt += [bar(f"{n}. กำลังรับแรงอัด / Compression (AISC 360-16 บท E)"), rows(*r_)]
             n += 1
         if "tension" in ck:
@@ -284,7 +318,7 @@ class Sheet:
             tgt += [bar(f"{n}. กำลังรับแรงดึง / Tension (AISC 360-16 บท D)"),
                     rows(row(f"แรงดึงประลัยสูงสุด ({esc(c['combo'])})", "Tu", f(abs(c["demand"]) * KG, 0), "กก.", "fem"),
                          row("กำลังรับแรงดึงออกแบบ φTn = 0.90 Fy Ag", "φTn", f(c["capacity"] * KG, 0), "กก."),
-                         row("อัตราส่วน Tu / φTn", "", f(c["ratio"]), "", ok=c["ratio"] <= 1))]
+                         row("อัตราส่วน Tu / φTn", "", ratio(c["ratio"]), "", ok=c["ratio"] <= 1))]
             n += 1
         tgt = part_b
         fl = [k for k in ("flexure_y", "flexure_z") if k in ck]
@@ -298,12 +332,12 @@ class Sheet:
                 if d.get("Mp"):
                     r_ += [row("โมเมนต์พลาสติก Mp = Fy Z", "Mp", f(d["Mp"] * KG, 0), "กก.-ม.")]
                 if d.get("Lp") and d.get("Lr"):
-                    r_ += [row("ระยะ Lp / Lr (F2-5, F2-6)", "Lp / Lr", f"{d['Lp'] * 100:,.0f} / {d['Lr'] * 100:,.0f}", "ซม.")]
+                    r_ += [row("ระยะ Lp / Lr" + (" (F7-12, F7-13)" if g.shape == "box" else " (F2-5, F2-6)"), "Lp / Lr", f"{d['Lp'] * 100:,.0f} / {d['Lr'] * 100:,.0f}", "ซม.")]
                 if d.get("Cb"):
                     r_ += [row("ตัวคูณโมเมนต์ไม่สม่ำเสมอ (จากแผนภาพโมเมนต์)", "Cb", f(d["Cb"]), "", "fem")]
                 mode = th(c["name"].split("(")[-1].rstrip(")")) if "(" in c["name"] else ""
                 r_ += [row(f"กำลังรับโมเมนต์ออกแบบ{ax} φMn = 0.90 Mn" + (f" [{mode}]" if mode else ""), "φMn", f(c["capacity"] * KG, 0), "กก.-ม."),
-                       row(f"อัตราส่วน Mu / φMn {ax}", "", f(c["ratio"]), "", ok=c["ratio"] <= 1)]
+                       row(f"อัตราส่วน Mu / φMn {ax}", "", ratio(c["ratio"]), "", ok=c["ratio"] <= 1)]
             tgt += [bar(f"{n}. กำลังรับโมเมนต์ดัด / Flexure (AISC 360-16 บท F)"), rows(*r_)]
             n += 1
         sh = [k for k in ("shear_z", "shear_y") if k in ck]
@@ -317,35 +351,43 @@ class Sheet:
             c = ck["interaction"]
             d = c.get("detail", {})
             pr_ = d.get("Pr/Pc", 0.0)
-            tgt += [bar(f"{n}. แรงตามแนวแกนร่วมกับโมเมนต์ดัด / Combined forces (AISC 360-16 H1)"),
+            vt = d.get("Vr/Vc + Tr/Tc")
+            tgt += [bar(f"{n}. แรงตามแนวแกนร่วมกับโมเมนต์ดัด / Combined forces (AISC 360-16 {'H3.2' if vt is not None else 'H1'})"),
                     rows(row(f"สัดส่วนที่จุดวิกฤต ({esc(c['combo'])}, x = {c.get('x', 0):.2f} ม.)", "Pr/Pc", f(pr_, 3), "", "fem"),
                          row("", "Mrx/Mcx", f(d.get("Mry/Mcy", 0.0), 3), "", "fem"),
                          row("", "Mry/Mcy", f(d.get("Mrz/Mcz", 0.0), 3), "", "fem"),
-                         row("Pr/Pc ≥ 0.2 → H1-1a: Pr/Pc + 8/9 (Mrx/Mcx + Mry/Mcy)" if pr_ >= 0.2 else
+                         *([row("แรงเฉือนและแรงบิด", "Vr/Vc + Tr/Tc", f(vt, 3), "", "fem")] if vt is not None else []),
+                         row("H3-6: Pr/Pc + Mrx/Mcx + Mry/Mcy + (Vr/Vc + Tr/Tc)²" if vt is not None else
+                             "Pr/Pc ≥ 0.2 → H1-1a: Pr/Pc + 8/9 (Mrx/Mcx + Mry/Mcy)" if pr_ >= 0.2 else
                              "Pr/Pc < 0.2 → H1-1b: Pr/(2Pc) + (Mrx/Mcx + Mry/Mcy)", "U", f(c["demand"], 3), "≤ 1.00", ok=c["demand"] <= 1))]
             n += 1
         others = [c for c in r["checks"] if c["id"] not in ("compression", "tension", "flexure_y", "flexure_z", "shear_y", "shear_z", "interaction")]
         if others:
             tgt += [bar(f"{n}. รายการตรวจอื่น"), rows(*[self._generic_check(c) for c in others])]
+        tgt += [self._steel_result(r, sec)]
+        return "".join(part_a), "".join(part_b)
+
+    @staticmethod
+    def _steel_result(r, sec):
         gov = r["governing"]
         ok = r["util"] <= 1
-        tgt += [f'<div class="res {"" if ok else "bad"}">{"ใช้" if ok else "ไม่ผ่าน:"} {esc(sec.get("name") or e["section"])}'
-                f'{" ได้" if ok else ""}  อัตราส่วนสูงสุด {r["util"]:.2f} ({esc(th(gov["name"]))}, {esc(gov["combo"])})</div>']
+        out = (f'<div class="res {"" if ok else "bad"}">{"ใช้" if ok else "ไม่ผ่าน:"} {esc(sec.get("name") or r["section"])}'
+               f'{" ได้" if ok else ""}  อัตราส่วนสูงสุด {ratio(r["util"])} ({esc(th(gov["name"]))}, {esc(gov["combo"])})</div>')
         if r.get("notes"):
-            tgt += [f'<p class="small">หมายเหตุจากโปรแกรม: {esc(" ".join(r["notes"]))}</p>']
-        return "".join(part_a), "".join(part_b)
+            out += f'<p class="small">หมายเหตุจากโปรแกรม: {esc(" ".join(r["notes"]))}</p>'
+        return out
 
     @staticmethod
     def _generic_check(c):
         unit, k, dd = {"force": ("กก.", KG, 0), "moment": ("กก.-ม.", KG, 0)}.get(c.get("unit"), ("", 1.0, 3))
         return row(f"{esc(th(c['name']))} ({esc(c.get('combo', ''))}) [{esc(c.get('clause', ''))}]", "",
                    f"{abs(c['demand']) * k:,.{dd}f} / {c['capacity'] * k:,.{dd}f}", unit, ok=c["ratio"] <= 1,
-                   note=f"อัตราส่วน {c['ratio']:.2f}" + ("; " + "; ".join(f"{esc(a)} = {f(b, 3) if isinstance(b, (int, float)) else esc(b)}"
+                   note=f"อัตราส่วน {ratio(c['ratio'])}" + ("; " + "; ".join(f"{esc(a)} = {f(b, 3) if isinstance(b, (int, float)) else esc(b)}"
                                                                      for a, b in (c.get("detail") or {}).items()) if c.get("detail") else ""))
 
     def rc_sheet(self, r):
         e = self.els[r["id"]]
-        sec = self.m["sections"][e["section"]]
+        sec = member_section(self.m, e)
         prm = r.get("params", {})
         ni, nj = self.nodes[e["i"]], self.nodes[e["j"]]
         body = [bar("1. หน้าตัดและวัสดุ"),
@@ -361,7 +403,7 @@ class Sheet:
                 rows(*[self._generic_check(c) for c in r["checks"]])]
         ok = r["util"] <= 1
         body.append(f'<div class="res {"" if ok else "bad"}">{"ใช้" if ok else "ไม่ผ่าน:"} {esc(sec.get("name") or e["section"])}{" ได้" if ok else ""}'
-                    f'  อัตราส่วนสูงสุด {r["util"]:.2f} ({esc(th(r["governing"]["name"]))})</div>')
+                    f'  อัตราส่วนสูงสุด {ratio(r["util"])} ({esc(th(r["governing"]["name"]))})</div>')
         if r.get("notes"):
             body.append(f'<p class="small">หมายเหตุจากโปรแกรม: {esc(" ".join(r["notes"]))}</p>')
         return "".join(body)
@@ -423,6 +465,7 @@ def build_calcsheet(model: dict, info: dict | None = None, steel_code: str | Non
         from .steel_design import steel_design
         try:
             steel = steel_design(model, steel_code or None, results=res)
+            S.steel_code = steel["code"]
         except (ValueError, KeyError) as exc:
             notes_err.append(f"ออกแบบเหล็กไม่ได้: {exc}")
     if has_conc:
@@ -478,7 +521,7 @@ def build_calcsheet(model: dict, info: dict | None = None, steel_code: str | Non
         u, k, dd = unit_of.get(gv.get("unit"), ("", 1.0, 2))
         e = S.els[r["id"]]
         return [f"{member_name(e)} {esc(s)} ({esc(th(gv['name'].split('(')[0].strip()))})", esc(model["sections"][s].get("name") or s),
-                f"{abs(gv['demand']) * k:,.{dd}f} {u}", f"{gv['capacity'] * k:,.{dd}f} {u}", f"{r['util']:.2f}", mark(r["util"] <= 1)]
+                f"{abs(gv['demand']) * k:,.{dd}f} {u}", f"{gv['capacity'] * k:,.{dd}f} {u}", ratio(r["util"]), mark(r["util"] <= 1)]
     sum_rows = [srow(s, r) for s, r in sorted(g_steel.items(), key=lambda kv: -kv[1]["util"])]
     sum_rows += [srow(s, r) for s, r in sorted(g_rc.items(), key=lambda kv: -kv[1]["util"])]
     from .calcsheet_footing import add_footing_pages, footing_summary_rows
@@ -501,15 +544,24 @@ def build_calcsheet(model: dict, info: dict | None = None, steel_code: str | Non
                 dmax[key] = it
     for key, it in dmax.items():
         sum_rows.append([f"การแอ่นตัว: {esc(key)}", esc(it["limit"]), f"{it['delta'] * 1000:.1f} มม.", f"{it['allow'] * 1000:.1f} มม.",
-                         f"{it['util']:.2f}", mark(it["util"] <= 1)])
+                         ratio(it["util"]), mark(it["util"] <= 1)])
     n_chk = sum((d or {}).get("summary", {}).get("n_checked", 0) for d in (steel, rc))
     n_fail = sum((d or {}).get("summary", {}).get("fail", 0) for d in (steel, rc))
     n_nc = sum((d or {}).get("summary", {}).get("not_covered", 0) for d in (steel, rc))
     d_fail = (defl or {}).get("summary", {}).get("fail", 0)
-    lead = (f'<p class="lead">{esc(title)}: ตรวจชิ้นส่วน {n_chk:,} ชิ้น ผ่าน {n_chk - n_fail:,} ไม่ผ่าน {n_fail:,}'
-            + (f" ตรวจไม่ได้ {n_nc:,}" if n_nc else "") + (f" การแอ่นตัวไม่ผ่าน {d_fail}" if d_fail else "")
-            + (" ทุกรายการที่ตรวจผ่าน" if not n_fail and not d_fail else "") + "</p>")
-    after = ('<p class="small">ค่าที่ต้องการ/ค่าที่รับได้ เป็นค่าของชิ้นส่วนที่วิกฤตในแต่ละกลุ่มหน้าตัด (แรงประลัย เทียบ กำลังออกแบบ φRn) '
+    lead = f'<p class="lead">{esc(title)}: ตรวจชิ้นส่วน {n_chk:,} ชิ้น ผ่าน {n_chk - n_fail:,} ไม่ผ่าน {n_fail:,}'
+    lead += (f" ตรวจไม่ได้ {n_nc:,}" if n_nc else "") + (f" การแอ่นตัวไม่ผ่าน {d_fail}" if d_fail else "")
+    clean = not (n_fail or n_nc or d_fail or notes_err)
+    for dsg, lab in ((fdn, "ฐานราก"), (sdn, "พื้น"), (stn, "บันได")):
+        gs = (dsg or {}).get("groups", [])
+        bad = [g["name"] for g in gs if g["status"] == "fail"]
+        part = [g["name"] for g in gs if g["status"] not in ("ok", "fail")] + [
+            n_.get("label", "") for n_ in (dsg or {}).get("not_covered", []) if isinstance(n_, dict)]
+        lead += (f" {lab}ไม่ผ่าน {len(bad)} แบบ ({esc(', '.join(bad[:6]))}{' ...' if len(bad) > 6 else ''})" if bad else "")
+        lead += f" {lab}ตรวจไม่ครบ {len(part)} แบบ" if part else ""
+        clean = clean and not bad and not part
+    lead += (" ทุกรายการที่ตรวจผ่าน" if clean else "") + "</p>"
+    after = ('<p class="small">ค่าที่ต้องการ/ค่าที่รับได้ เป็นค่าของชิ้นส่วนที่วิกฤตในแต่ละกลุ่มหน้าตัด (แรงประลัย เทียบ กำลังออกแบบ) '
              'ไม่รวมการตรวจรอยต่อ แผ่นฐานเหล็ก และพุก (ตรวจในหน้าต่าง Connections ของโปรแกรม)'
              + (' ฐานรากแสดงอัตราส่วนสูงสุดของแต่ละแบบ รายละเอียดอยู่ในรายการคำนวณฐานราก' if fdn and fdn.get("groups") else ' ไม่มีฐานรากในแบบจำลอง')
              + '</p>'
@@ -539,10 +591,11 @@ def build_calcsheet(model: dict, info: dict | None = None, steel_code: str | Non
             continue
         k += 1
     method = [row("การวิเคราะห์โครงสร้าง", "", "ไฟไนต์เอลิเมนต์ 3 มิติ เชิงเส้น", "", "txt",
-                  note="ไม่รวมผลอันดับสอง (AISC บท C) ดูการโก่งเดาะและ P-Delta ได้ในโหมด Stability ของโปรแกรม")]
+                  note="ไม่รวมผลอันดับสอง ดูการโก่งเดาะและ P-Delta ได้ในโหมด Stability ของโปรแกรม")]
     if steel:
         method += [row("ออกแบบเหล็ก", "", esc(steel.get("code_name") or steel.get("code")), "", "txt"),
-                   row("ตัวคูณลดกำลัง แรงอัด / แรงดึง / โมเมนต์ดัด", "φ", "0.90 / 0.90 / 0.90", "")]
+                   row("ตัวคูณความปลอดภัยของวัสดุ", "γM0 / γM1", "1.00 / 1.00", "", note="ค่าแนะนำของ EN 1993-1-1 6.1 ตรวจ National Annex") if S.steel_code == "EC3"
+                   else row("ตัวคูณลดกำลัง แรงอัด / แรงดึง / โมเมนต์ดัด", "φ", "0.90 / 0.90 / 0.90", "")]
     if rc:
         method += [row("ออกแบบคอนกรีตเสริมเหล็ก", "", esc(rc.get("code_name") or rc.get("code")), "", "txt")]
     if defl:
@@ -625,7 +678,8 @@ def build_calcsheet(model: dict, info: dict | None = None, steel_code: str | Non
                 out[nid] = out.get(nid, np.zeros(6)) + float(v) * np.asarray(r[:6], dtype=float)
         return out
     svc = comb({c["id"]: 1.0 for c in model.get("load_cases", []) if c.get("type") in ("dead", "sdl", "live", "roof_live")})
-    uls = {c["id"]: comb({k: v for k, v in c.get("factors", {}).items() if k in case_ids}) for c in model.get("combinations", [])}
+    from .steel_design import design_combinations
+    uls = {cid: comb({k: v for k, v in fac.items() if k in case_ids}) for cid, fac in design_combinations(model)[0]}      # no SLS
     rt = []
     for s in model.get("supports", []):
         nid = s["node"]
@@ -652,11 +706,12 @@ def build_calcsheet(model: dict, info: dict | None = None, steel_code: str | Non
 
     # ---- member sheets
     if sheets != "none":
+        code_en = esc((steel or {}).get("code_name") or "")
         for s, r in sorted(g_steel.items(), key=lambda kv: (S.els[kv[1]["id"]]["type"] != "column", -kv[1]["util"])):
             nm = f"{member_name(S.els[r['id']])} {s}"
             a, b = S.steel_sheet(r)
             cold = model["sections"][S.els[r["id"]]["section"]].get("shape") == "lipchannel"
-            en = f"Steel member {s} ({'AISI S100-16' if cold else 'AISC 360-16'} LRFD)"
+            en = f"Steel member {s} ({'AISI S100-16 LRFD' if cold else code_en})"
             S.page(nm, f"รายการคำนวณออกแบบ{nm}", en, a)
             S.page(nm + " (ต่อ)", f"รายการคำนวณออกแบบ{nm} (ต่อ)", en, b, toc=False)
         for s, r in sorted(g_rc.items(), key=lambda kv: -kv[1]["util"]):
@@ -674,7 +729,7 @@ def build_calcsheet(model: dict, info: dict | None = None, steel_code: str | Non
     # ---- deflection
     if dmax:
         drows = [[esc(k), esc(it["combo"]), f"{it['L']:.2f}", f'<span class="fem">{it["delta"] * 1000:.1f}</span>', esc(it["limit"]),
-                  f"{it['allow'] * 1000:.1f}", f"{it['util']:.2f}", mark(it["util"] <= 1)] for k, it in dmax.items()]
+                  f"{it['allow'] * 1000:.1f}", ratio(it["util"]), mark(it["util"] <= 1)] for k, it in dmax.items()]
         S.table_pages("การแอ่นตัวและการเซ", "การแอ่นตัวและการเซ", "Deflection and Drift (Serviceability)",
                       '<p class="lead">การแอ่นตัวสัมพัทธ์ (หักการทรุดตัวของจุดรองรับ) ภายใต้สมการน้ำหนักใช้งาน แสดงค่าวิกฤตของแต่ละกลุ่ม</p>',
                       ["รายการ", "สมการ", "ช่วง (ม.)", "Δ (มม.)", "เกณฑ์", "ยอมให้ (มม.)", "อัตราส่วน", "ผล"], drows,
@@ -684,16 +739,15 @@ def build_calcsheet(model: dict, info: dict | None = None, steel_code: str | Non
                       '<p class="small">• ไม่ได้ตรวจการเซจากแผ่นดินไหวและการสั่นสะเทือน</p>')
 
     # ---- appendix: sections
-    from .steel_design import geometry
     sec_rows = []
     for sid, s in model["sections"].items():
         if not any(e["section"] == sid for e in model["elements"]):
             continue
         try:
-            g = geometry(s)
+            g = section_properties(s)
             dens = float(mats.get(s.get("material", ""), {}).get("density", 77.0))
             sec_rows.append([esc(sid), esc(s.get("name") or sid), f"{g.A * 1e4:,.2f}", f"{g.A * dens * KG:,.2f}", f"{g.Iy * 1e8:,.0f}",
-                             f"{g.Iz * 1e8:,.0f}", f"{g.ry * 100:,.2f}", f"{g.rz * 100:,.2f}"])
+                             f"{g.Iz * 1e8:,.0f}", f"{math.sqrt(g.Iy / g.A) * 100:,.2f}", f"{math.sqrt(g.Iz / g.A) * 100:,.2f}"])
         except (ValueError, KeyError, ZeroDivisionError):
             sec_rows.append([esc(sid), esc(s.get("name") or sid)] + ["–"] * 6)
     S.table_pages("ภาคผนวก", "ตารางคุณสมบัติหน้าตัดที่ใช้", "Section Properties", "",

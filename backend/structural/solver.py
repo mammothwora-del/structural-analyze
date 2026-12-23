@@ -139,6 +139,17 @@ _GAUSS3 = (np.array([-math.sqrt(0.6), 0.0, math.sqrt(0.6)]), np.array([5 / 9, 8 
 # --------------------------------------------------------------------------
 # Member loads (local representation)
 # --------------------------------------------------------------------------
+def _add_points(base, new, tol):
+    """Sorted union of two coordinate lists; points of ``new`` within ``tol`` of one of ``base`` are left out."""
+    if not len(base):
+        return np.unique(new)
+    k = np.clip(np.searchsorted(base, new), 1, len(base) - 1) if len(base) > 1 else np.zeros(len(new), dtype=int)
+    near = np.abs(base[k] - new)
+    if len(base) > 1:
+        near = np.minimum(near, np.abs(base[k - 1] - new))
+    return np.sort(np.r_[base, new[near > tol]])
+
+
 @dataclass
 class MemberLoadLocal:
     """Loads on one element for one load case, in LOCAL coordinates.
@@ -184,7 +195,7 @@ class MemberLoadLocal:
             # Simpson is exact for the quadratic integrand (s - x) q(s)
             Mq += h / 6 * ((x0 - X) * q0 + 4 * (m - X) * qm + (b - X) * qb)
         for a, F in self.point:
-            act = (xs > a)[:, None]
+            act = (xs > a + 2e-9)[:, None]                  # stations are rounded to 1e-9 m
             R += act * F
             Mq += act * (a - X) * F
         return R, Mq
@@ -747,15 +758,18 @@ class FrameModel:
             "warnings": warnings,
         }
 
-    def _stations(self, e, f, d_loc, mlo: MemberLoadLocal, n_stations, extra=()):
+    def _stations(self, e, f, d_loc, mlo: MemberLoadLocal, n_stations, extra=(), N0=0.0):
+        """Forces, stresses and displacements along a member from its end forces f and end displacements d_loc (local).
+        N0: axial force (tension > 0) acting on the deformed shape, for P-Delta: adds N0 x deflection to the moments."""
         L = e["L"]
         p = e["props"]
         E, G = e["mat"]["E"], e["mat"]["G"]
         # dense grid for curvature integration (+ breakpoints)
-        bps = [b for b in mlo.breakpoints() if 1e-9 < b < L - 1e-9]
-        bps += [a + 1e-6 * L for a, _ in mlo.point if 1e-9 < a < L * (1 - 2e-6)]  # right side of jumps
-        out_x = np.unique(np.r_[np.linspace(0, L, n_stations), bps, list(extra)])
-        dense = np.unique(np.r_[np.linspace(0, L, e["ndense"]), bps, out_x])
+        # rounded as in prepare_stations, so that every load case gets the same stations
+        bps = [round(b, 9) for b in mlo.breakpoints() if 1e-9 < b < L - 1e-9]
+        bps += [round(a + 1e-6 * L, 9) for a, _ in mlo.point if 1e-9 < a < L * (1 - 2e-6)]  # right side of jumps
+        out_x = _add_points(np.unique(np.r_[bps, list(extra)]), np.linspace(0, L, n_stations), 1e-7 * L)
+        dense = _add_points(out_x, np.linspace(0, L, e["ndense"]), 1e-7 * L)
         fi = f[:6]
         R, Mq = mlo.integrals(dense)
         x = dense
@@ -768,14 +782,18 @@ class FrameModel:
             -fi[5] + x * fi[1] - Mq[:, 1],
         ])
         # deflections in local coords: integrate strain / curvature from end i
-        k1 = cumulative_simpson(np.vstack([Fd[:, 0] / (E * p.A), Fd[:, 5] / (E * p.Iz), Fd[:, 4] / (E * p.Iy)]),
-                                x=dense, initial=0.0, axis=1)
-        u = d_loc[0] + k1[0]
-        thz = d_loc[5] + k1[1]
-        thy = d_loc[4] + k1[2]
-        k2 = cumulative_simpson(np.vstack([thz, thy]), x=dense, initial=0.0, axis=1)
-        v = d_loc[1] + k2[0]
-        w = d_loc[2] - k2[1]
+        u = d_loc[0] + (-fi[0] * x + Mq[:, 0]) / (E * p.A)                    # integral of N: exact across its jumps
+        M0 = Fd[:, 4:6].copy()
+        for _ in range(4 if N0 else 1):
+            k1 = cumulative_simpson(np.vstack([Fd[:, 5] / (E * p.Iz), Fd[:, 4] / (E * p.Iy)]), x=dense, initial=0.0, axis=1)
+            thz = d_loc[5] + k1[0]
+            thy = d_loc[4] + k1[1]
+            k2 = cumulative_simpson(np.vstack([thz, thy]), x=dense, initial=0.0, axis=1)
+            v = d_loc[1] + k2[0]
+            w = d_loc[2] - k2[1]
+            if N0:                                         # E Iy w'' = -My, E Iz v'' = Mz: equilibrium on the deformed shape
+                Fd[:, 4] = M0[:, 0] - N0 * (w - w[0])
+                Fd[:, 5] = M0[:, 1] + N0 * (v - v[0])
         loc = np.vstack([u, v, w])  # 3 x n
         glob = e["R"].T @ loc
         sel = np.searchsorted(dense, out_x)

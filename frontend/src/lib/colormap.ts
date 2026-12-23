@@ -34,7 +34,16 @@ export interface Scale {
   kind?: import("./units").Kind;
 }
 
+export const BANDS = 11;
+/** colour position of the critical limit: only values above it use the last (red) band */
+const LIMIT_AT = (1 - 1 / BANDS) * 0.99999;
+
 export function normalize(v: number, s: Scale) {
+  if (s.limit != null) {
+    if (v > s.limit) return 1;
+    const t = Math.min(1, Math.max(0, (v - s.min) / (s.limit - s.min)));
+    return LIMIT_AT * (s.transform === "sqrt" ? Math.sqrt(t) : t);
+  }
   if (s.max - s.min < 1e-15) return 0;
   const t = Math.min(1, Math.max(0, (v - s.min) / (s.max - s.min)));
   return s.transform === "sqrt" ? Math.sqrt(t) : t;
@@ -42,8 +51,11 @@ export function normalize(v: number, s: Scale) {
 
 /** inverse of normalize: colour position -> value */
 export function valueAt(t: number, s: Scale) {
+  if (s.limit != null) {
+    if (t > LIMIT_AT + 1e-3) return Math.max(s.max, s.limit);
+    const w = Math.min(1, t / LIMIT_AT);
+    return s.min + (s.transform === "sqrt" ? w * w : w) * (s.limit - s.min);
+  }
   const u = s.transform === "sqrt" ? t * t : t;
   return s.min + u * (s.max - s.min);
 }
-
-export const BANDS = 11;

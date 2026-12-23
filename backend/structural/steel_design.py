@@ -18,11 +18,11 @@ analysis method (notional loads, reduced stiffness), seismic detailing.
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 import numpy as np
 
-from .sections import (MATERIALS, _section_properties, material_props, open_shape_props, plastic_modulus,
+from .sections import (MATERIALS, _section_properties, material_props, member_section, open_shape_props, plastic_modulus,
                        section_properties, shape_rects)
 from .steel_tables import table_props
 
@@ -154,11 +154,17 @@ class Params:
     Kt: float = 1.0
     Lb: float | None = None       # laterally unbraced length for LTB (default L)
     Cb: float | None = None       # user moment-gradient factor (default from the moment diagram)
+    free_end: bool = False        # cantilever: one end without support or other members
     notes: list = field(default_factory=list)
 
     @property
     def Llt(self):
-        return self.L if self.Lb is None else self.Lb
+        return self.L if self.Lb is None else max(self.Lb, 1e-3 * self.L)       # Lb = 0: braced all along
+
+    @property
+    def own_diagram(self):
+        """The moment diagram of the member is the one between its lateral supports (Lb = L)."""
+        return self.Lb is None or abs(self.Lb - self.L) <= 1e-6 * self.L
 
 
 def _chk(cid, name, clause, demand, capacity, unit, extra=None, ratio=None):
@@ -191,21 +197,41 @@ def moment_gradient(f: Forces, comp: str, L: float) -> float:
 
 
 def equivalent_moment_factor(f: Forces, comp: str) -> tuple[float, str]:
-    """C_m for EN 1993-1-1 Annex B (Table B.3).
+    """C_m for EN 1993-1-1 Annex B (Table B.3), uniform-load column (never below the concentrated-load column).
 
-    Linear moment between the ends (max at an end): C_m = 0.6 + 0.4 psi >= 0.4. When the largest moment is in the
-    span (transverse load), C_m = 1.0 is used (conservative upper bound of Table B.3)."""
-    M = getattr(f, comp)
-    a = np.abs(M)
-    mmax = float(a.max())
+    Largest moment M_h at an end (the other end psi M_h):
+      * linear between the ends: 0.6 + 0.4 psi >= 0.4;
+      * with load between the ends, alpha_s = M_s / M_h of the span moment: 0.2 + 0.8 alpha_s for alpha_s >= 0, else
+        0.1 - 0.8 alpha_s (psi >= 0) or 0.1 (1 - psi) - 0.8 alpha_s (psi < 0), all >= 0.4. M_s is taken at mid-length and
+        at the peak of opposite sign inside the span, whichever gives more.
+    Largest moment in the span: 1.0 (upper bound of 0.95 + 0.05 alpha_h)."""
+    M = np.asarray(getattr(f, comp), dtype=float)
+    mmax = float(np.abs(M).max())
     if mmax <= 1e-12:
         return 1.0, "no moment"
     ends = (float(M[0]), float(M[-1]))
     big, small = (ends[0], ends[1]) if abs(ends[0]) >= abs(ends[1]) else (ends[1], ends[0])
-    if abs(big) >= 0.98 * mmax:
-        psi = small / big if abs(big) > 1e-12 else 1.0
+    if abs(big) < 0.98 * mmax:
+        return 1.0, "span moment governs: 1.0 (conservative)"
+    psi = small / big if abs(big) > 1e-12 else 1.0
+    x = np.asarray(f.x, dtype=float)
+    r = (x - x[0]) / (x[-1] - x[0]) if x[-1] > x[0] else np.zeros_like(x)
+    if float(np.abs(M - (ends[0] + (ends[1] - ends[0]) * r)).max()) <= 0.02 * mmax:
         return max(0.6 + 0.4 * psi, 0.4), f"psi = {psi:.2f}"
-    return 1.0, "span moment governs: 1.0 (conservative)"
+
+    def b3(a_s):
+        if a_s >= 0:
+            c = 0.2 + 0.8 * a_s
+        else:
+            c = (0.1 if psi >= 0 else 0.1 * (1 - psi)) - 0.8 * a_s
+        return max(c, 0.4), a_s
+    cands = [b3(float(np.interp(0.5, r, M)) / big)]
+    m = M / big                                        # +1 at the governing end
+    k = int(np.argmin(m))
+    if 0 < k < len(m) - 1 and m[k] < min(psi, 0.0):    # peak of the opposite sign inside the span
+        cands.append(b3(max(float(m[k]), -1.0)))
+    cm, a_s = max(cands)
+    return cm, f"psi = {psi:.2f}, alpha_s = {a_s:.2f}"
 
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -367,8 +393,19 @@ def aisc_flexure(g: Geo, Fy, E, axis: str, p: Params, Cb: float) -> dict:
         else:
             Mflb = Mp if lf <= 1.12 * rE else min(Mp - (Mp - Fy * S) * (3.57 * lf / rE - 4.0), Mp)        # F7-2
         Mwlb = Mp if lw <= 2.42 * rE else min(Mp - (Mp - Fy * S) * (0.305 * lw / rE - 0.738), Mp)          # F7-5
-        Mn = min(Mflb, Mwlb)
-        return {"phiMn": 0.9 * Mn, "Mp": Mp, "clause": "F7", "limit": "yielding" if Mn >= Mp else "local buckling"}
+        out = {"Mp": Mp, "clause": "F7"}
+        Mltb = Mp
+        if hw > bf * (1 + 1e-9):                                                       # F7.4, not for square / minor axis
+            JA, r = math.sqrt(g.J * g.A), (g.rz if axis == "y" else g.ry)
+            Lp, Lr, Lb = 0.13 * E * r * JA / Mp, 2 * E * r * JA / (0.7 * Fy * S), p.Llt      # F7-12, F7-13
+            if Lb > Lr:
+                Mltb = min(2 * E * Cb * JA / (Lb / r), Mp)                              # F7-11
+            elif Lb > Lp:
+                Mltb = min(Cb * (Mp - (Mp - 0.7 * Fy * S) * (Lb - Lp) / (Lr - Lp)), Mp)    # F7-10
+            out.update(Lp=Lp, Lr=Lr, Lb=Lb, Cb=Cb)
+        Mn = min(Mflb, Mwlb, Mltb)
+        out["limit"] = "yielding" if Mn >= Mp else ("lateral-torsional buckling" if Mltb <= min(Mflb, Mwlb) else "local buckling")
+        return {"phiMn": 0.9 * Mn, **out}
     if g.shape == "pipe":
         Dt = g.h / g.t
         Mp = Fy * g.Zy
@@ -384,7 +421,7 @@ def aisc_flexure(g: Geo, Fy, E, axis: str, p: Params, Cb: float) -> dict:
     if g.shape == "rect":
         Z, S, d, t = (g.Zy, g.Sy, g.h, g.b) if axis == "y" else (g.Zz, g.Sz, g.b, g.h)
         Mp, My = min(Fy * Z, 1.6 * Fy * S), Fy * S                                      # F11-1
-        if axis == "y" and d > t:
+        if d > t:
             q = p.Llt * d / t ** 2
             if q > 1.9 * E / Fy:
                 Mn = min(1.9 * E * Cb / q * S, Mp)                                      # F11-3/4
@@ -429,7 +466,7 @@ def aisc_shear(g: Geo, Fy, E, axis: str, L: float) -> dict:
             return {"phiVn": 0.9 * 0.6 * Fy * Aw * Cv1, "Aw": Aw, "Cv": Cv1, "phi": 0.9, "clause": "G2.1(b)"}
         Aw = 2 * g.b * g.tf
         Cv2 = aisc_cv2(g.b / g.tf, 1.2, E, Fy)
-        return {"phiVn": 0.9 * 0.6 * Fy * Aw * Cv2, "Aw": Aw, "Cv": Cv2, "phi": 0.9, "clause": "G7"}
+        return {"phiVn": 0.9 * 0.6 * Fy * Aw * Cv2, "Aw": Aw, "Cv": Cv2, "phi": 0.9, "clause": "G6"}
     if g.shape == "angle":
         # G3 for one leg (b t); shear along a principal axis is shared by both legs, so one leg is conservative
         Aw = g.b * g.t
@@ -448,14 +485,23 @@ def aisc_shear(g: Geo, Fy, E, axis: str, L: float) -> dict:
     raise NotCovered("AISC 360 chapter G has no shear provisions for solid bars")
 
 
-def aisc_torsion_capacity(g: Geo, Fy, E):
-    """H3.1 for HSS (Fcr limited to the yield value 0.6Fy; the HSS is assumed not slender in torsion)."""
+def aisc_torsion_capacity(g: Geo, Fy, E, L: float):
+    """phi_T T_n = 0.9 F_cr C, H3.1 for HSS (None for other sections)."""
     if g.shape == "box":
         C = 2 * (g.b - g.t) * (g.h - g.t) * g.t - 4.5 * (4 - math.pi) * g.t ** 3
-        return 0.9 * 0.6 * Fy * C
+        lam, rE = (max(g.b, g.h) - 3 * g.t) / g.t, math.sqrt(E / Fy)
+        if lam <= 2.45 * rE:
+            Fcr = 0.6 * Fy                                                              # H3-3
+        elif lam <= 3.07 * rE:
+            Fcr = 0.6 * Fy * 2.45 * rE / lam                                            # H3-4
+        else:
+            Fcr = 0.458 * math.pi ** 2 * E / lam ** 2                                   # H3-5
+        return 0.9 * Fcr * C
     if g.shape == "pipe":
         C = math.pi * (g.h - g.t) ** 2 * g.t / 2
-        return 0.9 * 0.6 * Fy * C
+        Dt = g.h / g.t
+        Fcr = min(max(1.23 * E / (math.sqrt(max(L, 1e-6) / g.h) * Dt ** 1.25), 0.60 * E / Dt ** 1.5), 0.6 * Fy)   # H3-2
+        return 0.9 * Fcr * C
     return None
 
 
@@ -474,7 +520,7 @@ def aisc_member(g: Geo, Fy, E, G, p: Params, forces: list[tuple[str, Forces]], c
         shear_z, shear_y = aisc_shear(g, Fy, E, "z", p.L), aisc_shear(g, Fy, E, "y", p.L)
     except NotCovered as exc:
         info["shear"] = str(exc)
-    Tc = aisc_torsion_capacity(g, Fy, E)
+    Tc = aisc_torsion_capacity(g, Fy, E, p.L)
     skip = []
 
     def flexure_or_skip(axis, Cb, comp_name, S):
@@ -491,7 +537,8 @@ def aisc_member(g: Geo, Fy, E, G, p: Params, forces: list[tuple[str, Forces]], c
     flex_z = flexure_or_skip("z", 1.0, "Mz", g.Sz) or NONE
     flex_y0 = flexure_or_skip("y", 1.0, "My", g.Sy)
     for combo, f in forces:
-        Cb = p.Cb if p.Cb is not None else (moment_gradient(f, "My", p.L) if p.Lb is None or p.Lb >= p.L else 1.0)
+        # F1-1 needs the diagram between the brace points: 1.0 when Lb is not the member length, and for free cantilevers (F1)
+        Cb = p.Cb if p.Cb is not None else (moment_gradient(f, "My", p.L) if p.own_diagram and not p.free_end else 1.0)
         flex_y = aisc_flexure(g, Fy, E, "y", p, Cb) if flex_y0 else NONE
         k = int(np.argmax(f.N))
         if f.N[k] > 0:
@@ -517,17 +564,22 @@ def aisc_member(g: Geo, Fy, E, G, p: Params, forces: list[tuple[str, Forces]], c
         pr = np.abs(f.N) / Pc
         mr = np.abs(f.My) / flex_y["phiMn"] + np.abs(f.Mz) / flex_z["phiMn"]
         h1 = np.where(pr >= 0.2, pr + 8 / 9 * mr, pr / 2 + mr)
+        torsion_governs = np.zeros(len(h1), dtype=bool)
         if Tc:
             tr = np.abs(f.T) / Tc
             vr = np.maximum(np.abs(f.Vz) / shear_z["phiVn"], np.abs(f.Vy) / shear_y["phiVn"]) if shear_z else 0
             h3 = (pr + mr) + (vr + tr) ** 2                                                 # H3-6
-            h1 = np.where(tr > 0.2, np.maximum(h1, h3), h1)
+            torsion_governs = (tr > 0.2) & (h3 > h1)
+            h1 = np.where(torsion_governs, h3, h1)
             k = int(np.argmax(np.abs(f.T)))
             if abs(f.T[k]) > 1e-9:
                 keep(_chk("torsion", "Torsion (HSS)", "H3.1", f.T[k], Tc, "moment"), combo, f.x[k])
         k = int(np.argmax(h1))
-        keep(_chk("interaction", "Axial + bending interaction", "H1-1a" if pr[k] >= 0.2 else "H1-1b", h1[k], 1.0, "ratio",
-                  {"Pr/Pc": float(pr[k]), "Mry/Mcy": float(abs(f.My[k]) / flex_y["phiMn"]), "Mrz/Mcz": float(abs(f.Mz[k]) / flex_z["phiMn"])},
+        det = {"Pr/Pc": float(pr[k]), "Mry/Mcy": float(abs(f.My[k]) / flex_y["phiMn"]), "Mrz/Mcz": float(abs(f.Mz[k]) / flex_z["phiMn"])}
+        if torsion_governs[k]:
+            det["Vr/Vc + Tr/Tc"] = float((vr + tr)[k])
+        keep(_chk("interaction", "Axial + bending interaction" + (" with shear and torsion" if torsion_governs[k] else ""),
+                  "H3-6" if torsion_governs[k] else "H1-1a" if pr[k] >= 0.2 else "H1-1b", h1[k], 1.0, "ratio", det,
                   ratio=float(h1[k])), combo, f.x[k])
     notes = list(p.notes) + skip
     if comp["KL_r"] > 200 and "compression" in checks:
@@ -580,12 +632,12 @@ def ec3_curves(g: Geo, fy_mpa: float) -> tuple[str, str]:
 
 def ec3_class(g: Geo, fy: float, eps: float, Nc: float, My: float, Mz: float) -> tuple[int, str]:
     """Cross-section class (Table 5.2) under compression Nc (> 0 compression, kN) and moments (kN*m). fy in kN/m2."""
-    def internal(c, t, sig_n, M, I, uniform):
+    def internal(c, t, sig_n, M, I, uniform, webs=1):
         ct = c / t
         if uniform:
             lims = (33 * eps, 38 * eps, 42 * eps)
         else:
-            alpha = min(max(0.5 + sig_n * 1.0 / (2 * c * t * fy), 0.01), 1.0)
+            alpha = min(0.5 + sig_n / (2 * webs * c * t * fy), 1.0)      # N carried by the web(s), plastic block
             l1 = 396 * eps / (13 * alpha - 1) if alpha > 0.5 else 36 * eps / alpha
             l2 = 456 * eps / (13 * alpha - 1) if alpha > 0.5 else 41.5 * eps / alpha
             s1 = sig_n / g.A + abs(M) * (c / 2) / I
@@ -614,7 +666,7 @@ def ec3_class(g: Geo, fy: float, eps: float, Nc: float, My: float, Mz: float) ->
         for w, M_flange, M_web, I_web in ((g.b, My, Mz, g.Iz), (g.h, Mz, My, g.Iy)):
             c = w - 3 * g.t
             uniform = Nc > 0 and abs(M_web) < 1e-9 or abs(M_flange) > 1e-9
-            cl, ct = internal(c, g.t, Nc, M_web, I_web, uniform) if (Nc > 0 or abs(M_web) > 1e-9 or abs(M_flange) > 1e-9) else (1, (w - 3 * g.t) / g.t)
+            cl, ct = internal(c, g.t, Nc, M_web, I_web, uniform, webs=2) if (Nc > 0 or abs(M_web) > 1e-9 or abs(M_flange) > 1e-9) else (1, (w - 3 * g.t) / g.t)
             out.append((cl, ct))
         cls = max(o[0] for o in out)
         return cls, f"walls c/t = {out[0][1]:.1f} / {out[1][1]:.1f}"
@@ -659,7 +711,8 @@ def ec3_bending_class3(g: Geo, eps: float, axis: str) -> bool:
 def ec3_shear_areas(g: Geo) -> tuple[float, float]:
     """(Av for Vz, Av for Vy), 6.2.6(3), fillet radii ignored, eta = 1.0."""
     if g.shape == "I":
-        return max(g.A - 2 * g.b * g.tf + g.tw * g.tf, g.hw * g.tw), g.A - g.hw * g.tw
+        Avz = g.hw * g.tw if g.fab == "welded" else max(g.A - 2 * g.b * g.tf + g.tw * g.tf, g.hw * g.tw)   # (d) / (a)
+        return Avz, g.A - g.hw * g.tw
     if g.shape == "box":
         return g.A * g.h / (g.b + g.h), g.A * g.b / (g.b + g.h)
     if g.shape == "pipe":
@@ -667,9 +720,37 @@ def ec3_shear_areas(g: Geo) -> tuple[float, float]:
     return g.A, g.A
 
 
-def ec3_mcr(g: Geo, E, G, L, C1):
-    """Elastic critical moment of a doubly symmetric I-section, load at the shear centre, k = kw = 1."""
-    return C1 * math.pi ** 2 * E * g.Iz / L ** 2 * math.sqrt(g.Cw / g.Iz + L ** 2 * G * g.J / (math.pi ** 2 * E * g.Iz))
+def ec3_mcr(g: Geo, E, G, L, C1, axis="y"):
+    """Elastic critical moment of a doubly symmetric section for bending about its strong axis, load at the shear centre,
+    k = kw = 1."""
+    I = g.Iz if axis == "y" else g.Iy
+    return C1 * math.pi ** 2 * E * I / L ** 2 * math.sqrt(g.Cw / I + L ** 2 * G * g.J / (math.pi ** 2 * E * I))
+
+
+def ec3_chi_lt(g: Geo, fy, E, G, axis: str, W: float, L: float, C1: float) -> tuple[float, float, float]:
+    """(chi_LT, lambda_LT, Mcr) by the general case 6.3.2.2. I-sections about y; rectangular tubes and flat bars about their
+    strong axis with curve d (Table 6.4, other sections), ignored for lambda_LT <= 0.4 (6.3.2.2(4)). Square and circular sections and weak-axis bending: 1.0."""
+    if g.shape == "I" and axis == "y":
+        a_lt = (0.21 if g.h / g.b <= 2 else 0.34) if g.fab != "welded" else (0.49 if g.h / g.b <= 2 else 0.76)
+        lam0 = 0.2
+    elif g.shape in ("box", "rect") and (g.h > g.b * (1 + 1e-9) if axis == "y" else g.b > g.h * (1 + 1e-9)):
+        a_lt, lam0 = 0.76, 0.4
+    else:
+        return 1.0, 0.0, math.inf
+    Mcr = ec3_mcr(g, E, G, L, C1, axis)
+    lam = math.sqrt(W * fy / Mcr)
+    return ec3_chi(lam, a_lt, lam0), lam, Mcr
+
+
+def ec3_torsion_capacity(g: Geo, fy):
+    """St. Venant torsion resistance of a closed thin-walled section, 6.2.7 with (6.24): 2 Am t fy / (sqrt(3) gamma_M0)."""
+    if g.shape == "box":
+        Am = (g.b - g.t) * (g.h - g.t)
+    elif g.shape == "pipe":
+        Am = math.pi * (g.h - g.t) ** 2 / 4
+    else:
+        return None
+    return 2 * Am * g.t * fy / math.sqrt(3) / G_M0
 
 
 def ec3_member(g: Geo, fy, E, G, p: Params, forces: list[tuple[str, Forces]]) -> dict:
@@ -702,7 +783,9 @@ def ec3_member(g: Geo, fy, E, G, p: Params, forces: list[tuple[str, Forces]]) ->
     Nc_Rd = Aeff * fy / G_M0
     Avz, Avy = ec3_shear_areas(g)
     Vplz, Vply = Avz * fy / math.sqrt(3) / G_M0, Avy * fy / math.sqrt(3) / G_M0
-    if g.shape == "I" and g.hw / g.tw > 72 * eps or g.shape == "box" and (g.h - 3 * g.t) / g.t > 72 * eps:
+    slender_b = (g.shape == "box" and (g.b - 3 * g.t) / g.t > 72 * eps
+                 and any(np.abs(f.Vy).max() > 0.01 * Vply for _, f in forces))
+    if g.shape == "I" and g.hw / g.tw > 72 * eps or g.shape == "box" and (g.h - 3 * g.t) / g.t > 72 * eps or slender_b:
         raise NotCovered("web slenderness above 72 eps / eta: shear buckling (EN 1993-1-5) not implemented")
     # flexural (and torsional) buckling
     cy, cz = ec3_curves(g, fy_mpa)
@@ -720,6 +803,7 @@ def ec3_member(g: Geo, fy, E, G, p: Params, forces: list[tuple[str, Forces]]) ->
     Nb = chi_min * Aeff * fy / G_M1
     mode = "major axis" if chi_min == chi_y else ("minor axis" if chi_min == chi_z else "torsional")
     checks = {}
+    TRd = ec3_torsion_capacity(g, fy)
 
     def keep(c, combo, x):
         c["combo"], c["x"] = combo, float(x)
@@ -736,14 +820,24 @@ def ec3_member(g: Geo, fy, E, G, p: Params, forces: list[tuple[str, Forces]]) ->
             keep(_chk("compression", "Compression resistance", "6.2.4", -f.N[k], Nc_Rd, "force"), combo, f.x[k])
             keep(_chk("buckling", f"Flexural buckling, {mode}", "6.3.1", -f.N[k], Nb, "force",
                       {"chi_y": chi_y, "chi_z": chi_z, "chi_T": chi_T, "lambda_y": lam_y, "lambda_z": lam_z, "curves": f"{cy}/{cz}"}), combo, f.x[k])
-        k = int(np.argmax(np.abs(f.Vz)))
-        keep(_chk("shear_z", "Shear Vz", "6.2.6", f.Vz[k], Vplz, "force", {"Av": Avz}), combo, f.x[k])
-        k = int(np.argmax(np.abs(f.Vy)))
-        keep(_chk("shear_y", "Shear Vy", "6.2.6", f.Vy[k], Vply, "force", {"Av": Avy}), combo, f.x[k])
-        # cross-section resistance at every station (6.2.8 shear reduction, 6.2.9 bending + axial)
-        n = np.abs(f.N) / np.where(f.N < 0, Nc_Rd, Npl)
-        rho_z = np.where(np.abs(f.Vz) > 0.5 * Vplz, (2 * np.abs(f.Vz) / Vplz - 1) ** 2, 0.0)
-        rho_y = np.where(np.abs(f.Vy) > 0.5 * Vply, (2 * np.abs(f.Vy) / Vply - 1) ** 2, 0.0)
+        # hollow sections: torsion 6.2.7, and V_pl,T = (1 - tau_t / (fy / sqrt 3)) V_pl (6.28)
+        tau = np.minimum(np.abs(f.T) / TRd, 1 - 1e-9) if TRd else np.zeros(len(f.x))
+        if TRd:
+            k = int(np.argmax(np.abs(f.T)))
+            if abs(f.T[k]) > 1e-3 * TRd:
+                keep(_chk("torsion", "Torsion (hollow section)", "6.2.7", f.T[k], TRd, "moment"), combo, f.x[k])
+        VRz, VRy = Vplz * (1 - tau), Vply * (1 - tau)
+        cl_v = "6.2.7(9)" if TRd and tau.max() > 1e-3 else "6.2.6"
+        k = int(np.argmax(np.abs(f.Vz) / VRz))
+        keep(_chk("shear_z", "Shear Vz", cl_v, f.Vz[k], VRz[k], "force", {"Av": Avz}), combo, f.x[k])
+        k = int(np.argmax(np.abs(f.Vy) / VRy))
+        keep(_chk("shear_y", "Shear Vy", cl_v, f.Vy[k], VRy[k], "force", {"Av": Avy}), combo, f.x[k])
+        # cross-section resistance at every station (6.2.8 shear reduction, 6.2.9 bending + axial, 6.2.10 all three)
+        rho_z = np.where(np.abs(f.Vz) > 0.5 * VRz, (2 * np.abs(f.Vz) / VRz - 1) ** 2, 0.0).clip(0, 1)
+        rho_y = np.where(np.abs(f.Vy) > 0.5 * VRy, (2 * np.abs(f.Vy) / VRy - 1) ** 2, 0.0).clip(0, 1)
+        # 6.2.10(3): (1 - rho) fy on the shear area, also for the axial resistance
+        NRd = np.where(f.N < 0, Nc_Rd, Npl) - np.minimum(rho_z * Avz + rho_y * Avy, 0.999 * g.A) * fy / G_M0
+        n = np.abs(f.N) / np.maximum(NRd, 1e-9 * Npl)
         if g.shape == "I" and cls <= 2:
             Aw = g.hw * g.tw
             Mply = np.maximum((Wy - rho_z * Aw ** 2 / (4 * g.tw)) * fy / G_M0, 1e-12)              # (6.30)
@@ -753,7 +847,8 @@ def ec3_member(g: Geo, fy, E, G, p: Params, forces: list[tuple[str, Forces]]) ->
         if cls <= 2 and g.shape in ("I", "box", "pipe"):
             nn = np.minimum(n, 0.999999)
             if g.shape == "I":
-                a = min((g.A - 2 * g.b * g.tf) / g.A, 0.5)
+                Ared = g.A - rho_z * g.hw * g.tw                                                    # web at (1 - rho) fy
+                a = np.minimum((Ared - 2 * g.b * g.tf) / Ared, 0.5)
                 MNy = np.minimum(Mply * (1 - nn) / (1 - 0.5 * a), Mply)                             # (6.36)
                 MNz = np.where(nn <= a, Mplz, Mplz * (1 - ((nn - a) / (1 - a)) ** 2))               # (6.37/6.38)
                 al, be = 2.0, np.maximum(5 * nn, 1.0)
@@ -762,13 +857,15 @@ def ec3_member(g: Geo, fy, E, G, p: Params, forces: list[tuple[str, Forces]]) ->
                 af = min((g.A - 2 * g.h * g.t) / g.A, 0.5)
                 MNy = np.minimum(Mply * (1 - nn) / (1 - 0.5 * aw), Mply)                            # (6.39)
                 MNz = np.minimum(Mplz * (1 - nn) / (1 - 0.5 * af), Mplz)                            # (6.40)
-                al = be = np.minimum(1.66 / (1 - 1.13 * nn ** 2), 6.0)
+                den = 1 - 1.13 * nn ** 2                                                       # <= 0 above n = 0.94
+                al = be = np.where(den > 1.66 / 6, 1.66 / np.maximum(den, 1.66 / 6), 6.0)
             else:
                 MNy = Mply * (1 - nn ** 1.7)
                 MNz = Mplz * (1 - nn ** 1.7)
                 al = be = 2.0
             with np.errstate(divide="ignore", over="ignore", invalid="ignore"):   # MN = 0 once n >= 1: replaced below
-                cs = (np.abs(f.My) / MNy) ** al + (np.abs(f.Mz) / MNz) ** be                      # (6.41)
+                uy_, uz_ = np.abs(f.My) / MNy, np.abs(f.Mz) / MNz
+                cs = np.maximum(uy_ ** al + uz_ ** be, np.maximum(uy_, uz_))                      # (6.41), and (6.31) alone
             cs = np.where(n >= 1, n, np.maximum(cs, n))
             clause = "6.2.9.1 (6.41)"
         else:
@@ -782,25 +879,33 @@ def ec3_member(g: Geo, fy, E, G, p: Params, forces: list[tuple[str, Forces]]) ->
         k = int(np.argmax(np.abs(f.Mz)))
         keep(_chk("bending_z", "Minor-axis bending", clause_m, f.Mz[k], Wz * fy / G_M0, "moment"), combo, f.x[k])
 
-        # lateral-torsional buckling (I-sections, general case 6.3.2.2)
+        # lateral-torsional buckling (general case 6.3.2.2)
         My_max, Mz_max = float(np.abs(f.My).max()), float(np.abs(f.Mz).max())
-        chi_lt, lam_lt, C1 = 1.0, 0.0, 1.0
-        if g.shape == "I":
-            C1 = p.Cb if p.Cb is not None else (min(moment_gradient(f, "My", p.L), 2.7) if p.Lb is None or p.Lb >= p.L else 1.0)
-            Mcr = ec3_mcr(g, E, G, p.Llt, C1)
-            lam_lt = math.sqrt(Wy * fy / Mcr)
-            a_lt = (0.21 if g.h / g.b <= 2 else 0.34) if g.fab != "welded" else (0.49 if g.h / g.b <= 2 else 0.76)
-            chi_lt = ec3_chi(lam_lt, a_lt)
-            if My_max > 1e-9:
-                keep(_chk("ltb", "Lateral-torsional buckling", "6.3.2.2", My_max, chi_lt * Wy * fy / G_M1, "moment",
-                          {"Mcr": Mcr, "lambda_LT": lam_lt, "chi_LT": chi_lt, "C1": C1, "L_LT": p.Llt}),
-                     combo, f.x[int(np.argmax(np.abs(f.My)))])
+        strong = "z" if g.shape in ("box", "rect") and g.b > g.h * (1 + 1e-9) else "y"
+        C1 = p.Cb if p.Cb is not None else (min(moment_gradient(f, "M" + strong, p.L), 2.7) if p.own_diagram else 1.0)
+        W_s, M_s = (Wy, My_max) if strong == "y" else (Wz, Mz_max)
+        chi_s, lam_lt, Mcr = ec3_chi_lt(g, fy, E, G, strong, W_s, p.Llt, C1)
+        chi_lt, chi_lz = (chi_s, 1.0) if strong == "y" else (1.0, chi_s)
+        if M_s > 1e-9 and (g.shape == "I" or chi_s < 1.0):
+            keep(_chk("ltb", "Lateral-torsional buckling", "6.3.2.2", M_s, chi_s * W_s * fy / G_M1, "moment",
+                      {"Mcr": Mcr, "lambda_LT": lam_lt, "chi_LT": chi_s, "C1": C1, "L_LT": p.Llt}),
+                 combo, f.x[int(np.argmax(np.abs(f.My if strong == "y" else f.Mz)))])
         MyRk, MzRk = Wy * fy, Wz * fy
         NEd = float(max(-f.N.min(), 0.0))
         if NEd > 0:
             Cmy, ty = equivalent_moment_factor(f, "My")
             Cmz, tz = equivalent_moment_factor(f, "Mz")
-            CmLT = Cmy
+            CmLT = Cmy if p.own_diagram else 1.0           # the diagram between the lateral supports is needed
+            # Table B.3: members with a sway buckling mode take C_m = 0.9 (here: K > 1 set for the member). K < 1 (braced
+            # inside the length): the diagram between the restraints is not known, 1.0
+            if p.Ky > 1 + 1e-9 and Cmy < 0.9:
+                Cmy, ty = 0.9, "K > 1: sway, 0.9"
+            elif p.Ky < 1 - 1e-9:
+                Cmy, ty = 1.0, "K < 1: 1.0"
+            if p.Kz > 1 + 1e-9 and Cmz < 0.9:
+                Cmz, tz = 0.9, "K > 1: sway, 0.9"
+            elif p.Kz < 1 - 1e-9:
+                Cmz, tz = 1.0, "K < 1: 1.0"
             ny, nz = NEd / (chi_y * Nc_Rd / G_M1), NEd / (chi_z * Nc_Rd / G_M1)
             susceptible = g.shape == "I" and chi_lt < 1.0
             if cls <= 2:
@@ -817,21 +922,20 @@ def ec3_member(g: Geo, fy, E, G, p: Params, forces: list[tuple[str, Forces]]) ->
                 kzz = Cmz * min(1 + 0.6 * lam_z * nz, 1 + 0.6 * nz)
                 kyz = kzz
                 kzy = max(1 - 0.05 * lam_z / (CmLT - 0.25) * nz, 1 - 0.05 / (CmLT - 0.25) * nz) if susceptible else 0.8 * kyy
-            r61 = ny + kyy * My_max / (chi_lt * MyRk / G_M1) + kyz * Mz_max / (MzRk / G_M1)
-            r62 = nz + kzy * My_max / (chi_lt * MyRk / G_M1) + kzz * Mz_max / (MzRk / G_M1)
+            r61 = ny + kyy * My_max / (chi_lt * MyRk / G_M1) + kyz * Mz_max / (chi_lz * MzRk / G_M1)
+            r62 = nz + kzy * My_max / (chi_lt * MyRk / G_M1) + kzz * Mz_max / (chi_lz * MzRk / G_M1)
             r = max(r61, r62)
             keep(_chk("interaction", "Buckling interaction (Annex B)", "6.3.3 (6.61)" if r61 >= r62 else "6.3.3 (6.62)", r, 1.0, "ratio",
                       {"kyy": kyy, "kyz": kyz, "kzy": kzy, "kzz": kzz, "Cmy": Cmy, "Cmz": Cmz, "Cm note": f"{ty}; {tz}"}, ratio=r), combo, 0.0)
         elif My_max > 1e-9 or Mz_max > 1e-9:
-            r = My_max / (chi_lt * MyRk / G_M1) + Mz_max / (MzRk / G_M1)
+            r = My_max / (chi_lt * MyRk / G_M1) + Mz_max / (chi_lz * MzRk / G_M1)
             keep(_chk("interaction", "Biaxial bending with LTB (axial tension neglected)", "6.3.2 / 6.3.3", r, 1.0, "ratio", ratio=r), combo, 0.0)
     if g.shape in ("box", "pipe"):
-        notes.append(f"Hollow section: buckling curve {cy} ({'hot-finished' if g.fab == 'hot' else 'cold-formed, assumed'}); not susceptible to LTB.")
+        notes.append(f"Hollow section: buckling curve {cy} ({'hot-finished' if g.fab == 'hot' else 'cold-formed, assumed'})"
+                     + ("." if g.shape == "box" and abs(g.b - g.h) > 1e-9 else "; not susceptible to LTB."))
     if g.shape == "I":
         notes.append(f"C1 for M_cr from the moment diagram (quarter-point formula, approximation); load applied at the shear centre.")
-    if g.shape == "rect":
-        notes.append("Solid rectangular bar: lateral-torsional buckling not checked.")
-    if any(np.abs(f.T).max() > 1e-3 * max(Wy * fy, 1e-9) for _, f in forces):
+    if TRd is None and any(np.abs(f.T).max() > 1e-3 * max(Wy * fy, 1e-9) for _, f in forces):
         notes.append("Torsion is not checked.")
     return {"checks": list(checks.values()), "notes": notes,
             "props": {"class": cls, "class_detail": cls_txt, "Npl_Rd": Npl, "Aeff/A": Aeff / g.A, "Nb_Rd": Nb, "chi_y": chi_y, "chi_z": chi_z,
@@ -872,9 +976,20 @@ def combine_member(cases: dict, eid: str, factors: dict) -> Forces | None:
     return Forces(np.asarray(base["x"], dtype=float), **acc)
 
 
-def member_params(e: dict, L: float) -> Params:
+def free_nodes(model: dict) -> set:
+    """Nodes with one single member and no support or slab: the free end of a cantilever."""
+    n = {}
+    for e in model["elements"]:
+        for k in ("i", "j"):
+            n[e[k]] = n.get(e[k], 0) + 1
+    held = {s["node"] for s in model.get("supports", [])} | {c for s in model.get("slabs", []) for c in s.get("corners", [])}
+    return {k for k, v in n.items() if v == 1 and k not in held}
+
+
+def member_params(e: dict, L: float, free: set | frozenset = frozenset()) -> Params:
     d = e.get("design", {}) or {}
     p = Params(L=L, Ky=float(d.get("Ky", 1.0)), Kz=float(d.get("Kz", 1.0)), Kt=float(d.get("Kt", d.get("Kz", 1.0))))
+    p.free_end = e["i"] in free or e["j"] in free
     if d.get("Lb") not in (None, ""):
         p.Lb = float(d["Lb"])
     if d.get("Cb") not in (None, ""):
@@ -894,7 +1009,7 @@ def check_member(sec: dict, mat: dict, p: Params, forces: list[tuple[str, Forces
     """All checks of one member with the given section, material and internal forces (raises NotCovered)."""
     if not forces:
         raise NotCovered("no results for this member")
-    fy = float(mat["fy"]) * 1000
+    fy = design_fy(sec, mat) * 1000
     mp = material_props(mat)
     if sec.get("shape") == "lipchannel":
         if code == "EC3":
@@ -902,13 +1017,42 @@ def check_member(sec: dict, mat: dict, p: Params, forces: list[tuple[str, Forces
                              "EIT: these members are then checked to AISI S100-16)")
         from .coldformed import check as aisi_check, lipc
         return aisi_check(lipc(sec), fy, mp["E"], mp["G"], p, forces, _chk, moment_gradient)
-    g = geometry(sec)
+    dsec = design_section(sec, code)
+    g = geometry(dsec)
+    if fy < float(mat["fy"]) * 1000 - 1e-6 or dsec is not sec:
+        p = replace(p, notes=list(p.notes))
+        if dsec is not sec:
+            p.notes.append(f"Hollow section designed with the wall thickness {dsec['t'] * 1000:.2f} mm (0.93 x nominal, AISC 360-16 "
+                           "B4.2; for ASTM A1085 / A1065 tubes set t_design to the nominal value).")
+        if fy < float(mat["fy"]) * 1000 - 1e-6:
+            p.notes.append(f"Fy = {fy / 1000:.0f} MPa for SS400 thicker than 16 mm (JIS G 3101).")
     if code in ("AISC360", "EIT"):
         return aisc_member(g, fy, mp["E"], mp["G"], p, forces, code)
     if g.shape in ("channel", "angle"):
         raise NotCovered(f"EN 1993-1-1 checks for {g.shape}s are not implemented here (use AISC 360 or Thai EIT for "
                          "these members)")
     return ec3_member(g, fy, mp["E"], mp["G"], p, forces)
+
+
+def design_fy(sec: dict, mat: dict) -> float:
+    """Yield strength (MPa) by thickness: SS400 has 245 up to 16 mm, 235 to 40 mm and 215 above (JIS G 3101 / TIS 1227).
+    Applied only while the material still has its library value; a value typed by the user is used as it is."""
+    fy = float(mat["fy"])
+    if sec.get("material") == "SS400" and abs(fy - 245.0) < 1e-9:
+        t = max((float(sec[k]) for k in ("tf", "tw", "t") if sec.get(k)), default=0.0)
+        if sec.get("shape", "rect") in ("rect", "circle"):
+            t = min(float(sec.get("b") or sec.get("d") or 0), float(sec.get("h") or sec.get("d") or 0))
+        return 245.0 if t <= 0.016 + 1e-9 else 235.0 if t <= 0.040 + 1e-9 else 215.0
+    return fy
+
+
+def design_section(sec: dict, code: str) -> dict:
+    """Section used in the resistance formulas. AISC 360-16 B4.2: hollow sections not made to ASTM A1065 / A1085 are
+    designed with 0.93 of the nominal wall thickness. Applied for the code AISC360 only (Thai practice uses the nominal
+    table values); ``t_design`` on the section overrides it, and built-up boxes (fab: welded) keep the nominal wall."""
+    if code != "AISC360" or sec.get("shape") not in ("box", "pipe") or sec.get("fab") == "welded":
+        return sec
+    return {**sec, "t": float(sec.get("t_design") or 0.93 * float(sec["t"]))}
 
 
 def resolve_code(model: dict, code: str | None = None) -> str:
@@ -927,9 +1071,10 @@ def steel_design(model: dict, code: str | None = None, results: dict | None = No
     combos, gnotes = design_combinations(model)
     mats = {**MATERIALS, **model.get("materials", {})}
     xyz = {n["id"]: np.array([n["x"], n["y"], n["z"]], dtype=float) for n in model["nodes"]}
+    free = free_nodes(model)
     members, counts = {}, {"ok": 0, "fail": 0, "not_covered": 0, "skipped": 0}
     for e in model["elements"]:
-        sec = model["sections"].get(e["section"], {})
+        sec = member_section(model, e)
         mat = mats.get(sec.get("material", ""), {})
         out = {"id": e["id"], "section": sec.get("name", e["section"]), "material": sec.get("material", "")}
         if mat.get("kind") != "steel":
@@ -939,8 +1084,8 @@ def steel_design(model: dict, code: str | None = None, results: dict | None = No
             continue
         L = float(np.linalg.norm(xyz[e["j"]] - xyz[e["i"]]))
         forces = member_forces(res, combos, e["id"])
-        p = member_params(e, L)
-        out["params"] = {"L": L, "Ky": p.Ky, "Kz": p.Kz, "Lb": p.Llt, "Cb": p.Cb, "fy": float(mat["fy"])}
+        p = member_params(e, L, free)
+        out["params"] = {"L": L, "Ky": p.Ky, "Kz": p.Kz, "Lb": p.Llt, "Cb": p.Cb, "fy": design_fy(sec, mat)}
         try:
             r = check_member(sec, mat, p, forces, code)
         except NotCovered as exc:
@@ -968,10 +1113,13 @@ def steel_design(model: dict, code: str | None = None, results: dict | None = No
     if code == "EC3":
         gnotes.append("gamma_M0 = gamma_M1 = 1.0 (recommended values); check the National Annex.")
     if code == "EIT":
+        gnotes.append("Hollow sections: nominal wall thickness (Thai table values). AISC 360-16 B4.2 would use 0.93 of it for tubes "
+                      "not made to ASTM A1065 / A1085.")
         gnotes.append("Thai EIT: AISC 360-16 LRFD equations with the model's load combinations. Confirm against the EIT "
                       "steel design standard in force for the project.")
     return {"code": code, "code_name": CODES[code], "combinations": [c for c, _ in combos], "members": members,
             "summary": {**counts, "max_util": max(utils) if utils else None, "n_checked": len(utils)}, "notes": gnotes}
 
 
-__all__ = ["steel_design", "check_member", "member_forces", "resolve_code", "CODES", "geometry", "aisc_fcr", "ec3_chi", "ec3_mcr", "aisc_flexure", "aisc_compression"]
+__all__ = ["steel_design", "check_member", "member_forces", "resolve_code", "CODES", "geometry", "aisc_fcr", "ec3_chi", "ec3_mcr", "aisc_flexure", "aisc_compression",
+           "design_fy", "design_section", "free_nodes"]

@@ -1,6 +1,7 @@
 """One-click check: the analysis and every design the model has, run once, with a pass / fail line per part and what to do next.
 
-The rows are the results of the design modules (steel, RC, footings, slabs, stairs, deflection, seismic rules); nothing is judged here.
+The rows are the results of the design modules (steel, RC, footings, slabs, stairs, deflection, seismic rules, and the base plates, truss joints
+and piles once their sizes are entered); nothing is judged here.
 A part without a design (not covered, or a module that could not run) is shown as such and never as a pass."""
 from __future__ import annotations
 
@@ -45,6 +46,7 @@ def _members(d: dict, els: dict, types) -> list[tuple]:
 
 
 def check_all(model: dict, steel_code: str | None = None, rc_options: dict | None = None, deflection: dict | None = None) -> dict:
+    from .connections import connection_checks
     from .serviceability import deflection_checks
     from .steel_design import steel_design
     from .typical import design_all
@@ -79,6 +81,28 @@ def check_all(model: dict, steel_code: str | None = None, rc_options: dict | Non
         if d and d.get("groups"):
             rows.append(_row(act, act, [(g["name"], g.get("util"), g["status"], _why(g), None)
                                         for g in d["groups"]], act, lab))
+    given = model.get("connections") or {}
+    if any(given.get(k) for k in ("base_plate", "truss_column", "piles")):
+        try:
+            cc = connection_checks(model, res)
+            flag = lambda i: next((f["text"] for lv in ("error", "warn") for f in i["flags"] if f["level"] == lv), "")      # noqa: E731
+            gov = lambda i: f"{i['checks'][0]['name']} ({i['checks'][0]['combo']})" if i.get("checks") else ""             # noqa: E731
+            parts = [("base_plate", "Base plates and anchors", [(i["label"], i["util"], i["status"], gov(i) if i["util"] is not None else flag(i), i["column"])
+                                                                for i in cc["base_plates"]]),
+                     ("truss_column", "Truss joints", [(f"joint {i['node']}", i["util"], i["status"], gov(i) if i["util"] is not None else flag(i), i["column"])
+                                                       for i in cc["joints"]]),
+                     ("piles", "Piles", [(i["label"], i["util"], "not_covered" if i["status"] == "not_checked" else i["status"],
+                                          "the safe load of a pile is not entered" if i["util"] is None else flag(i) if i["status"] == "not_checked" else
+                                          f"{i['governing']['max']:.0f} kN on a pile, safe load {i['governing']['allow']:.0f} kN ({i['governing']['combo']})"
+                                          if i["governing"] else "", None) for i in cc["piles"]["footings"]])]
+            for k, lab, it in parts:
+                if given.get(k) and it:
+                    rows.append(_row(k, "connections", it, "connections", lab))
+        except (ValueError, KeyError) as exc:
+            errors.append(f"Connections and piles: {exc}")
+    if model.get("walls"):
+        rows.append(_row("walls", "walls", [(w.get("id") or "wall", None, "not_covered", "RC walls have no design here (no reinforcement): design them separately", None)
+                                            for w in model["walls"]], "warnings", "RC walls"))
     try:
         dset = deflection or {}
         d = deflection_checks(model, res, dset.get("limits") or None, dset.get("wind_factor"))
@@ -115,9 +139,14 @@ def _finish(out: dict, model: dict) -> dict:
         todo = [{**t, "text": f"{t['text']} {text}"} if t["key"] == "seismic" else t for t in todo]
         if not any(t["key"] == "seismic" for t in todo):
             todo.append({"key": "seismic", "text": text})
+    text = []
     if any(e["type"] == "truss" or model["sections"].get(e["section"], {}).get("shape") for e in model["elements"]) and \
             any(r["key"] == "steel" for r in rows) and not model.get("connections"):
-        todo.append({"key": "connections", "text": "Connections (base plates, truss joints) are not entered, so they are not checked."})
+        text.append("Connections (base plates, truss joints) are not entered, so they are not checked.")
+    if any(s.get("footing") for s in model.get("supports", [])) and not (model.get("connections") or {}).get("piles"):
+        text.append("The number and the safe load of the piles are not entered, so the pile loads are not checked.")
+    if text:
+        todo.append({"key": "connections", "text": " ".join(text)})
     out["todo"] = todo
     out["status"] = ("fail" if any(r["status"] == "fail" for r in rows) else
                      "incomplete" if out["errors"] or any(r["status"] == "not_covered" for r in rows) else "ok")

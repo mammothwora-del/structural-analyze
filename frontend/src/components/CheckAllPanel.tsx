@@ -11,6 +11,7 @@ export function openCheck(r: CheckRow, element?: string | null) {
   const id = element ?? r.failing.find((f) => f.element)?.element ?? r.worst?.element;
   if (id && s.model?.elements.some((e) => e.id === id)) s.set({ selection: { kind: "element", id }, multi: [] });
   if (r.action === "warnings") s.set({ bottomTab: "warnings" });
+  else if (r.action === "connections") s.set({ dialog: "connections" });
   else if (r.action === "seismic") s.set({ dialog: "seismic" });
   else if (r.action === "footings" || r.action === "slabs" || r.action === "stairs") s.set({ dialog: "rebar", rebarTab: r.action });
   else {
@@ -65,7 +66,7 @@ export function CheckAllPanel() {
         <div className="flex items-center gap-3 mb-1">
           <button className="btn-primary !py-0.5" disabled={checkBusy} onClick={() => runCheckAll()}>{checkBusy ? "Checking…" : check ? "Check again" : "Check everything (F6)"}</button>
           {head && <span className={`font-semibold ${head[1]}`}>{head[0]}</span>}
-          {!check && !checkBusy && <span className="text-ink-400">Runs the analysis, steel, RC, footing, slab, stair and deflection checks of this model in one go (ตรวจทุกส่วนในครั้งเดียว).</span>}
+          {!check && !checkBusy && <span className="text-ink-400">Runs the analysis, steel, RC, footing, slab, stair, connection and deflection checks of this model in one go (ตรวจทุกส่วนในครั้งเดียว).</span>}
           {checkBusy && <span className="text-ink-400">A model with many slabs can take 10 to 20 seconds.</span>}
         </div>
         {checkError && <div className="rounded border border-red-500/40 bg-red-500/10 p-1.5 text-red-200">{checkError}</div>}
@@ -80,10 +81,10 @@ export function CheckAllPanel() {
         )}
       </div>
       <div className="w-[300px] shrink-0 space-y-1.5">
-        <Step n={1} title="Loads still to add">
+        <Step n={1} title="Still to add">
           {check ? (check.todo.length ? check.todo.map((t) => (
-            <div key={t.key} className="w-full text-ink-300"><button className="text-accent hover:underline" onClick={() => set({ dialog: t.key })}>{t.key === "wind" ? "Wind loads…" : t.key === "seismic" ? "Seismic loads…" : "Connections…"}</button> {t.text}</div>
-          )) : <span className="text-ink-300">Wind, seismic and connections are in the model.</span>) : <><B label="Wind…" on={() => set({ dialog: "wind" })} /><B label="Seismic…" on={() => set({ dialog: "seismic" })} /><B label="Connections…" on={() => set({ dialog: "connections" })} /></>}
+            <div key={t.key} className="w-full text-ink-300"><button className="text-accent hover:underline" onClick={() => set({ dialog: t.key })}>{t.key === "wind" ? "Wind loads…" : t.key === "seismic" ? "Seismic loads…" : "Connections and piles…"}</button> {t.text}</div>
+          )) : <span className="text-ink-300">Wind, seismic, connections and piles are in the model.</span>) : <><B label="Wind…" on={() => set({ dialog: "wind" })} /><B label="Seismic…" on={() => set({ dialog: "seismic" })} /><B label="Connections…" on={() => set({ dialog: "connections" })} /></>}
         </Step>
         <Step n={2} title="Documents">
           <B label="Calculation report" on={() => set({ dialog: "report" })} />

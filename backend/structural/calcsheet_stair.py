@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import math
 
-from .calcsheet import KG, bar, esc, f, grid_table, mark, row, rows
+from .calcsheet import KG, bar, esc, f, grid_table, mark, ratio, row, rows
 
 NAME_TH = {"flexure_bot": "การดัด เหล็กล่าง (เหล็กหลัก)", "flexure_top0": "การดัด เหล็กบนที่คานพื้น",
            "flexure_top1": "การดัด เหล็กบนที่คานชานพัก", "spacing_bot": "ระยะเรียงเหล็กล่าง", "spacing_top0": "ระยะเรียงเหล็กบนที่คานพื้น",
@@ -116,7 +116,7 @@ def stair_sheet(g: dict, sd: dict) -> tuple[str, str]:
     ok = g["status"] == "ok"
     gv = g["checks"][0]
     body.append(f'<div class="res {"" if ok else "bad"}">{g["name"]}: เหล็กล่าง {_bars(rb["bot"])}, เหล็กบน {_bars(rb["top0"])} / '
-                f'{_bars(rb["top1"])}, เหล็กกระจาย {_bars(rb["dist"])} {"ผ่าน" if ok else "ไม่ผ่าน"} อัตราส่วนสูงสุด {g["util"]:.2f} '
+                f'{_bars(rb["top1"])}, เหล็กกระจาย {_bars(rb["dist"])} {"ผ่าน" if ok else "ไม่ผ่าน"} อัตราส่วนสูงสุด {ratio(g["util"])} '
                 f'({esc(name_th(gv))})</div>')
     for fl in g["flags"]:
         body.append(f'<p class="small">{"⚠" if fl["level"] != "info" else "ℹ"} {esc(fl.get("text_th") or fl["text"])}</p>')
@@ -158,7 +158,7 @@ def add_stair_pages(S, sd: dict | None) -> None:
     for g in sd["groups"]:
         rb, G = g["rebar"], g["geometry"]
         sched.append([esc(g["name"]), f"{G['Lf']:.2f} + {G['Ld']:.2f}", f"{g['t'] * 100:.0f}", _bars(rb["bot"]),
-                      f"{_bars(rb['top0'])} / {_bars(rb['top1'])}", _bars(rb["dist"]), str(len(g["members"])), f"{g['util']:.2f}",
+                      f"{_bars(rb['top0'])} / {_bars(rb['top1'])}", _bars(rb["dist"]), str(len(g["members"])), ratio(g["util"]),
                       mark(g["status"] == "ok")])
     nc = "".join(f'<p class="small ng">⚠ {esc(n["label"])}: {esc(n["reason"])}</p>' for n in sd.get("not_covered", []))
     S.table_pages("บันได", "ตารางบันได", "Stair Schedule",
@@ -179,5 +179,5 @@ def stair_summary_rows(sd: dict | None) -> list[list[str]]:
     out = []
     for g in (sd or {}).get("groups", []):
         out.append([f"บันได {esc(g['name'])} ({esc(name_th(g['checks'][0]))})", f"t = {g['t'] * 100:.0f} ซม.", "", "",
-                    f"{g['util']:.2f}", mark(g["status"] == "ok")])
+                    ratio(g["util"]), mark(g["status"] == "ok")])
     return out

@@ -69,7 +69,7 @@ Run the solver tests: `cd backend && python -m pytest -q`
 | Where | What it does | Details |
 |---|---|---|
 | Start screen | New model by type, open, recover the autosaved work. Undo / redo: Ctrl+Z, Ctrl+Y | `components/StartDialog.tsx`, `lib/workflow.ts` |
-| **CHECK ALL** (F6) | One run of analysis, steel, RC beams and columns, footings, slabs, stairs, deflection and drift. A part without a design is shown as not covered, never as passed | `check_all.py` |
+| **CHECK ALL** (F6) | One run of analysis, steel, RC beams and columns, footings, slabs, stairs, deflection and drift, seismic rules, and base plates, truss joints and piles once their data are entered. A part without a design is shown as not covered, never as passed | `check_all.py` |
 | Tools → Purlin design (แปเหล็กตัวซี) | Lightest C-lip purlin for dead, live and wind load with sag rods, AISI S100-16 | [purlin.md](docs/tools/purlin.md) |
 | Tools → RC retaining wall (กำแพงกันดิน) | Cantilever wall: stability, soil pressure, stem, heel, toe and key with bars and drawing | [retaining-wall.md](docs/tools/retaining-wall.md) |
 | Tools → Overhead crane (เครนโรงงาน) | Runway beam, column loads, and crane load cases written to a warehouse model | [crane.md](docs/tools/crane.md) |
@@ -326,10 +326,10 @@ columns, such as a warehouse, a portal frame or a low building.
 - **Load cases:** 4 directions × 2 internal pressures = 8 cases (16 with "all corners"). The old simplified wind
   case is replaced. The TH2 / TH3 combinations (or the EN / ASCE wind combinations) are made once per wind case.
   The deflection check takes each wind case × (serviceability ÷ strength pressure), 0.75 for normal importance.
-- **How the pressures reach the frame (ASSUMED):** walls span horizontally to the columns in the wall plane
-  (tributary width), and roof sheeting spans to the purlins (half the distance to the neighbours along the slope,
+- **How the pressures reach the frame (ASSUMED):** walls span horizontally, storey by storey, to the outermost columns
+  (tributary width; stepped plans, balconies and porches included), and roof sheeting spans to the purlins (half the distance to the neighbours along the slope,
   normal to the roof). The gable triangle above the eave is lumped at the end-frame roof nodes. A flat roof with slab
-  panels gets area loads. Check the resultants in the dialog against your own estimate.
+  panels gets area loads. Hip ends (faces that slope along the ridge) get no wind; the summary says so. Check the resultants in the dialog against your own estimate.
 - **Scope:** h ≤ 23 m and h/Ds < 1, otherwise refused (use the detailed procedure). Not included: cladding pressures
   (Figures ข.2, ข.3), hills, dynamic effects, canopies and open structures, and special multi-span coefficients (the
   windward roof zone runs from the windward eave to the first ridge).

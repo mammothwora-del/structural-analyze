@@ -21,8 +21,8 @@ import numpy as np
 from .generator import STEEL_BY_STD, default_combinations
 from .sections import MATERIALS
 
-UNIT_SCALE = {"mm": 0.001, "cm": 0.01, "m": 1.0, "in": 0.0254, "ft": 0.3048}
-INSUNITS = {1: "in", 2: "ft", 4: "mm", 5: "cm", 6: "m"}
+UNIT_SCALE = {"mm": 0.001, "cm": 0.01, "dm": 0.1, "m": 1.0, "in": 0.0254, "ft": 0.3048, "yd": 0.9144}
+INSUNITS = {1: "in", 2: "ft", 4: "mm", 5: "cm", 6: "m", 10: "yd", 14: "dm"}
 DXF_DEFAULTS = {"units": "auto", "tol": 0.005, "material": "steel", "support": "fixed", "standard": "EN1990",
                 "name": "Imported DXF", "connect_crossings": True}
 
@@ -95,6 +95,7 @@ def parse_dxf(text: str) -> tuple[list[tuple[str, tuple, tuple]], dict]:
                 continue
             ent, k = _read_entity(pairs, k + 1)
             layer = ent.get(8, ["0"])[0]
+            to_world = _ocs([float(ent.get(c, [d])[0]) for c, d in ((210, "0"), (220, "0"), (230, "1"))])
             if val == "LINE":
                 p0 = tuple(float(ent.get(c, ["0"])[0]) for c in (10, 20, 30))
                 p1 = tuple(float(ent.get(c, ["0"])[0]) for c in (11, 21, 31))
@@ -102,7 +103,7 @@ def parse_dxf(text: str) -> tuple[list[tuple[str, tuple, tuple]], dict]:
             elif val == "LWPOLYLINE":
                 xs, ys = ent.get(10, []), ent.get(20, [])
                 z = float(ent.get(38, ["0"])[0])
-                pts = [(float(x), float(y), z) for x, y in zip(xs, ys)]
+                pts = [to_world((float(x), float(y), z)) for x, y in zip(xs, ys)]
                 closed = int(ent.get(70, ["0"])[0]) & 1
                 if any(float(b) != 0 for b in ent.get(42, [])):
                     header["arcs_straightened"] = True
@@ -116,6 +117,8 @@ def parse_dxf(text: str) -> tuple[list[tuple[str, tuple, tuple]], dict]:
                 if k < n and pairs[k] == (0, "SEQEND"):
                     k += 1
                     _, k = _read_entity(pairs, k)
+                if not int(ent.get(70, ["0"])[0]) & 8:            # a 3D polyline has world coordinates
+                    pts = [to_world(p) for p in pts]
                 segs += _poly_segments(layer, pts, closed)
             continue
         if section == "ENTITIES" and code == 0 and val in ("ARC", "CIRCLE", "SPLINE", "INSERT", "3DFACE", "TEXT", "MTEXT", "DIMENSION"):
@@ -123,6 +126,20 @@ def parse_dxf(text: str) -> tuple[list[tuple[str, tuple, tuple]], dict]:
             header["ignored"][val] = header["ignored"].get(val, 0) + 1
         k += 1
     return segs, header
+
+
+def _ocs(normal):
+    """Object to world coordinates of a flat entity (arbitrary axis algorithm of the DXF format): a frame drawn in elevation
+    has its normal (codes 210, 220, 230) away from +Z."""
+    N = np.array(normal, dtype=float)
+    size = np.linalg.norm(N)
+    if size < 1e-12 or (abs(N[0]) < 1e-12 and abs(N[1]) < 1e-12 and N[2] > 0):
+        return lambda p: p
+    N /= size
+    Ax = np.cross([0.0, 1.0, 0.0] if abs(N[0]) < 1 / 64 and abs(N[1]) < 1 / 64 else [0.0, 0.0, 1.0], N)
+    Ax /= np.linalg.norm(Ax)
+    Ay = np.cross(N, Ax)
+    return lambda p: tuple(float(v) for v in p[0] * Ax + p[1] * Ay + p[2] * N)
 
 
 def _read_entity(pairs, k):
@@ -158,9 +175,12 @@ def import_dxf(text: str, options: dict | None = None) -> dict:
     segs, header = parse_dxf(text)
     if not segs:
         raise DXFError("no LINE, LWPOLYLINE or POLYLINE entities found in model space")
-    units = opt["units"]
+    units, unit_note = opt["units"], None
     if units == "auto":
-        units = INSUNITS.get(header.get("insunits", 4), "mm")
+        code = header.get("insunits", 0)
+        units = INSUNITS.get(code, "mm")
+        if code not in INSUNITS:
+            unit_note = f"the file does not say its units ($INSUNITS = {code}): millimetres assumed, check the size of the model"
     if units not in UNIT_SCALE:
         raise DXFError(f"unknown units {units!r}")
     sc = UNIT_SCALE[units]
@@ -258,6 +278,8 @@ def import_dxf(text: str, options: dict | None = None) -> dict:
              "Member types from layer names or direction; sections are DEFAULTS, assign the real ones before using results.",
              f"Supports ({opt['support']}) assumed at the {len(base)} lowest nodes (z = {zmin:.3f} m).",
              "Only self-weight is loaded: add the load cases and loads of the project."]
+    if unit_note:
+        notes.append(unit_note[0].upper() + unit_note[1:] + ".")
     loose = _unsupported(elements, set(base))
     if loose:
         notes.append(f"{len(loose)} member(s) are not connected to any supported part ({', '.join(loose[:8])}"

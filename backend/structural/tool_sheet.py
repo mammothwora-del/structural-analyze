@@ -7,9 +7,9 @@ from __future__ import annotations
 
 import datetime
 
-from .calcsheet import CSS, KG, KSC, Sheet, _font_b64, bar, esc, f, grid_table, mark, row, rows
+from .calcsheet import CSS, KG, KSC, Sheet, _font_b64, bar, esc, f, grid_table, mark, ratio as fr, row, rows
 
-__all__ = ["ToolSheet", "KG", "KSC", "bar", "esc", "f", "grid_table", "mark", "row", "rows"]
+__all__ = ["ToolSheet", "KG", "KSC", "bar", "esc", "f", "fr", "grid_table", "mark", "row", "rows"]
 
 
 class ToolSheet:

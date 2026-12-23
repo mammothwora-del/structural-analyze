@@ -25,12 +25,17 @@ finds the largest uniform panel load. The same way it can check any other added 
 3. **Checks.** One linear analysis gives both states. Steel: `steel_design` for every member. Deflection and drift: `serviceability`.
    RC: the real bars are unknown, so the bars selected for the loads **before** the panels are taken as the existing bars (ASSUMED) and the new
    forces are compared with their capacity. RC roof slabs the same way.
+   A slab that is only partly covered gets the panel weight spread over the whole slab (ASSUMED); a strip at midspan can bend it almost twice as
+   much as that, and the tool says so.
 4. **Largest panel load.** Repeated full checks with the panel load scaled until the highest ratio of the items that feel the panels is
    1.0 (0.998 to 1.0), for strength and for deflection; the lower one is reported and the strength value is confirmed by one more run. The search stops
    at 200 kg/m². Items over 1.0 before the panels give 0; the value for the other items is then shown as well.
+   The extra wind is not scaled with the weight. If no panel weight brings every item to 1.0 or less against it, the answer is 0. If the roof only
+   passes because the panels hold it down, the tool says so.
+5. **Supports.** The table lists D + L and, when extra wind is entered, its uplift and pressure on every support for the anchors and footings.
 
 "Add the PV load case to the model" writes the cases, loads and combinations to the model. A new run replaces them. Wind loads generated later keep
-`PV` with the dead load factor; run the tool again after that to restore the copies without panels and the extra wind.
+`PV` with the dead load factor; seismic cases made before the panels do not have their mass (the tool warns): make the seismic loads again; run the tool again after that to restore the copies without panels and the extra wind.
 
 ## Checked by hand (tests)
 

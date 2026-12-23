@@ -454,11 +454,12 @@ def generate_seismic(model: dict, params: dict | None = None) -> dict:
     p["orthogonal"] = cat == "D" if p["orthogonal"] is None else bool(p["orthogonal"])
     v = 0.2 * SDS if p["vertical"] else 0.0
     n_combo = 0
-    for tid, tname, fac in COMBOS.get(std, COMBOS["EN1990"]):
-        if "EX" not in fac:
-            continue
+    todo = [t for t in COMBOS.get(std, COMBOS["EN1990"]) if "EX" in t[2]]
+    if v and all(fac.get("DL", 1.0) > 0.95 for *_, fac in todo):         # EN 1990 has one combination: the vertical effect upwards needs its own
+        todo += [(f"{tid}u", f"{tname} (vertical effect upwards)", {"DL": fac["DL"], "EX": fac["EX"]}) for tid, tname, fac in todo]
+    for tid, tname, fac in todo:
         fd = fac.get("DL", 1.0)
-        fd += v if fd > 0.95 else -v
+        fd += v if fd > 0.95 and "upwards" not in tname else -v
         base = {**{c: round(fd, 4) for c in deads}, **({c: fac["LL"] for c in lives} if "LL" in fac else {})}
         fe = fac["EX"] * over
         for cid in applied:

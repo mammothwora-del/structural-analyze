@@ -5,7 +5,7 @@ import * as THREE from "three";
 import { colorAt } from "../lib/colormap";
 import { factorsFor } from "../lib/combine";
 import { fmt } from "../lib/display";
-import { footingPressure } from "../lib/footing";
+import { supportPressure } from "../lib/footing";
 import { modelBounds } from "../lib/geometry";
 import type { CaseResult, Model, Results, Vec3 } from "../lib/types";
 import { useScene, useStore, useU } from "../store";
@@ -72,7 +72,7 @@ export function Footings({ model, results, res, colorBy }: { model: Model; resul
         const fixed = (s.type ?? "fixed") === "fixed";
         let color = c.footing;
         if (colorBy === "pressure" && res && f && res.reactions[s.node]) {
-          const fp = footingPressure(res.reactions[s.node], f, 25 * f.B * f.L * f.t * dlFactor);
+          const fp = supportPressure(model, s.node, res.reactions[s.node], f, dlFactor);
           color = "#" + colorAt(fp.qmax / qa).getHexString();
         }
         return (
@@ -302,7 +302,7 @@ export function FootingPressure({ model, res }: { model: Model; res: CaseResult 
   const dlFactor = factorsFor(model, sel)["DL"] ?? 0;
   const items = model.supports.filter((s) => s.footing && res.reactions[s.node]).map((s) => {
     const f = s.footing!;
-    const fp = footingPressure(res.reactions[s.node], f, 25 * f.B * f.L * f.t * dlFactor);
+    const fp = supportPressure(model, s.node, res.reactions[s.node], f, dlFactor);
     return { s, f, fp, p: pos.get(s.node)! };
   });
   const qmaxAll = Math.max(qa, ...items.map((i) => i.fp.qmax));

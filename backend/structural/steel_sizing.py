@@ -19,7 +19,7 @@ from .analysis import analyze
 from .sections import MATERIALS, section_properties
 from .steel_catalog import FAMILIES, NOT_IN_CODE, SHAPE_FAMILIES, as_section, family
 from .serviceability import deflection_checks
-from .steel_design import (NotCovered, check_member, design_combinations, member_forces, member_params, resolve_code,
+from .steel_design import (NotCovered, check_member, design_combinations, free_nodes, member_forces, member_params, resolve_code,
                            steel_design)
 
 
@@ -69,6 +69,7 @@ def suggest_sections(model: dict, code: str | None = None, target: float = 1.0, 
     original = {k: copy.deepcopy(v) for k, v in m["sections"].items()}
 
     plan, notes = {}, []
+    free = free_nodes(m)
     for sid, elems in by_sec.items():
         sec = m["sections"].get(sid, {})
         mat = mats.get(sec.get("material", ""), {})
@@ -91,12 +92,12 @@ def suggest_sections(model: dict, code: str | None = None, target: float = 1.0, 
             continue
         cands = sorted((c for f in fams for c in family(f)), key=lambda c: c["A"])
         plan[sid] = {"cands": cands, "material": sec.get("material"), "families": list(fams),
-                     "params": [(e, member_params(e, float(np.linalg.norm(xyz[e["j"]] - xyz[e["i"]])))) for e in elems]}
+                     "params": [(e, member_params(e, float(np.linalg.norm(xyz[e["j"]] - xyz[e["i"]])), free)) for e in elems]}
     if not any(plan.values()):
         raise ValueError("No steel section group to size (all locked, not steel, or not a sizable shape)")
 
     combos, _ = design_combinations(m)
-    history, converged, short = [], False, set()
+    history, converged, short, uncovered = [], False, set(), set()
     seen = {sid: [m["sections"][sid].get("catalog")] for sid in plan}
     upward: set[str] = set()
     for it in range(max_iter):
@@ -104,7 +105,7 @@ def suggest_sections(model: dict, code: str | None = None, target: float = 1.0, 
         if not res.get("ok", True):
             raise ValueError("The analysis failed, so the sections cannot be sized: " + "; ".join(
                 w["message"] for w in res.get("warnings", []) if w.get("level") == "error")[:300])
-        changes, short = [], set()
+        changes, short, uncovered = [], set(), set()
         need = _stiffness_needs(m, res, deflection_limits, wind_factor) if check_deflection else {}
         for sid, pl in plan.items():
             if not pl:
@@ -129,7 +130,11 @@ def suggest_sections(model: dict, code: str | None = None, target: float = 1.0, 
                 if all((u := _util(sec, mat, p, f, code)) is not None and u <= target + 1e-9 for p, f in jobs):
                     pick = sec
                     break
-            if pick is None:
+            if pick is None and all(any(_util(as_section(c, pl["material"]), mat, p, f, code) is None for p, f in jobs)
+                                    for c in pl["cands"]):
+                uncovered.add(sid)                        # the design code has no checks for this family: keep the size
+                pick = cur
+            elif pick is None:
                 pick = as_section(pl["cands"][-1], pl["material"])
                 short.add(sid)
             # A lighter but stiffer size can attract more force and fail, then the heavier one is picked again, and so
@@ -166,6 +171,9 @@ def suggest_sections(model: dict, code: str | None = None, target: float = 1.0, 
                      "mass_before": mass(before), "mass_after": mass(after),
                      "largest_too_small": sid in short,
                      "defl_util": _group_defl(defl, by_sec[sid]) if defl else None})
+    if uncovered:
+        notes.append(f"No {'/'.join(sorted({x for s in uncovered for x in plan[s]['families']}))} size has design checks under this code "
+                     "here, so the size was left as it is in: " + ", ".join(sorted(uncovered)) + ".")
     if short:
         notes.append("Even the largest standard size does not pass in: " + ", ".join(sorted(short))
                      + ". Use another family, split the group into several sections, or change the structure.")

@@ -91,7 +91,10 @@ def test_runway_beam_by_hand():
     w = A * 77.0 + 22 * G0 / 1000
     Mcr = 40 / 12 * (6 - 1.25) ** 2
     Mu = 1.4 * w * 36 / 8 + 1.7 * 1.10 * Mcr
-    # F2-2: inelastic lateral-torsional buckling, Cb = 1
+    # F2-2: inelastic lateral-torsional buckling; F1-1 at the quarter points (wheels at 2.375 and 4.875 m), / 1.4 for the top flange load
+    m = lambda x: 1.4 * w * x * (6 - x) / 2 + 1.7 * 1.1 * 40 * ((x * (6 - 2.375) if x <= 2.375 else 2.375 * (6 - x)) + (x * 1.125 if x <= 4.875 else 4.875 * (6 - x))) / 6
+    Cb = 12.5 * m(2.375) / (2.5 * m(2.375) + 3 * m(1.5) + 4 * m(3) + 3 * m(4.5)) / 1.4
+    assert 0.8 < Cb < 0.9
     Ix_dim = (b * h ** 3 - (b - tw) * (h - 2 * tf) ** 3) / 12
     Zx = (b * tf * (h - tf) + tw * (h - 2 * tf) ** 2 / 4) * Sx / (Ix_dim / (h / 2))
     J = (2 * b * tf ** 3 + (h - tf) * tw ** 3) / 3
@@ -103,7 +106,7 @@ def test_runway_beam_by_hand():
     Lr = 1.95 * rts * E / (0.7 * Fy) * math.sqrt(q + math.sqrt(q ** 2 + 6.76 * (0.7 * Fy / E) ** 2))
     assert Lp < 6 < Lr
     Mp = Fy * Zx
-    phiM = 0.9 * (Mp - (Mp - 0.7 * Fy * Sx) * (6 - Lp) / (Lr - Lp))
+    phiM = 0.9 * Cb * (Mp - (Mp - 0.7 * Fy * Sx) * (6 - Lp) / (Lr - Lp))
     assert ck["flexure"]["demand"] == pytest.approx(Mu, rel=1e-6)
     assert ck["flexure"]["capacity"] == pytest.approx(phiM, rel=1e-6)
     # lateral: 20 % of 5.5 t, half on this runway, two wheels; top flange Zt = 130 cm3
@@ -184,10 +187,10 @@ def test_crane_cases_in_equilibrium(roof):
         near = 0.6 if "line A" in c["name"] else 15 - 0.6
         hook = near + 1.0 if near < 7 else near - 1.0
         x_exp = (5.6 * hook + 3.5 * 7.5) / 9.1
-        z_rail = 4.5 + 0.4 + 0.093
+        z_rail = 4.5 + 0.45 + 0.093
         assert M[1] == pytest.approx(-F[2] * x_exp + F[0] * z_rail, rel=1e-6)
     # the runway beams are added to the dead load; splitting the columns changes nothing else
-    w = 0.008412 * 7850 * G0 / 1000 + 22 * G0 / 1000
+    w = 0.009676 * 7850 * G0 / 1000 + 22 * G0 / 1000
     assert res["cases"]["SDL"]["equilibrium"]["reactions"][2] - before["cases"]["SDL"]["equilibrium"]["reactions"][2] == pytest.approx(2 * 24 * w, rel=1e-4)
     for cid in ("DL", "LL", "WX"):
         for nid, r in before["cases"][cid]["reactions"].items():

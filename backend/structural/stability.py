@@ -348,7 +348,7 @@ def pdelta(model: dict, load_id: str, max_iter: int = 30, tol: float = 1e-5, n_s
         Pc, Pf = fm._eq(e, mlo)
         f = (e["k_local"] + _kg_local(e, N[k])) @ d - Pc
         d = fm._recover(e, d, Pf)
-        el_results[e["id"]] = fm._stations(e, f, d, mlo, max(3, math.ceil(n_stations / n_seg) + 1))
+        el_results[e["id"]] = fm._stations(e, f, d, mlo, max(3, math.ceil(n_stations / n_seg) + 1), N0=float(N[k]))
     el_results = _merge_sub(el_results, split)
     shell_results, shell_fe, shell_node_force = {}, {}, {}
     for k, s_ in enumerate(fm.shells):

@@ -13,7 +13,7 @@ What is done
     program selects for the loads BEFORE the panels are taken as the existing bars (ASSUMED) and the new forces are
     compared with their capacity. Deflection: serviceability.py with the panels as dead load.
   * The largest uniform panel load is found by repeated full checks until the highest utilisation of the members that
-    feel the panels is 1.0, and confirmed with one more run.
+    feel the panels (their weight or the extra wind on them) is 1.0, and confirmed with one more run. The extra wind is not scaled.
 
 Not covered: the clamps and rails, the roof sheeting and its screws, connections, footings, and the real condition of
 the building (corrosion, changes on site). Local wind pressure on the array is the user's input, none by default.
@@ -444,6 +444,13 @@ def _scaled(model: dict, k: float) -> dict:
                                       for c in model["combinations"]]}
 
 
+def _still(model: dict) -> dict:
+    """The same model without the extra wind on the panels (the deflection check takes every wind case of the model on its own)."""
+    off = (PV_UP, PV_DN)
+    return {**model, "load_cases": [c for c in model["load_cases"] if c["id"] not in off],
+            "combinations": [{**c, "factors": {a: v for a, v in c["factors"].items() if a not in off}} for c in model["combinations"]]}
+
+
 # ------------------------------------------------------------------------------------------------- checks
 class _Checker:
     """Strength of every member for a set of combinations; RC with the bars selected for the loads before the panels."""
@@ -638,6 +645,37 @@ def _search(g, hi_max: float, k0: float, u0: float, tol=0.002):
     return lo, glo, n
 
 
+def _largest(g, hi_max: float, k0: float, u0: float, u1: float):
+    """Largest k with g(k) <= 1 for a convex g: g(0) = u0 may be above 1 when the wind on the panels needs their weight to hold the roof
+    down. u1 = g(k0) is known. Returns (k: None above hi_max, 0.0 when no weight works; number of runs; "fails" | "needs_weight" | None)."""
+    if u0 <= 1 + 1e-6:
+        k, _, n = _search(g, hi_max, k0, u0)
+        return k, n, None
+    n, start, us = 0, k0, u1
+    if us > 1 + 1e-6:                                          # the lowest point by golden section, until a value of 1.0 or less is met
+        a, b, r = 0.0, hi_max, (math.sqrt(5) - 1) / 2
+        x1, x2 = b - r * (b - a), a + r * (b - a)
+        f1, f2 = g(x1), g(x2)
+        n = 2
+        while min(f1, f2) > 1 and n < 14:
+            if f1 < f2:
+                b, x2, f2 = x2, x1, f1
+                x1 = b - r * (b - a)
+                f1 = g(x1)
+            else:
+                a, x1, f1 = x1, x2, f2
+                x2 = a + r * (b - a)
+                f2 = g(x2)
+            n += 1
+        start, us = (x1, f1) if f1 < f2 else (x2, f2)
+        if us > 1:
+            return 0.0, n, "fails"
+    if start >= hi_max - 1e-9:
+        return None, n, "needs_weight"
+    k, _, n2 = _search(lambda t: g(start + t), hi_max - start, min(0.5 * start, hi_max - start), us)
+    return (None if k is None else start + k), n + n2, "needs_weight"
+
+
 def _where(model, xyz, nid):
     gr = model.get("grid") or {}
     x, y, _ = xyz[nid]
@@ -716,35 +754,40 @@ def run_solar(model: dict, params: dict | None = None, steel_code: str | None = 
 
     # ---- largest uniform panel load on the same area
     kmax = max(SEARCH_MAX / info["load"], 1.0)
+    # three states: bare = no panels and no extra wind on them, zero = the extra wind alone, top = the heaviest panels of the search.
+    # A member feels the panels when their weight or their wind raises its ratio; the extra uplift counts in full at every weight.
     zero, top = chk.run(_scaled(m, 0.0)), chk.run(_scaled(m, kmax))
-    felt = {i for i, r in top.items() if (r["util"] is None and zero[i]["util"] is not None)
-            or (r["util"] is not None and zero[i]["util"] is not None and r["util"] > zero[i]["util"] + 0.002)}
-    over0 = sorted((i for i in felt if zero[i]["util"] > 1 + 1e-6), key=lambda i: -zero[i]["util"])
+    bare = chk.run(_still(_scaled(m, 0.0))) if up_dn(info) else zero
+    raised = lambda new, old, i: old[i]["util"] is not None and (new[i]["util"] is None or new[i]["util"] > old[i]["util"] + 0.002)   # noqa: E731
+    felt = {i for i in top if raised(top, bare, i) or raised(zero, bare, i)}
+    over0 = sorted((i for i in felt if bare[i]["util"] > 1 + 1e-6), key=lambda i: -bare[i]["util"])
     dz, dt = _defl(_scaled(ms, 0.0), res, p), _defl(_scaled(ms, kmax), res, p)
-    dfelt = {k for k in dt if dt[k]["util"] > dz[k]["util"] + 0.002}
-    dover = {k for k in dfelt if dz[k]["util"] > 1 + 1e-6}
+    db = _defl(_still(_scaled(ms, 0.0)), res, p) if up_dn(info) else dz
+    dfelt = {k for k in dt if max(dt[k]["util"], dz[k]["util"]) > db[k]["util"] + 0.002}
+    dover = {k for k in dfelt if db[k]["util"] > 1 + 1e-6}
     q0 = info["load"]
 
     def largest(ids, keys):
         """Panel load at which the first of these members (deflection spans) reaches 1.0; None = not reached in the search."""
         top_of = lambda run: max((9.99 if run[i]["util"] is None else run[i]["util"] for i in ids), default=0.0)  # noqa: E731
         sag = lambda d: max((d[k]["util"] for k in keys), default=0.0)  # noqa: E731
-        o = {"strength": None, "deflection": None}
+        o = {"strength": None, "deflection": None, "wind": None}
         if ids:
-            k, _, n = _search(lambda k: top_of(chk.run(_scaled(m, k), ids)), kmax, 1.0, top_of(zero))
-            o["strength"] = None if k is None else k * q0
-            if k:                            # confirm with a complete run at that load
-                full = chk.run(_scaled(m, k))
+            k, n, how = _largest(lambda k: top_of(chk.run(_scaled(m, k), ids)), kmax, 1.0, top_of(zero), top_of(after))
+            o["strength"], o["wind"] = None if k is None else k * q0, how
+            if k or how == "fails":          # confirm with a complete run at that load (at the entered load when no weight works)
+                full = chk.run(_scaled(m, k)) if k else after
                 i = max((i for i in ids if full[i]["util"] is not None), key=lambda i: full[i]["util"])
                 o["check"] = {"util": full[i]["util"], "id": i, "group": full[i]["group"], "check": full[i]["check"], "combo": full[i]["combo"], "runs": n + 3}
         if keys:
-            k, _, _ = _search(lambda k: sag(_defl(_scaled(ms, k), res, p)), kmax, 1.0, sag(dz))
+            k, _, how = _largest(lambda k: sag(_defl(_scaled(ms, k), res, p)), kmax, 1.0, sag(dz), sag(d1))
             o["deflection"] = None if k is None else k * q0
+            o["wind"] = "fails" if "fails" in (how, o["wind"]) else how or o["wind"]
         cand = [v for v in (o["strength"], o["deflection"]) if v is not None]
         o["value"] = min(cand) if cand else None
         o["governs"] = None if not cand else ("strength" if o["strength"] is not None and o["strength"] <= o["value"] + 1e-9 else "deflection")
         return o
-    allow = {"searched_to": kmax * q0, "already_over": over0[:20], "n_already_over": len(over0) + len(dover), "others": None}
+    allow = {"searched_to": kmax * q0, "already_over": over0[:20], "n_already_over": len(over0) + len(dover), "wind": None, "others": None}
     if over0 or dover:                       # no reserve: also give the answer for the members that are fine today
         allow.update(strength=0.0 if over0 else None, deflection=0.0 if dover else None, value=0.0, governs="strength" if over0 else "deflection",
                      others=largest(felt - set(over0), dfelt - dover))
@@ -762,7 +805,8 @@ def run_solar(model: dict, params: dict | None = None, steel_code: str | None = 
         b, a = sum(z(c) for c in svc), z(PV)
         extra = z(PV_LL) if PV_LL in info["cases"] else 0.0
         react.append({"node": n, "at": _where(base, xyz, n), "before": b, "panels": a, "live_removed": extra, "after": b + a + extra,
-                      "increase": (a / b if b > 1e-6 else None)})
+                      "increase": (a / b if b > 1e-6 else None),
+                      **{k_: z(c) for k_, c in (("wind_up", PV_UP), ("wind_down", PV_DN)) if c in info["cases"]}})
     react.sort(key=lambda r: -r["panels"])
     eq = res["cases"][PV]["equilibrium"]
     info["reaction_total"] = sum(r["panels"] for r in react)
@@ -787,6 +831,23 @@ def run_solar(model: dict, params: dict | None = None, steel_code: str | None = 
                     "torsion was not in the assumed bars: check them in the RC design.")
     if chk.fallback:
         warn.append(f"The largest panel load does not include torsion in {len(chk.fallback)} RC beam(s) that only pass the torsion threshold with panels on the roof.")
+    how = (allow["others"] or allow)["wind"]
+    if how == "fails":
+        warn.append("The extra wind on the panels puts members or spans over 1.0 whatever the panels weigh, so the largest panel load is given as 0. "
+                    "Strengthen the roof or reduce the uplift.")
+    elif how == "needs_weight":
+        warn.append("The largest panel load counts on the weight of the panels against the extra uplift: much lighter panels with the same uplift put members over 1.0. "
+                    "Check again with the real weight.")
+    if any(c.get("type") == "seismic" for c in base["load_cases"]):
+        dead = sum(
+            r_[2] for c in base["load_cases"] if c.get("type") in ("dead", "sdl") or c.get("self_weight")
+            for r_ in res["cases"].get(c["id"], {}).get("reactions", {}).values())
+        warn.append(f"The seismic cases were made without the panels: {info['weight_kN']:.1f} kN of panels adds {100 * info['weight_kN'] / dead if dead > 0 else 0:.0f} % to the dead load "
+                    f"of {dead:.0f} kN, and more than that to the force at the roof. Add the panels to the model, make the seismic loads again and repeat this check.")
+    part = [s_["part"] for s_ in under if s_["kind"] == "slab" and s_.get("part", 1.0) < 1 - 1e-6]
+    if part:
+        warn.append(f"{len(part)} roof slab(s) are only partly covered: the panel weight is spread over the whole slab (ASSUMED). A strip of panels at midspan bends the "
+                    f"slab up to {2 - min(part):.1f} times as much as that. Cover the whole slab in the input to be on the safe side.")
     if info["combos_skipped"]:
         warn.append(f"No dead load in {', '.join(info['combos_skipped'])}: the panels are not in these combinations.")
     notes = [
@@ -806,7 +867,7 @@ def run_solar(model: dict, params: dict | None = None, steel_code: str | None = 
     if chk.rc_ids or chk.slab_ids:
         notes.append("RC: the real bars are unknown. The bars this program selects for the loads before the panels are taken as the existing bars (ASSUMED). "
                      "Compare them with the as-built drawings before using the RC results.")
-    notes += ["Not checked: clamps, rails, roof sheeting and its screws, connections, footings (use the added support loads) and the condition of the existing building.",
+    notes += ["Not checked: clamps, rails, roof sheeting and its screws, connections, anchors and footings (use the added support loads, the extra uplift included) and the condition of the existing building.",
               "A deflection limit is a comfort and drainage limit, not a strength limit.", BACKGROUND]
     m["solar"]["params"] = p
     return {"model": m, "info": info, "roof": _roof_summary(roof), "code": {"steel": chk.steel_name, "rc": chk.rc_name},
@@ -896,7 +957,7 @@ DEFL_TH = {"Column drift": "การเซของเสา", "Truss deflectio
 def solar_sheet(r: dict, info: dict | None = None) -> str:
     from .calcsheet import ROLE_TH, th
     from .report_i18n import check_name_th
-    from .tool_sheet import KG as KGF, ToolSheet, bar, esc, f, grid_table, mark, row, rows
+    from .tool_sheet import KG as KGF, ToolSheet, bar, esc, f, fr, grid_table, mark, row, rows
     i, a, s = r["info"], r["allowable"], r["summary"]
     p = r["model"]["solar"]["params"]
     ar = p["area"] or {}
@@ -924,8 +985,8 @@ def solar_sheet(r: dict, info: dict | None = None) -> str:
             + f'<p class="small">การถ่ายน้ำหนัก: {esc("; ".join(METHOD_TH[x] for x in i["methods"]))}</p>'
             + f'<div class="fig">{r["figure"].replace(FIG_TITLE, "ผังหลังคา: สีฟ้าคือพื้นที่ใต้แผง")}</div>'
             + bar("2. สรุปผล")
-            + rows(row("อัตราส่วนกำลังสูงสุด ก่อนติดแผง", "", f(s["max_before"]), "", "fem", ok=(s["max_before"] or 0) <= 1),
-                   row("อัตราส่วนกำลังสูงสุด หลังติดแผง", "", f(s["max_after"]), "", "fem", ok=(s["max_after"] or 0) <= 1),
+            + rows(row("อัตราส่วนกำลังสูงสุด ก่อนติดแผง", "", fr(s["max_before"]), "", "fem", ok=(s["max_before"] or 0) <= 1),
+                   row("อัตราส่วนกำลังสูงสุด หลังติดแผง", "", fr(s["max_after"]), "", "fem", ok=(s["max_after"] or 0) <= 1),
                    row("จำนวนชิ้นส่วนที่ไม่ผ่านเพราะแผง", "", str(s["n_fail"]), "ชิ้น", ok=s["n_fail"] == 0),
                    *([row("อัตราส่วนการแอ่นตัวสูงสุดต่อเกณฑ์ ก่อน / หลัง", "", " / ".join(f(max(g[k]["util"] for g in r["deflection"])) for k in ("before", "after")), "", "fem",
                           ok=not any(g["status"] != "ok" for g in r["deflection"]))] if r["deflection"] else []),
@@ -955,7 +1016,7 @@ def solar_sheet(r: dict, info: dict | None = None) -> str:
             chk = "–" if not a_ else (a_["check"].replace(" of ", " จาก ").replace(" mm", " มม.") if defl else th(check_name_th(a_["check"])))
             for en, t_ in (("long span", "ช่วงยาว"), ("short span", "ช่วงสั้น"), ("bottom", "เหล็กล่าง"), ("top", "เหล็กบน")):
                 chk = re.sub(rf"\b{en}\b", t_, chk)
-            out.append([esc(nm), str(g["n"]), f(b_["util"]) if b_ else "–", f(a_["util"]) if a_ else "–", f"+{g['increase']:.2f}",
+            out.append([esc(nm), str(g["n"]), fr(b_["util"]) if b_ else "–", fr(a_["util"]) if a_ else "–", f"+{g['increase']:.2f}",
                         esc("" if not a_ else f"{', '.join(a_.get('slabs') or [a_['id']])}: ") + esc(chk), esc(a_["combo"]) if a_ else "–",
                         mark(g["status"] == "ok") + f" {CHECK_TH[g['status']]}" + (f" ({g['not_checked']} ไม่ได้ตรวจ)" if g["not_checked"] and a_ else "")])
         return out
@@ -967,15 +1028,27 @@ def solar_sheet(r: dict, info: dict | None = None) -> str:
     S.page("ก่อนและหลังติดแผง", "เปรียบเทียบก่อนและหลังติดตั้งแผง", "Before and After", body)
 
     per = 26
+    wk = [(k, h) for k, h in (("wind_up", "ลมยกแผง (กก.)"), ("wind_down", "ลมกดแผง (กก.)")) if any(k in x for x in r["reactions"])]
     rx = [[esc(x["at"]), f(x["before"] * KGF, 0), f(x["panels"] * KGF, 0), f(x["after"] * KGF, 0), f"{x['increase'] * 100:.1f}%" if x["increase"] is not None else "–"]
-          for x in r["reactions"]]
+          + [f(x[k] * KGF, 0) for k, _ in wk] for x in r["reactions"]]
     chunks = [rx[k:k + per] for k in range(0, len(rx), per)] or [[]]
     for k, ch in enumerate(chunks):
-        body = bar("5. แรงลงฐานรากที่เพิ่ม (น้ำหนักใช้งาน D + L)") + grid_table(["ตำแหน่ง", "ก่อน (กก.)", "จากแผง (กก.)", "หลัง (กก.)", "เพิ่ม"], ch, ["c", "r", "r", "r", "r"])
+        body = bar("5. แรงลงฐานรากที่เพิ่ม (น้ำหนักใช้งาน D + L)") + grid_table(["ตำแหน่ง", "ก่อน (กก.)", "จากแผง (กก.)", "หลัง (กก.)", "เพิ่ม"] + [h for _, h in wk], ch,
+                                                                                              ["c", "r", "r", "r", "r"] + ["r"] * len(wk))
         if k == len(chunks) - 1:
             n = ["แผงใช้ตัวคูณน้ำหนักบรรทุกคงที่ในทุกสมการ" + (f" สมการที่น้ำหนักคงที่ช่วยต้านแรง ({', '.join(i['combos_without'][:6])}) ตรวจทั้งมีแผงและไม่มีแผง" if i["combos_without"] else "")]
             if r["code"]["rc"] or any(g["kind"] == "slab" for g in r["groups"]):
                 n.append("งาน คสล.: ไม่ทราบเหล็กเสริมจริง จึงสมมติว่าเหล็กเดิมเท่ากับเหล็กที่โปรแกรมเลือกสำหรับน้ำหนักก่อนติดแผง ต้องเทียบกับแบบก่อสร้างจริงก่อนใช้ผล")
+            if wk:
+                n.append("แรงลมที่แผงเพิ่ม (ค่าลบ = แรงถอน) ไม่รวมในช่อง \"หลัง\" ต้องใช้ตรวจสลักยึดและฐานรากร่วมกับแรงลมของอาคาร")
+            how = (a["others"] or a)["wind"]
+            if how:
+                n.append("แรงลมที่แผงเพิ่มทำให้บางรายการเกิน 1.0 ไม่ว่าแผงจะหนักเท่าใด จึงให้น้ำหนักแผงสูงสุดเป็น 0" if how == "fails" else
+                         "น้ำหนักแผงสูงสุดนี้อาศัยน้ำหนักแผงช่วยต้านแรงลมยก ถ้าแผงเบากว่านี้มากแต่แรงยกเท่าเดิม บางรายการจะเกิน 1.0 ต้องตรวจด้วยน้ำหนักจริง")
+            if any("seismic cases were made" in w for w in r["warnings"]):
+                n.append("แรงแผ่นดินไหวในแบบจำลองยังไม่รวมน้ำหนักแผง ต้องสร้างแรงแผ่นดินไหวใหม่หลังเพิ่มแผงแล้วตรวจซ้ำ")
+            if any("partly covered" in w for w in r["warnings"]):
+                n.append("พื้นหลังคาที่แผงคลุมบางส่วนคิดน้ำหนักเฉลี่ยทั้งแผ่น (สมมติ) ถ้าแผงวางเป็นแถบกลางช่วง โมเมนต์จริงมากกว่านี้ได้ถึงเกือบ 2 เท่าของส่วนที่มาจากแผง")
             if s["n_not_checked"]:
                 n.append(f"มีชิ้นส่วน {s['n_not_checked']} ชิ้นที่ไม่ได้ตรวจ น้ำหนักแผงสูงสุดที่รับได้ไม่รวมชิ้นส่วนเหล่านี้")
             n += ["ไม่ได้ตรวจ: อุปกรณ์จับยึดและราง แผ่นหลังคาและสกรู จุดต่อ ฐานราก และสภาพจริงของอาคาร (สนิม การต่อเติม) ต้องสำรวจหน้างาน", BACKGROUND_TH]

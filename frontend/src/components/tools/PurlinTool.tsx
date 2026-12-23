@@ -15,7 +15,7 @@ interface Inputs {
 interface Result {
   inputs: Inputs & { fy: number }; auto: string | null; figure: string; notes: string[];
   selected: { name: string; section: Section; mass: number; util: number; ok: boolean; governing: string; checks: ToolCheck[];
-    reactions: { down: number; up: number }; strength: { phiMnx: number; phiMny: number; phiVn: number; Lb: number } };
+    reactions: { down: number; up: number; parallel: number }; strength: { phiMnx: number; phiMny: number; phiVn: number; Lb: number } };
   candidates: { name: string; mass: number; util: number | null; ok: boolean; governing: string }[];
 }
 
@@ -200,7 +200,8 @@ export function PurlinTool({ onDone }: { onDone: () => void }) {
             <div className="[&_.num]:whitespace-nowrap [&_.num]:pl-2"><CheckTable checks={sel.checks.map((c) => shown(c, u))} /></div>
             <div className="text-ink-400">
               Section strength: φMnx {moment(sel.strength.phiMnx)}, φMny {moment(sel.strength.phiMny)}, φVn {force(sel.strength.phiVn)}. Bottom flange unbraced over {u.w("length", sel.strength.Lb)}.
-              Force on a rafter (factored): {force(sel.reactions.down)} down{sel.reactions.up > 0 ? `, ${force(sel.reactions.up)} uplift on the cleat and its bolts` : ""}.
+              Force on a rafter (factored): {force(sel.reactions.down)} down{sel.reactions.up > 0 ? `, ${force(sel.reactions.up)} uplift on the cleat and its bolts` : ""}
+              {sel.reactions.parallel > 0 ? `, ${force(sel.reactions.parallel)} down the slope${res?.inputs.sag_rods ? " (the sag rods carry the rest)" : ""}` : ""}.
             </div>
             <Head tag="CALCULATED">All sizes, lightest first (click to select)</Head>
             <div ref={list} className="relative max-h-52 overflow-y-auto rounded border border-ink-700">

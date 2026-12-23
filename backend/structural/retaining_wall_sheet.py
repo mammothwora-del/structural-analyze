@@ -4,7 +4,7 @@ from __future__ import annotations
 from .rc_design import GRADES
 from .retaining_wall import RHO_TEMP
 from .retaining_wall_draw import pressure_fig, section_fig
-from .tool_sheet import ToolSheet, bar, esc, f, grid_table, mark, row, rows
+from .tool_sheet import ToolSheet, bar, esc, f, fr, grid_table, mark, row, rows
 
 KG = 1000.0          # kg per tonne
 UNIT_TH = {"t·m/m": "ตัน-ม./ม.", "t/m": "ตัน/ม.", "t/m²": "ตัน/ตร.ม.", "cm²/m": "ตร.ซม./ม.", "cm": "ซม.", "m": "ม.", "t": "ตัน"}
@@ -15,7 +15,7 @@ def _checks(checks):
     for c in checks:
         d = 1 if c["unit"] == "cm" else 3 if c["unit"] == "m" else 2
         out.append([esc(c["name_th"]), esc(c["combo"].replace("case", "กรณี")), f(c["demand"], d), f(c["capacity"], d), UNIT_TH.get(c["unit"], c["unit"]) or "FS",
-                    f(c["ratio"]), mark(c["ratio"] <= 1 + 1e-9)])
+                    fr(c["ratio"]), mark(c["ratio"] <= 1 + 1e-9)])
     return grid_table(["รายการตรวจสอบ", "กรณี / สมการ", "ค่าที่เกิดขึ้น / ต้องการ", "ค่าที่ยอมให้ / มีอยู่", "หน่วย", "อัตราส่วน", "ผล"], out,
                       ["l", "c", "r", "r", "c", "r", "c"])
 
@@ -100,7 +100,8 @@ def build_sheet(r: dict, info: dict | None = None) -> str:
               ["โมเมนต์พลิกคว่ำ Mo (กก.-ม.)", *cells(lambda c: c["Mo"] * KG, 0)],
               ["FS พลิกคว่ำ = MR / Mo", *cells(lambda c: c["fs_ot"])],
               ["แรงต้านการเลื่อน = μN" + (" + ca·B" if o["ca"] else "") + (" + Pp" if o["passive"] else "") + " (กก.)", *cells(lambda c: c["FR"] * KG, 0)],
-              ["FS เลื่อนไถล = แรงต้าน / ΣH", *cells(lambda c: c["fs_sl"])],
+              ["FS เลื่อนไถล = แรงต้าน / ΣH", *cells(lambda c: c.get("fs_base", c["fs_sl"]))],
+              *([["FS เลื่อนไถลที่ระดับใต้เดือย = " + " / ".join(f"{A[k] * KG:,.0f}" for k in ("key_FR", "key_H")) + " (กรณี A)", *cells(lambda c: c["fs_key"])]] if "fs_key" in A else []),
               ["ตำแหน่งแรงลัพธ์ x = (MR − Mo) / N (ม.)", *cells(lambda c: c["xR"], 3)],
               ["ระยะเยื้องศูนย์ e = B/2 − x (ม.)", *cells(lambda c: c["e"], 3)],
               ["หน่วยแรงใต้ฐานที่ปลายด้านหน้า (ตัน/ตร.ม.)", *cells(lambda c: c["bearing"]["q0"])],
@@ -170,7 +171,7 @@ def build_sheet(r: dict, info: dict | None = None) -> str:
     b += bar("หมายเหตุและข้อจำกัด") + "".join(f'<p class="small">• {esc(n)}</p>' for n in r["notes_th"])
     ok = r["status"] == "ok"
     worst = max(r["stability"] + r["strength"], key=lambda c: c["ratio"])
-    b += (f'<div class="res {"" if ok else "bad"}">{"ผ่านทุกรายการที่ตรวจ" if ok else "ไม่ผ่าน"} อัตราส่วนสูงสุด {f(worst["ratio"])} ({esc(worst["name_th"])})</div>')
+    b += (f'<div class="res {"" if ok else "bad"}">{"ผ่านทุกรายการที่ตรวจ" if ok else "ไม่ผ่าน"} อัตราส่วนสูงสุด {fr(worst["ratio"])} ({esc(worst["name_th"])})</div>')
     S.page("ตารางเหล็กและหมายเหตุ", "ตารางเหล็กเสริม ปริมาณ และข้อจำกัด", "Bar schedule, quantities and limits", b)
     return S.html()
 

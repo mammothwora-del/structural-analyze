@@ -73,7 +73,7 @@ export function Legend({ display, flows, shellScale }: { display: Display; flows
             const pct = ids.length ? (counts[k] / ids.length) * 100 : 0;
             return (
               <div key={k} className="flex items-center gap-1.5">
-                <span className="w-12 text-right num text-ink-300">{show(hi)}</span>
+                <span className="w-12 text-right num text-ink-300">{scale.limit != null && k === BANDS - 1 ? `> ${show(scale.limit)}` : show(hi)}</span>
                 <span className="h-3.5 w-9 rounded-sm" style={{ background: cssColorAt((k + 0.5) / BANDS) }} />
                 <span className="num text-ink-400">{pct.toFixed(1)} %</span>
               </div>

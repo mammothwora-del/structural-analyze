@@ -14,9 +14,9 @@ Runway beam: simple span between columns. The wheels are moved over the beam:
     resultant of the group are placed at equal distances from midspan (exact). For two equal wheels at spacing a this is
     P (L − a/2)² / (2L), or P·L/4 for one wheel on the beam when that is larger (a > 0.586 L);
   * shear: a wheel at the support; column reaction: a wheel at the column, both neighbouring spans loaded.
-Resistance to AISC 360-16 LRFD (functions of steel_design.py): F2/F3 with Cb = 1.0 (load on the top flange), the lateral
-force resisted by the top flange alone (AISC Design Guide 7 approach), H1 for the combination, G2 shear, web local yielding
-(J10.2) and web crippling (J10.3) under a wheel with the bearing length 2 x the rail height (45-degree spread, ASSUMED).
+Resistance to AISC 360-16 LRFD (functions of steel_design.py): F2/F3 with Cb = Cb(F1-1) / 1.4, at most 1.0, because the
+load on the top flange tips the beam (see cb_top_flange), the lateral force resisted by the top flange alone (AISC Design
+Guide 7 approach), H1 for the combination, G2 shear, web local yielding (J10.2) and web crippling (J10.3) under a wheel with the bearing length 2 x the rail height (45-degree spread, ASSUMED).
 Crane loads are live loads: 1.4D + 1.7L (Thai), 1.2D + 1.6L (ASCE 7) or 1.35G + 1.5Q (EN 1990).
 Deflection: static wheel loads without impact; vertical L/600 (CMAA class A-C), L/800 (D), L/1000 (E, F), lateral L/400
 (AISC Design Guide 7 recommendations).
@@ -35,7 +35,7 @@ from fastapi.responses import Response
 from .api_util import api_errors
 from .sections import MATERIALS, material_props
 from .steel_catalog import CATALOG, as_section
-from .steel_design import NotCovered, Params, aisc_compression, aisc_flexure, aisc_shear, geometry
+from .steel_design import NotCovered, Params, aisc_compression, aisc_flexure, aisc_shear, design_fy, geometry
 from .steel_tables import H as _H_ROWS, I as _I_ROWS
 
 router = APIRouter()
@@ -50,7 +50,7 @@ DEFAULTS = {
     "wheel_max": None, "wheel_min": None,                                                    # t, static, manufacturer
     "operation": "pendant", "impact": None, "lateral": 0.20, "lateral_share": 0.5, "longitudinal": 0.10,
     "beam_span": 6.0, "beam_span_2": None, "rail_weight": 22.0, "rail_height": 0.093,        # kg/m, m
-    "section": "H 400x200x8x13", "material": "SS400", "lb": None, "standard": "TH",
+    "section": "H 450x200x9x14", "material": "SS400", "lb": None, "standard": "TH",
     "service_class": "C", "defl_v": None, "defl_h": 400.0,
 }
 _FILLET = {f"H {r[0]:g}x{r[1]:g}x{r[2]:g}x{r[3]:g}": r[4] / 1000 for r in _H_ROWS}
@@ -187,10 +187,22 @@ def _chk(cid, name, clause, demand, capacity, unit, detail=None, where=""):
             "ratio": float(demand / capacity) if capacity > 0 else math.inf, "detail": detail or {}, "where": where}
 
 
+def cb_top_flange(p: dict, wl: dict, mv: dict, w: float, Lb: float) -> float:
+    """Moment gradient factor for wheels on the top flange: Eq. F1-1 for the crane at its worst position and the beam weight, divided by
+    1.4 for the load above the shear centre (rule of Helwig, Frank and Yura, 1997, from memory), at most 1.0. An energy solution of seven
+    H sections on spans of 6 to 12 m gave 0.79 to 0.96 times F2-4 with Cb = 1.0 for this load, close to this rule."""
+    L, x0 = p["beam_span"], mv["M"]["x"]
+    gD, gL, _ = FACTORS[p["standard"]]
+    a = min(max(x0 - Lb / 2, 0.0), L - Lb)
+    M = [gD * w * x * (L - x) / 2 + gL * (1 + p["impact"]) * moment_at(x, mv["M"]["wheels"], wl["Pmax"], L)
+         for x in (a + Lb / 4, a + Lb / 2, a + 3 * Lb / 4, x0)]
+    return min(1.0, 12.5 * M[3] / (2.5 * M[3] + 3 * M[0] + 4 * M[1] + 3 * M[2]) / 1.4)
+
+
 def check_section(sec: dict, name: str, p: dict, wl: dict, mv: dict) -> dict:
     """All runway beam checks for one I-section (raises NotCovered)."""
     mat = MATERIALS[p["material"]]
-    Fy, mp = float(mat["fy"]) * 1000, material_props(mat)
+    Fy, mp = design_fy(sec, mat) * 1000, material_props(mat)                    # SS400 by thickness (JIS G 3101)
     E, G = mp["E"], mp["G"]
     g = geometry(sec)
     L, Lb = p["beam_span"], min(p["lb"], p["beam_span"])
@@ -201,7 +213,8 @@ def check_section(sec: dict, name: str, p: dict, wl: dict, mv: dict) -> dict:
     M_LL, M_lat, V_LL = mv["M"]["M"], mv["M"]["M"] * wl["Hw"] / wl["Pmax"], mv["V"]["R"]
     Mux, Muy = gD * Md + gL * imp * M_LL, gL * M_lat
     Vu = gD * Vd + gL * imp * V_LL
-    fx = aisc_flexure(g, Fy, E, "y", Params(L=L, Lb=Lb), 1.0)
+    Cb = cb_top_flange(p, wl, mv, w, Lb)
+    fx = aisc_flexure(g, Fy, E, "y", Params(L=L, Lb=Lb), Cb)
     # top flange alone, bending in its own plane (F6 for one flange)
     Zt, St = g.tf * g.b ** 2 / 4, g.tf * g.b ** 2 / 6
     lf, lp, lr = g.b / (2 * g.tf), 0.38 * math.sqrt(E / Fy), math.sqrt(E / Fy)
@@ -231,7 +244,7 @@ def check_section(sec: dict, name: str, p: dict, wl: dict, mv: dict) -> dict:
     dh = max_deflection(wl["off"], wl["Hw"], L, E * It)
     ck = [
         _chk("flexure", f"Vertical bending ({fx['limit']})", f"AISC {fx['clause']}", Mux, fx["phiMn"], "kN·m",
-             {"Lp": fx["Lp"], "Lr": fx["Lr"], "Lb": Lb, "Cb": 1.0, "Mp": fx["Mp"], "Md": Md, "M_LL": M_LL}),
+             {"Lp": fx["Lp"], "Lr": fx["Lr"], "Lb": Lb, "Cb": Cb, "Fy": Fy, "Mp": fx["Mp"], "Md": Md, "M_LL": M_LL}),
         _chk("biaxial", "Vertical + lateral bending (lateral on the top flange)", "AISC H1-1b, DG7", Mux / fx["phiMn"] + Muy / phiMt, 1.0, "",
              {"Mux": Mux, "Muy": Muy, "phiMnx": fx["phiMn"], "phiMnt": phiMt, "Zt": Zt}),
         _chk("longitudinal", "Vertical bending + longitudinal force", "AISC H1-1", h1_long, 1.0, "",
@@ -287,7 +300,7 @@ def crane_design(inp: dict | None) -> dict:
         f"{p['lateral_share'] * 100:g} % of it on one runway, longitudinal {p['longitudinal'] * 100:g} % of the maximum wheel loads. Defaults: ASCE 7-16 section 4.9.",
         f"The crane is a live load: {combo}. Lateral and longitudinal forces are not taken together.",
         "Simple spans, one crane on the runway. The largest dead load moment (midspan) is added to the largest crane moment (slightly off midspan): conservative.",
-        "Cb = 1.0 because the load is on the top flange (ASSUMED). The top flange alone resists the lateral force; the height of the rail above it is neglected (Design Guide 7 approach).",
+        "Cb = Cb (F1-1) / 1.4, at most 1.0, because the wheels stand on the top flange (the load tips the beam; ASSUMED rule). The top flange alone resists the lateral force; the height of the rail above it is neglected (Design Guide 7 approach).",
         f"Bearing length of a wheel on the web = 2 × rail height = {2 * p['rail_height'] * 1000:.0f} mm (45° spread through the rail, ASSUMED). Bearing stiffeners at the supports ASSUMED.",
         "Deflections: static wheel loads without impact, no dead load.",
         "NOT checked: fatigue (needs the number of load cycles; see AISC 360 Appendix 3 and Design Guide 7 for the service class), web sidesway "
@@ -656,15 +669,16 @@ OPER_TH = {"pendant": "ควบคุมด้วยปุ่มกดแบบ
 
 
 def crane_sheet(inp: dict | None, info: dict | None = None) -> str:
-    from .tool_sheet import KG, KSC, ToolSheet, bar, esc, f, grid_table, mark, row, rows
+    from .tool_sheet import KG, KSC, ToolSheet, bar, esc, f, fr, grid_table, mark, row, rows
     r = crane_design(inp)
     if r["status"] == "not_covered":
         raise ValueError(f"this section is outside the implemented checks: {r['reason']}")
     p, wl, mv, col = r["input"], r["loads"], r["moving"], r["column"]
     S, a, n, L = p["span"], p["approach"], p["wheels"], p["beam_span"]
     lift = p["capacity"] + p["trolley"]
-    g = geometry(as_section(_BY_NAME[p["section"]], p["material"]))
-    fy = MATERIALS[p["material"]]["fy"]
+    sec = as_section(_BY_NAME[p["section"]], p["material"])
+    g = geometry(sec)
+    fy = design_fy(sec, MATERIALS[p["material"]])
     ck = {c["id"]: c for c in r["checks"]}
     kg = lambda v, d=0: f(v * KG, d)                                     # noqa: E731
     T = ToolSheet("รายการคำนวณคานรางเครน", info)
@@ -714,11 +728,11 @@ def crane_sheet(inp: dict | None, info: dict | None = None) -> str:
         row("โมดูลัสพลาสติกของปีกบน tf bf²/4", "Zt", f(bx["Zt"] * 1e6, 1), "ลบ.ซม."),
         row("ระยะไม่มีค้ำยันด้านข้าง (Lp / Lr)", "Lb", f"{f(d['Lb'])} ({f(d['Lp'])} / {f(d['Lr'])})", "ม.", "in"))
     b3 += bar("5. ตรวจสอบกำลัง (AISC 360-16 LRFD)") + rows(
-        row("φMnx (Cb = 1.0 น้ำหนักอยู่ที่ปีกบน) [F2/F3]", "φMnx", kg(bx["phiMnx"]), "กก.-ม."),
-        row("Mux / φMnx", "", f(c_("flexure")["ratio"]), "≤ 1.00", ok=ok("flexure")),
+        row(f"φMnx (Cb = Cb,F1-1 / 1.4 = {f(d['Cb'])} น้ำหนักอยู่ที่ปีกบน) [F2/F3]", "φMnx", kg(bx["phiMnx"]), "กก.-ม."),
+        row("Mux / φMnx", "", fr(c_("flexure")["ratio"]), "≤ 1.00", ok=ok("flexure")),
         row("φMn ของปีกบนรับแรงราบ 0.90 Fy Zt", "φMnt", kg(bx["phiMnt"]), "กก.-ม."),
-        row("Mux/φMnx + Muy/φMnt [H1-1b]", "", f(c_("biaxial")["ratio"]), "≤ 1.00", ok=ok("biaxial")),
-        row(f"แรงตามแนวราง Pu = {kg(lo['Pu'])} กก. ร่วมกับ Mux [H1-1]", "", f(c_("longitudinal")["ratio"]), "≤ 1.00", ok=ok("longitudinal")),
+        row("Mux/φMnx + Muy/φMnt [H1-1b]", "", fr(c_("biaxial")["ratio"]), "≤ 1.00", ok=ok("biaxial")),
+        row(f"แรงตามแนวราง Pu = {kg(lo['Pu'])} กก. ร่วมกับ Mux [H1-1]", "", fr(c_("longitudinal")["ratio"]), "≤ 1.00", ok=ok("longitudinal")),
         row("Vu / φVn [G2.1]", "", f"{kg(r['Vu'])} / {kg(c_('shear')['capacity'])}", "กก.", ok=ok("shear")),
         row("น้ำหนักล้อประลัย", "Pu", kg(r["Pu"]), "กก."),
         row(f"เอวคราก φRn = Fy tw (5k + lb), k = {wy['k'] * 100:.1f} ซม., lb = {wy['lb'] * 100:.1f} ซม. [J10.2]", "φRn", kg(c_("web_yielding")["capacity"]), "กก.", ok=ok("web_yielding")),
@@ -729,7 +743,7 @@ def crane_sheet(inp: dict | None, info: dict | None = None) -> str:
         row(f"แนวราบของปีกบน / ยอมให้ L/{p['defl_h']:g}", "Δh", f"{f(dh['demand'], 1)} / {f(dh['capacity'], 1)}", "มม.", ok=ok("deflection_h")))
     good = r["status"] == "ok"
     gov = max(r["checks"], key=lambda c: c["ratio"])
-    b3 += (f'<div class="res {"" if good else "bad"}">{esc(p["section"])} {"ใช้ได้" if good else "ไม่ผ่าน"} อัตราส่วนสูงสุด {r["util"]:.2f} ({CHECK_TH[gov["id"]]})</div>')
+    b3 += (f'<div class="res {"" if good else "bad"}">{esc(p["section"])} {"ใช้ได้" if good else "ไม่ผ่าน"} อัตราส่วนสูงสุด {fr(r["util"])} ({CHECK_TH[gov["id"]]})</div>')
     T.page("คานรางเครน", f"ตรวจสอบหน้าตัด {esc(p['section'])}", "Runway beam checks", b3)
 
     rows_ = [["แรงดิ่ง ด้านตะขอเข้าใกล้ (Pmax)", kg(col["Rmax"]), kg(col["Rmax_impact"])], ["แรงดิ่ง ด้านตรงข้าม (Pmin)", kg(col["Rmin"]), kg(col["Rmin_impact"])],
@@ -738,7 +752,7 @@ def crane_sheet(inp: dict | None, info: dict | None = None) -> str:
     b4 = bar("7. แรงลงเสา (หูช้าง) ที่ระดับคานราง ไม่คูณตัวคูณน้ำหนัก") + grid_table(["แรง", "สถิต (กก.)", f"รวมแรงกระแทก {p['impact'] * 100:g}% (กก.)"], rows_, ["l", "r", "r"])
     b4 += f'<p class="small">ช่วงคานรางสองข้างของเสา {col["L1"]:g} และ {col["L2"]:g} ม. ล้อหนึ่งอยู่ที่เสา</p>'
     b4 += bar("8. สรุปการตรวจสอบ") + grid_table(["รายการ", "มาตรฐาน", "แรงที่เกิด", "กำลัง / ยอมให้", "หน่วย", "อัตราส่วน", "ผล"],
-                                             [[CHECK_TH[c["id"]], esc(c["clause"]), f(c["demand"]), f(c["capacity"]), esc(c["unit"]), f(c["ratio"]), mark(c["ratio"] <= 1 + 1e-9)] for c in r["checks"]],
+                                             [[CHECK_TH[c["id"]], esc(c["clause"]), f(c["demand"]), f(c["capacity"]), esc(c["unit"]), fr(c["ratio"]), mark(c["ratio"] <= 1 + 1e-9)] for c in r["checks"]],
                                              ["l", "l", "r", "r", "c", "r", "c"])
     b4 += bar("หมายเหตุและข้อจำกัด") + "".join(f'<p class="small">• {t}</p>' for t in (
         "น้ำหนักลงล้อเป็นค่าจากผู้ผลิต" if man else "น้ำหนักลงล้อเป็นค่าประมาณ ต้องใช้ค่าจากผู้ผลิตเครนในการออกแบบขั้นสุดท้าย",

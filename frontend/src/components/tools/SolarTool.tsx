@@ -29,8 +29,8 @@ interface Result {
   summary: { max_before: number | null; max_before_at: string | null; max_after: number | null; max_after_at: string | null; n_checked: number; n_fail: number;
     n_over_before: number; n_not_checked: number; deflection_fail: string[]; ok: boolean };
   groups: Row[]; deflection: Row[];
-  allowable: Allow & { searched_to: number; n_already_over: number; others: Allow | null };
-  reactions: { node: string; at: string; before: number; panels: number; live_removed: number; after: number; increase: number | null }[];
+  allowable: Allow & { searched_to: number; n_already_over: number; wind: "fails" | "needs_weight" | null; others: Allow | null };
+  reactions: { node: string; at: string; before: number; panels: number; live_removed: number; after: number; increase: number | null; wind_up?: number; wind_down?: number }[];
   warnings: string[]; notes: string[]; figure: string;
 }
 
@@ -137,13 +137,14 @@ export function SolarTool({ onDone }: { onDone: () => void }) {
     </table>
   );
   const a = res?.allowable, sm = res?.summary;
+  const windCols = ([["wind_up", "Panel uplift"], ["wind_down", "Panel wind down"]] as ["wind_up" | "wind_down", string][]).filter(([k]) => res?.reactions.some((r) => r[k] != null));
   const cards: [string, string, string, string][] = res && a && sm ? [
     ["Added weight", `${n0(res.info.weight_kg)} kg`, `${res.info.load} kg/m² × ${n0(res.info.area, 1)} m² of roof surface`, "text-ink-100"],
     ["Strength ratio, before → after", `${sm.max_before?.toFixed(2) ?? "–"} → ${sm.max_after?.toFixed(2) ?? "–"}`, `largest of ${sm.n_checked} checked members, limit 1.0`, tone(sm.max_after)],
     ["Deflection ratio, before → after", res.deflection.length ? `${Math.max(...res.deflection.map((g) => g.before?.util ?? 0)).toFixed(2)} → ${Math.max(...res.deflection.map((g) => g.after?.util ?? 0)).toFixed(2)}` : "–",
       "service loads, limit 1.0", res.deflection.length ? tone(Math.max(...res.deflection.map((g) => g.after?.util ?? 0))) : "text-ink-400"],
     ["Largest panel load on this area", `${lim(a.value)} kg/m²`,
-      a.others ? `${a.n_already_over} item(s) are over 1.0 before the panels; the others allow ${lim(a.others.value)}` : a.value == null ? "no limit reached in the search" : `${a.governs} governs (strength ${lim(a.strength)}, deflection ${lim(a.deflection)})`,
+      a.others ? `${a.n_already_over} item(s) are over 1.0 before the panels; the others allow ${lim(a.others.value)}` : a.wind === "fails" ? "the extra wind on the panels is too much at any weight" : a.value == null ? "no limit reached in the search" : `${a.governs} governs (strength ${lim(a.strength)}, deflection ${lim(a.deflection)})`,
       a.value != null && a.value < res.info.load ? "text-red-300" : "text-emerald-300"],
   ] : [];
   return (
@@ -211,13 +212,15 @@ export function SolarTool({ onDone }: { onDone: () => void }) {
           <Head tag="CALCULATED">Added load on the supports, D + L without factors ({u.u("force")})</Head>
           <table className="w-full mb-1">
             <thead><tr className="text-ink-400 text-[10px]"><th className="text-left font-normal">Support</th><th className="text-right font-normal">Before</th><th className="text-right font-normal">Panels</th>
-              {res.reactions.some((r) => r.live_removed) && <th className="text-right font-normal">Live load left out</th>}<th className="text-right font-normal">After</th><th className="text-right font-normal">Panels / before</th></tr></thead>
+              {res.reactions.some((r) => r.live_removed) && <th className="text-right font-normal">Live load left out</th>}<th className="text-right font-normal">After</th><th className="text-right font-normal">Panels / before</th>
+              {windCols.map(([k, t]) => <th key={k} className="text-right font-normal" title="The extra wind entered for the panels, not in the column After">{t}</th>)}</tr></thead>
             <tbody>
               {(allReactions ? res.reactions : res.reactions.slice(0, 8)).map((r) => (
                 <tr key={r.node} className="border-t border-ink-800">
                   <td className="py-0.5 text-ink-200">{r.at} <span className="text-ink-400 font-mono">{r.node}</span></td><td className="num text-right text-ink-300">{u.f("force", r.before)}</td>
                   <td className="num text-right text-ink-100">+{u.f("force", r.panels)}</td>{res.reactions.some((x) => x.live_removed) && <td className="num text-right text-ink-300">{u.f("force", r.live_removed)}</td>}
                   <td className="num text-right text-ink-300">{u.f("force", r.after)}</td><td className="num text-right text-ink-300">{r.increase == null ? "–" : `+${(r.increase * 100).toFixed(1)}%`}</td>
+                  {windCols.map(([k]) => <td key={k} className="num text-right text-ink-100">{u.f("force", r[k] ?? 0)}</td>)}
                 </tr>
               ))}
             </tbody>

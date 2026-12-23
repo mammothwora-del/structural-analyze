@@ -25,6 +25,7 @@ Forces on the cut face of the i-side part (exerted by the j-side part):
 * N > 0 tension.
 * Sagging of a horizontal beam under gravity gives My < 0 (diagram drawn on the tension side).
 * Obtained by statics of the free body [0, x] using end_i and the member loads — exact for the applied load shapes.
+* All load cases of a member have the same stations (every load point of every case is one), so combinations add station by station.
 
 ## Deflected shape
 Integrated from end i: u' = N/EA, θz' = Mz/EIz, v' = θz, θy' = My/EIy, w' = −θy.
@@ -136,6 +137,8 @@ segments changed the first three buckling factors and the P-Delta amplification 
 * P-Delta: N from the previous iteration, until max |ΔN| / max |N| < 1e-5. The number of negative pivots of
   K + K<sub>G</sub> (Sylvester's law of inertia) detects a load above the lowest buckling load.
 * P-Delta results are for one load case or combination: second-order results do not superpose.
+* The moment diagram of a P-Delta result is that of the deflected member: the axial force N₀ of the last iteration times the
+  deflection from the chord is added at every station, so it agrees with the second-order end moments.
 * Shells (slabs, walls) contribute elastic stiffness only.
 
 ## What is calculated vs. assumed
@@ -144,7 +147,7 @@ segments changed the first three buckling factors and the P-Delta amplification 
 | Frame displacements, reactions, end forces, N/V/M/T diagrams | Calculated (FEM, verified by tests) |
 | Elastic extreme-fibre stress N/A ± My/Sy ± Mz/Sz | Calculated |
 | Slab bending, membrane forces, deflection; shear walls | Calculated (shell FEM, verified by plate benchmarks) |
-| Slab → beam load distribution | Slab analysis = Shell FEM: **calculated**. Slab analysis = Tributary: **assumed** 45° tributary areas |
+| Slab → beam load distribution | Slab analysis = Shell FEM: **calculated**. Slab analysis = Tributary: **assumed** 45° tributary areas; on a panel that is not a rectangle the strips are scaled to its area (total right, share of each beam approximate, warned) |
 | Truss member forces, pinned-end members | Calculated (FEM with condensed end releases, verified against method of joints) |
 | Roof load to truss nodes / purlins | **Assumed** tributary lumping (trusses) or one-way sheeting (warehouse) |
 | Out-of-plane restraint of planar trusses | **Assumed** lateral restraint at every node (purlins/bracing not modelled) |
@@ -213,8 +216,15 @@ segments changed the first three buckling factors and the P-Delta amplification 
 * Lip channel (`shape: lipchannel`, h, b, c, t): properties from the table (or square-cornered plates) in the analysis.
   AISC and EIT designs check it to AISI S100-16 LRFD (`coldformed.py`, see `docs/tools/purlin.md`); EN 1993: not covered.
 * EN 1993 class: the worst class over all stations and combinations, ignoring actions below 1 % of the resistance.
-* Member checks use the largest moments along the member with C_m from Table B.3 (linear moment: 0.6 + 0.4ψ ≥ 0.4;
-  span moment governing: 1.0, conservative). Cross-section checks are made at every station.
+* Member checks use the largest moments along the member with C_m from Table B.3 (linear and span-load rows, the larger of the
+  α_s forms; 0.9 when K > 1 is set for that axis, 1.0 for LTB when Lb is not the member length). Cross-section checks are made at
+  every station, with the reduced yield strength where V > 0.5 V_pl (6.2.10) and 6.2.9.1 (5), (6).
+* C_b (AISC F1-1) and C1 (EC3) come from the moment diagram only when the unbraced length is the member's own length; otherwise
+  (subdivided beams, braces between the ends) 1.0 is used. AISC C_b = 1.0 for a cantilever with a free end. A value set by the user wins.
+* AISC 360 hollow sections: design wall 0.93 t (B4.2) unless the section has `t_design`; the Thai EIT option uses the nominal wall.
+* SS400: Fy = 245 MPa up to 16 mm, 235 up to 40 mm, 215 above (JIS G 3101), when the material keeps the 245 MPa of the library.
+* EC3 torsion of hollow sections: 2 A_m t f_y / (√3 γ_M0), added to the shear stress; flat bars are checked for LTB.
+* A member's own `material` replaces that of its section in the analysis, the steel and RC design and the BOQ.
 
 ## Suggested steel sizes (`structural/steel_sizing.py`)
 * A group is a section id. Every member of the group gets the same size, and the group's worst member governs.
@@ -225,15 +235,18 @@ segments changed the first three buckling factors and the P-Delta amplification 
 * Repeat: analyse, size every group, until no group changes (at most 6 passes). A group that returns to a size it had
   in an earlier pass only moves to heavier sizes from then on (it keeps its current size while that still passes). The final model is then analysed and
   checked by `steel_design()`. Only that result is reported, as **calculated**.
-* A group where even the largest size fails keeps the largest size and is flagged.
+* A group where even the largest size fails keeps the largest size and is flagged. A group for which no candidate can be checked (not
+  covered by the code option) keeps its present size, with a note.
 * With `check_deflection`, every pass also runs `deflection_checks()`. A span or storey with ratio r > 1 sets, for each
   section in it, a minimum of r × the current Iy or Iz (the axis of the deflection) or A (trusses). Candidates below it
   are skipped. The final deflection check of the final model is reported.
 
 ## Wind loads (`structural/wind.py`)
-* u = across the ridge, v = along it. Walls: column lines in the planes u = min/max, v = min/max of the model. Each
-  column line carries ∫p over its tributary strip along the wall (kN/m), as a uniform load on every column element of
-  the line, directed inwards for positive p. Roof: purlin lines (role purlin; eave struts when there are none) on the
+* u = across the ridge, v = along it. Walls: at every level, the outermost main columns (role column; not posts or balcony
+  overhangs) of each column line, so stepped plans are loaded storey by storey. Each column carries ∫p over its tributary strip along
+  the wall (kN/m), as a uniform load on every column element of the line, directed inwards for positive p. The height is measured
+  from the ground: columns below it (footing depth of the generator) are not loaded. Gable triangles above the columns have zero height
+  at the side walls. Roof faces that slope along the ridge (hip ends) are not loaded; the summary says so. Roof: purlin lines (role purlin; eave struts when there are none) on the
   upper roof profile; each carries two half strips (to the neighbour on each side), each with its own normal and zone.
   Several purlin lines at one position (two trusses meeting) share the strip.
 * Sign: p > 0 towards the surface. Net p = Iw·q·Ce(h)·(CpCg − 2.0·Cpi).
@@ -245,9 +258,10 @@ segments changed the first three buckling factors and the P-Delta amplification 
 ## Deflection and drift (`structural/serviceability.py`)
 * Beam span: chain of `type: beam` elements (roles rib, ring, arch, longitudinal, diagonal, lattice excluded) with the
   same role, turning less than 35° at each node; stops at a vertical support (one that restrains uz; lateral
-  restraints do not count), at a node with a column or truss member, or at a branch. Deflection at every result
-  station = displacement − linear interpolation of the end displacements (cantilever: − root displacement), component
-  perpendicular to the chord. Axis "y" (bending about local y, Iy) when the local-z component dominates.
+  restraints do not count), at a truss, at a column that goes down from the node (a post standing on the beam is no support), or at a
+  branch. A beam holds another one only where it is itself held: beams joined at their free ends by an edge beam stay cantilevers.
+  Deflection at every result station = displacement − linear interpolation of the end displacements (cantilever: − root
+  displacement), component perpendicular to the chord. Axis "y" (bending about local y, Iy) when the local-z component dominates.
 * Truss: connected `type: truss` elements; planar when the plan offset from the principal line is ≤ max(5 % of the
   length, 0.3 m). Vertical deflection relative to the bracketing supports, limit on that support-to-support span.
 * Drift: collinear column stacks (within 10°), split at the highest node of each level. Horizontal relative
@@ -341,8 +355,14 @@ segments changed the first three buckling factors and the P-Delta amplification 
 - Footing sizes come from `support.footing` (B along X, L along Y, t); the footing is centred under the column. Options in
   `model.foundation_design` (type auto/spread/piles, grade, cover, bar sizes, spacing limits, fc', hooks, FS overturning).
 - Type auto = pile cap when the piles in `model.connections.piles` are enabled (the default), else spread footing.
-- Loaded area: RC column b × h projected on X/Y through the element's local axes; steel column = base plate (flexure
-  section halfway between column face and plate edge, ACI 15.4.2 c) or the pedestal when one is given.
+- Loaded area: RC column b × h projected on X/Y through the element's local axes; steel column = base plate or the pedestal when one
+  is given. Under a base plate, flexure, one-way shear and punching all start halfway between the column face (true orientation of the
+  section) and the plate edge (ACI 15.4.2 c, 15.5.2). A plate smaller than the column is flagged.
+- With a pedestal the support is at the plate: column shears act at the pedestal height above the footing, and its weight is added.
+- The weight of footing and pedestal takes the dead load factor of each combination (0.6 in 0.6 D + W). Overturning needs FS 1.5, or
+  1.0 when the combination already reduces the dead load. When the model has no service combination with seismic load, D + 0.7 E,
+  D + 0.75 (L + 0.7 E) and 0.6 D + 0.7 E are added (ASSUMED).
+- One pile, or piles in one row, cannot take a moment across the row: that is reported and the footing is "not checked".
 - Spread footing: soil pressure carries the column load plus the factored footing weight; the weight is taken off again
   at every section, so with full contact the design pressure is the column load alone. Partial contact is solved on a
   120 × 120 grid with no tension (verified against the triangular closed form). Two-way shear adds the eccentric-shear
@@ -376,6 +396,9 @@ segments changed the first three buckling factors and the P-Delta amplification 
   ≤ min(s_max, 2t two-way / 3t one-way main bars / 5t temperature bars, 45 cm); As ≥ ρt b t. One-way shear checked at
   the support face (conservative). Minimum thickness: two-way perimeter/180 ≥ 9 cm (Method 2 practice), one-way and
   cantilever ACI 318-95 Table 9.5(a) × (0.4 + fy/7030).
+- One-way slabs and cantilevers span between their supported edges, also when that is the longer side: minimum thickness, main bars and the
+  outer layer follow that direction (`main_axis`). The effective depth is that of each layer and face with its own bars; shear uses the
+  smaller of the bottom and top depths.
 - Panels with the same size, thickness, kind and support/continuity pattern form one type (SL1, SL2, ...) designed for
   the envelope of the group. Drawings (`slab_draw.py`) show one bar of each set with its spread and length.
 
@@ -427,7 +450,7 @@ reinforcement details with schedules.
 - **Not drawn because not designed**: anchorage, laps, bar cut-offs, joints, base plates, gussets, welds, RC wall reinforcement. Base plates
   and column joints entered under Analyze → Connections are not on these sheets yet.
 - **Open points**: a part whose check fails is red with its ratio (`N.G. 1.20`); a part the design does not cover is red `NOT COVERED`
-  or `NOT DESIGNED`. All are listed on S-01, and any one of them keeps every sheet at "PRELIMINARY - NOT FOR CONSTRUCTION",
+  or `NOT DESIGNED`. Spans over the default deflection limits are listed too. All are listed on S-01, and any one of them keeps every sheet at "PRELIMINARY - NOT FOR CONSTRUCTION",
   whatever issue status was chosen. "Issued for construction" is the user's statement, not a check by the program.
 - **Title block**: empty fields print as a line to fill in by hand; no name is made up.
 - **Floors and roofs**: beams with the role main/secondary go on floor plans, all other horizontal and sloping members on roof plans. Members
@@ -453,3 +476,41 @@ Corrected because of it (`tests/test_recheck.py`):
   when a pile goes into tension under factored loads and the cap bends upwards;
 - footing bar spacing no longer exceeds its limit when the last space is rounded;
 - AISC welded I-sections use the built-up flange limits with kc (Table B4.1) and phi = 0.90 in shear.
+
+## Second full recheck (2026-12-23)
+Separate programs recomputed what the first recheck had only read, and the output against the results: EN 1993-1-1 and AISC 360-16 members
+(random sections and forces), base plates, anchors and hollow-section joints (rod tension against a linear programme), RC beams, columns, slabs and footings
+from the drawn bars, frame, shell, buckling, P-Delta, wind and deflection, and every number of the calculation sheet, report, drawings and screen.
+
+Corrected because of it (`tests/test_recheck2.py`, `tests/test_recheck3.py`). Results that were on the unsafe side:
+- **Wind on houses and stepped plans**: walls behind a balcony, a post or a setback got no load (default house: 16 kN instead of 60 kN across the
+  ridge, zero net force along it).
+- **Base plates**: two moments at once used the axial load twice; net uplift with a large moment had no bearing edge; Pu above the bearing capacity
+  passed; shear breakout parallel to a near edge; branches pushing on both faces of a hollow section (sidewall buckling).
+- **Footings**: steel column sides taken along the wrong axes; punching and shear under a steel column started at the plate edge; the
+  shear at the top of a pedestal had no lever arm; the footing weight was not reduced in 0.6 D + W; seismic service combinations missing; one pile
+  passed with a moment.
+- **RC columns**: a load between the ends was ignored in the slenderness (C_m); the minimum moment of slender columns was skipped when it was
+  not magnified.
+- **One-way slabs** supported on their short edges were checked for the short span. Effective depth of the inner layer.
+- **Steel**: C_b/C1 of a partial diagram, free cantilevers, 0.93 t of hollow sections (AISC), SS400 above 16 mm, LTB of rectangular hollow
+  sections (F7.4) and flat bars, torsion of thin or EC3 hollow sections, C_m of Table B.3, welded shear area, V + N + M (6.2.10).
+- **Diagrams**: P-Delta moments between the ends lacked N·δ. Different stations between load cases stopped the RC design of some models.
+- **Deflection**: balconies closed by an edge beam and beams carrying a post were taken as supported there.
+- **Loads**: the lost load of a slab edge without a beam was reported as zero; panels that are not rectangles carried the wrong total; ASCE 7 lacked
+  1.2 D + 1.6 L_r + 0.5 W.
+- **Sheets**: EC3 designs printed as AISC; "all items pass" ignored failing or incomplete footings, slabs and stairs; a ratio of 1.004 printed as
+  1.00; drawings did not list deflection failures; members not covered were not red.
+
+- **Tools of PR #32** (recomputed after they were merged): the toe of the retaining wall used 1.7 × the service pressure only, now also the
+  pressure of the factored loads; toe shear on piles left out the water uplift; stem height with a sloping back; a deep key raised the sliding
+  safety without limit. Runway beams used C_b = 1.0 with the wheels on the top flange and 245 MPa above 16 mm. RC columns split at a crane
+  bracket lost their slenderness. The largest solar panel load ignored members that fail from the extra uplift. The foundation load table
+  showed one direction of the earthquake. CHECK ALL had no line for piles, base plates, truss joints and RC walls.
+
+On the safe side before: central-band check of footings, roof area past gable ends, partial phi of columns between tension and compression.
+
+Limits that stay: RC columns are nonsway with k = 1; no pattern live load in the slab FEM; the wind generators of the building and warehouse forms push +X
+only (use the DPT 1311-50 tool); hip ends get no wind; punching perimeters of piles that overlap are checked one by one; S460 uses the buckling
+curves of S235 to S420; hollow-section joint equations, cold-formed rules and the C_b / 1.4 rule for top flange loads were checked against
+secondary sources or own solutions, not the printed standards.
