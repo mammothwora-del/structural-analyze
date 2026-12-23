@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../lib/api";
 import type { Model } from "../lib/types";
 import { useScene, useU } from "../store";
@@ -7,18 +7,34 @@ import { elementColorKey, TYPE_LABELS } from "../three/Members";
 /** Generated models by request, so the picture buttons and repeated previews don't refetch. */
 const cache = new Map<string, Model>();
 
+/** The model of these parameters. One request at a time: while one is running only the newest parameters wait, so quick
+ * edits don't queue up on the server. */
 function useGenerated(params: Record<string, unknown>, delay: number) {
   const key = JSON.stringify(params);
+  const newest = useRef(key), running = useRef(false), mounted = useRef(true);
   const [state, setState] = useState<{ key: string; model: Model | null; error: string | null }>(() => ({ key, model: cache.get(key) ?? null, error: null }));
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   useEffect(() => {
+    newest.current = key;
     if (cache.has(key)) { setState({ key, model: cache.get(key)!, error: null }); return; }
-    let live = true;
-    const t = setTimeout(() => {
-      api.generate(JSON.parse(key))
-        .then((m) => { if (cache.size > 60) cache.clear(); cache.set(key, m); if (live) setState({ key, model: m, error: null }); })
-        .catch((e) => { if (live) setState((s) => ({ key, model: s.model, error: String((e as Error).message) })); });
-    }, delay);
-    return () => { live = false; clearTimeout(t); };
+    const load = async () => {
+      if (running.current) return;                       // the running request looks for newer parameters when it is done
+      running.current = true;
+      for (let k = ""; mounted.current && k !== newest.current;) {
+        k = newest.current;
+        try {
+          const m = cache.get(k) ?? await api.generate(JSON.parse(k));
+          if (cache.size > 60) cache.clear();
+          cache.set(k, m);
+          if (mounted.current) setState({ key: k, model: m, error: null });
+        } catch (e) {
+          if (mounted.current) setState((s) => ({ key: k, model: s.model, error: String((e as Error).message) }));
+        }
+      }
+      running.current = false;
+    };
+    const t = setTimeout(load, delay);
+    return () => clearTimeout(t);
   }, [key, delay]);
   return state;
 }
@@ -40,7 +56,7 @@ interface Props {
 export function GenPreview({ params, view = "iso", compact = false, height = 150 }: Props) {
   const u = useU();
   const c = useScene();
-  const { model, error, key } = useGenerated(params, compact ? 0 : 250);
+  const { model, error, key } = useGenerated(params, compact ? 0 : 120);
   const stale = key !== JSON.stringify(params);
 
   const drawing = useMemo(() => {

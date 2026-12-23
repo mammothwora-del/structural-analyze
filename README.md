@@ -39,7 +39,7 @@ cd frontend
 npm install
 npx vite build
 cd ../backend
-python -m uvicorn structural.api:app --port 8000
+python -m uvicorn structural.api:app --port 8000 --timeout-keep-alive 300
 ```
 
 ### 4. Use it
@@ -175,7 +175,7 @@ Each tool prints a Thai calculation sheet or an Excel file, and lists what it as
   - Spherical **dome**: Schwedler, lamella or ribbed.
   - Joints are rigid and the roof is pinned along the springing line.
   - The app warns that buckling and snap-through are not checked.
-- **Generate panel**: picture buttons for every truss, warehouse roof, vault and dome pattern, plus a live preview.
+- **Generate panel**: picture buttons for every truss, warehouse roof, vault and dome pattern, plus a live preview (one request at a time, always for the newest values).
 - **Verification**:
   - Member forces of every truss type, with and without depth at the supports, are compared against an independent
     2D bar solver.
