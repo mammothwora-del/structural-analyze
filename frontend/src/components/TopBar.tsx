@@ -45,6 +45,7 @@ export function TopBar() {
     Loads: [
       ["Load visualisation", () => set({ mode: "loads", view: "3d" })],
       ["Wind loads, Thai DPT 1311-50…", () => set({ dialog: "wind" }), !model],
+      ["Seismic loads, Thai DPT 1301/1302-61…", () => set({ dialog: "seismic" }), !model],
       ["Load cases", () => set({ bottomTab: "cases" })],
       ["Combinations", () => set({ bottomTab: "combos" })],
     ],
@@ -56,6 +57,12 @@ export function TopBar() {
       ["Typical reinforcement details, all parts (แบบขยายรวม)", () => set({ view: "typical" }), !model]],
     Results: [...MODES.filter((m) => m.needs).map((m) => [m.label, () => set({ mode: m.id, view: "3d" }), !results] as [string, () => void, boolean]),
       ["Dashboard", () => set({ view: "dashboard" }), !results], ["Reactions table", () => set({ bottomTab: "reactions" }), !results], ["Member results table", () => set({ bottomTab: "members" }), !results]],
+    Tools: [
+      ["Purlin design, lip channel (แปเหล็กตัวซี)…", () => set({ dialog: "purlin" })],
+      ["RC retaining wall (กำแพงกันดิน)…", () => set({ dialog: "wall" })],
+      ["Overhead crane runway and column loads (เครนโรงงาน)…", () => set({ dialog: "crane" })],
+      ["Solar panels on this roof, before / after (ติดโซลาร์)…", () => set({ dialog: "solar" }), !model],
+    ],
     Export: [
       ["PDF calculation report…", () => set({ dialog: "report" }), !model],
       ["Structural drawings, A3 (PDF)…", () => set({ dialog: "drawings" }), !model],

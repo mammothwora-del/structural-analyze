@@ -8,6 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 
+from . import crane, purlin, retaining_wall, seismic, solar
 from .analysis import _r, analyze
 from .generator import DEFAULTS, generate as generate_structure
 from .structures import LATTICE_DEFAULTS, SPACE_DEFAULTS, TRUSS_DEFAULTS, WAREHOUSE_DEFAULTS
@@ -16,6 +17,8 @@ from .solver import ModelError
 
 app = FastAPI(title="Structural Analyze API", version="0.1.0")
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
+for _tool in (purlin, retaining_wall, solar, crane, seismic):      # each tool module has its own routes
+    app.include_router(_tool.router)
 
 
 @app.get("/api/health")

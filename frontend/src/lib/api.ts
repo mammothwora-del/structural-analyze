@@ -2,7 +2,7 @@ import type { BoqOptions, BoqResult, ConnectionResult, FootingOptions, FootingRe
 
 const BASE = (import.meta as unknown as { env: Record<string, string> }).env.VITE_API_URL ?? "";
 
-async function post<T>(path: string, body: unknown): Promise<T> {
+export async function post<T>(path: string, body: unknown): Promise<T> {
   const r = await fetch(`${BASE}${path}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
   if (!r.ok) {
     let msg = `${r.status} ${r.statusText}`;
@@ -12,7 +12,7 @@ async function post<T>(path: string, body: unknown): Promise<T> {
   return r.json();
 }
 
-async function postBlob(path: string, body: unknown): Promise<Blob> {
+export async function postBlob(path: string, body: unknown): Promise<Blob> {
   const r = await fetch(`${BASE}${path}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
   if (!r.ok) {
     let msg = `${r.status} ${r.statusText}`;
