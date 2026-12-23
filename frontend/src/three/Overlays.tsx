@@ -8,23 +8,25 @@ import { fmt } from "../lib/display";
 import { footingPressure } from "../lib/footing";
 import { modelBounds } from "../lib/geometry";
 import type { CaseResult, Model, Results, Vec3 } from "../lib/types";
-import { useStore, useU } from "../store";
+import { useScene, useStore, useU } from "../store";
 import { Arrows, type ArrowSpec } from "./Arrows";
 import { usePositions } from "./Members";
 
 const V = (p: number[]) => new THREE.Vector3(p[0], p[1], p[2]);
 
-export function Label({ p, children, color = "#d3dce6", bg = "rgba(11,15,20,0.78)", size = 10.5, side }: { p: THREE.Vector3 | Vec3; children: React.ReactNode; color?: string; bg?: string; size?: number; side?: "left" | "right" }) {
+export function Label({ p, children, color, bg, size = 10.5, side }: { p: THREE.Vector3 | Vec3; children: React.ReactNode; color?: string; bg?: string; size?: number; side?: "left" | "right" }) {
+  const c = useScene();
   const pos = p instanceof THREE.Vector3 ? p : V(p);
   return (
     <Html position={pos} center zIndexRange={[10, 0]} style={{ pointerEvents: "none" }}>
-      <div style={{ color, background: bg, padding: `${size / 10}px ${size / 2}px`, borderRadius: 3, fontSize: size, fontFamily: "JetBrains Mono, monospace", whiteSpace: "nowrap", border: "1px solid rgba(127,147,171,0.25)",
+      <div style={{ color: color ?? c.label, background: bg ?? c.labelBg, padding: `${size / 10}px ${size / 2}px`, borderRadius: 3, fontSize: size, fontFamily: "JetBrains Mono, monospace", whiteSpace: "nowrap", border: `1px solid ${c.labelBorder}`,
         transform: side ? `translateX(calc(${side === "right" ? "" : "-"}50% ${side === "right" ? "+" : "-"} 4px))` : undefined }}>{children}</div>
     </Html>
   );
 }
 
-export function Slabs({ model, opacity = 0.28, color = "#8fa3b8" }: { model: Model; opacity?: number; color?: string }) {
+export function Slabs({ model, opacity = 0.28 }: { model: Model; opacity?: number }) {
+  const sc = useScene();
   const pos = usePositions(model);
   const { hiddenTypes, maxLevel, selection, set } = useStore();
   const geo = useMemo(() => {
@@ -46,14 +48,15 @@ export function Slabs({ model, opacity = 0.28, color = "#8fa3b8" }: { model: Mod
   return (
     <group>
       <mesh geometry={geo.g} renderOrder={1} onClick={(e) => { e.stopPropagation(); const id = geo.owners[e.faceIndex ?? -1]; if (id) set({ selection: { kind: "slab", id }, multi: [] }); }}>
-        <meshStandardMaterial color={color} transparent opacity={opacity} side={THREE.DoubleSide} depthWrite={false} />
+        <meshStandardMaterial color={sc.slab} transparent opacity={opacity} side={THREE.DoubleSide} depthWrite={false} />
       </mesh>
-      {selSlab && <Line points={[...selSlab.corners, selSlab.corners[0]].map((n) => pos.get(n)!)} color="#3fb6ff" lineWidth={3} />}
+      {selSlab && <Line points={[...selSlab.corners, selSlab.corners[0]].map((n) => pos.get(n)!)} color={sc.selected} lineWidth={3} />}
     </group>
   );
 }
 
 export function Footings({ model, results, res, colorBy }: { model: Model; results: Results | null; res: CaseResult | null; colorBy?: "pressure" }) {
+  const c = useScene();
   const pos = usePositions(model);
   const hidden = useStore((s) => s.hiddenTypes.footing);
   const sel = useStore((s) => s.loadSel);
@@ -67,7 +70,7 @@ export function Footings({ model, results, res, colorBy }: { model: Model; resul
         if (!p || s.lateral) return null;
         const f = s.footing;
         const fixed = (s.type ?? "fixed") === "fixed";
-        let color = "#6b7a8c";
+        let color = c.footing;
         if (colorBy === "pressure" && res && f && res.reactions[s.node]) {
           const fp = footingPressure(res.reactions[s.node], f, 25 * f.B * f.L * f.t * dlFactor);
           color = "#" + colorAt(fp.qmax / qa).getHexString();
@@ -82,7 +85,7 @@ export function Footings({ model, results, res, colorBy }: { model: Model; resul
             )}
             <mesh position={[0, 0, -(f?.t ?? 0) - 0.12]} rotation={[Math.PI / 2, 0, 0]}>
               {fixed ? <boxGeometry args={[0.35, 0.12, 0.35]} /> : <coneGeometry args={[0.22, 0.3, 4]} />}
-              <meshStandardMaterial color="#29d17a" emissive="#0c4d2b" />
+              <meshStandardMaterial color={c.support} emissive={c.supportGlow} />
             </mesh>
           </group>
         );
@@ -92,6 +95,7 @@ export function Footings({ model, results, res, colorBy }: { model: Model; resul
 }
 
 export function NodesLayer({ model }: { model: Model }) {
+  const c = useScene();
   const pos = usePositions(model);
   const { selection, set, maxLevel, multi } = useStore();
   const pts = useMemo(() => model.nodes.filter((n) => maxLevel === null || (n.level ?? 0) <= maxLevel), [model, maxLevel]);
@@ -107,7 +111,7 @@ export function NodesLayer({ model }: { model: Model }) {
           } else set({ selection: { kind: "node", id: n.id }, multi: [] });
         }}>
           <sphereGeometry args={[selNodes.has(n.id) ? 0.16 : 0.09, 10, 8]} />
-          <meshBasicMaterial color={selNodes.has(n.id) ? "#3fb6ff" : "#c8d3df"} />
+          <meshBasicMaterial color={selNodes.has(n.id) ? c.selected : c.node} />
         </mesh>
       ))}
     </group>
@@ -117,16 +121,17 @@ export function NodesLayer({ model }: { model: Model }) {
 /** Dimension chain along one direction: a line with ticks at every grid line, each distance written at its middle. */
 function DimChain({ pos, at, dir, z, size, overall }: { pos: number[]; at: number; dir: "x" | "y"; z: number; size: number; overall?: boolean }) {
   const u = useU();
+  const c = useScene();
   const P = (s: number, t: number): Vec3 => (dir === "x" ? [s, t, z] : [t, s, z]);
   const tick = 0.25 * Math.max(1, size);
   const txt = (d: number) => `${+u.c("length", d).toFixed(3)} ${u.u("length")}`;
-  const color = overall ? "#c7d6e6" : "#7fa6c9";
+  const color = overall ? c.dimOverall : c.dim;
   return (
     <group>
       <Line points={[P(pos[0], at), P(pos[pos.length - 1], at)]} color={color} lineWidth={1} />
       {pos.map((s, k) => <Line key={k} points={[P(s, at - tick), P(s, at + tick)]} color={color} lineWidth={1.5} />)}
       {pos.slice(1).map((s, k) => (
-        <Label key={k} p={P((pos[k] + s) / 2, at)} color={overall ? "#ffffff" : "#d8e8f7"} size={10 * size}
+        <Label key={k} p={P((pos[k] + s) / 2, at)} color={overall ? c.dimOverallText : c.dimText} size={10 * size}
           side={dir === "y" && overall ? "left" : undefined}>{txt(s - pos[k])}</Label>
       ))}
     </group>
@@ -147,6 +152,7 @@ function useEdgeOn() {
 
 export function GridLines({ model }: { model: Model }) {
   const { showDims: dims, labelSize } = useStore();
+  const c = useScene();
   const edge = useEdgeOn();
   if (!model.grid) return null;
   const b = modelBounds(model);
@@ -162,14 +168,14 @@ export function GridLines({ model }: { model: Model }) {
     <group>
       {x.map((g) => (
         <group key={"x" + g.name}>
-          <Line points={[[g.pos, y0, z], [g.pos, y1, z]]} color="#3d5168" lineWidth={1} dashed dashSize={0.4} gapSize={0.25} />
-          {!edge.x && <Label p={[g.pos, y0 - 0.6 * k, z]} color="#9fc3e6" size={10.5 * labelSize}>{g.name}</Label>}
+          <Line points={[[g.pos, y0, z], [g.pos, y1, z]]} color={c.grid} lineWidth={1} dashed dashSize={0.4} gapSize={0.25} />
+          {!edge.x && <Label p={[g.pos, y0 - 0.6 * k, z]} color={c.gridName} size={10.5 * labelSize}>{g.name}</Label>}
         </group>
       ))}
       {y.map((g) => (
         <group key={"y" + g.name}>
-          <Line points={[[x0, g.pos, z], [x1, g.pos, z]]} color="#3d5168" lineWidth={1} dashed dashSize={0.4} gapSize={0.25} />
-          {!edge.y && <Label p={[x0 - 0.6 * k, g.pos, z]} color="#9fc3e6" size={10.5 * labelSize}>{g.name}</Label>}
+          <Line points={[[x0, g.pos, z], [x1, g.pos, z]]} color={c.grid} lineWidth={1} dashed dashSize={0.4} gapSize={0.25} />
+          {!edge.y && <Label p={[x0 - 0.6 * k, g.pos, z]} color={c.gridName} size={10.5 * labelSize}>{g.name}</Label>}
         </group>
       ))}
       {dims && !edge.x && xs.length > 1 && <DimChain pos={xs} at={y0 - 1.5 * k} dir="x" z={z} size={labelSize} />}
@@ -185,12 +191,13 @@ export function LoadsLayer({ model, results }: { model: Model; results: Results 
   const u = useU();
   const pos = usePositions(model);
   const { loadSel, animate, showLabels, maxLevel } = useStore();
+  const sc = useScene();
   const factors = factorsFor(model, loadSel);
   const size = modelBounds(model).size;
   const data = useMemo(() => {
     const arrows: ArrowSpec[] = [];
     const labels: { p: THREE.Vector3; text: string; color: string }[] = [];
-    const slabColor = new THREE.Color("#ff9d3b"), nodalColor = new THREE.Color("#ff4d6d"), memberColor = new THREE.Color("#ffd166");
+    const slabColor = new THREE.Color(sc.loadArea), nodalColor = new THREE.Color(sc.loadNodal), memberColor = new THREE.Color(sc.loadLine);
     // area loads: arrow grid on slabs
     const slabQ: Record<string, number> = {};
     for (const l of model.loads) {
@@ -210,7 +217,7 @@ export function LoadsLayer({ model, results }: { model: Model; results: Results 
         const p = c[0].clone().lerp(c[1], u).lerp(c[3].clone().lerp(c[2], u), v);
         arrows.push({ tip: p.clone().add(new THREE.Vector3(0, 0, 0.05)), dir: new THREE.Vector3(0, 0, Math.sign(-q) || -1), length: L, color: slabColor, radius: 0.035 });
       }
-      if (showLabels) labels.push({ p: c[0].clone().lerp(c[2], 0.5).add(new THREE.Vector3(0, 0, L + 0.3)), text: u.w("areaLoad", q), color: "#ffb870" });
+      if (showLabels) labels.push({ p: c[0].clone().lerp(c[2], 0.5).add(new THREE.Vector3(0, 0, L + 0.3)), text: u.w("areaLoad", q), color: sc.labelArea });
     }
     // nodal loads
     const nl = model.loads.filter((l) => l.kind === "nodal" && l.case in factors);
@@ -223,7 +230,7 @@ export function LoadsLayer({ model, results }: { model: Model; results: Results 
       if (maxLevel !== null && lev > maxLevel) continue;
       const len = (0.05 + 0.1 * m / fmax) * size;
       arrows.push({ tip: V(pos.get(l.node!)!), dir: F.clone().normalize(), length: len, color: nodalColor, radius: 0.06 });
-      if (showLabels) labels.push({ p: V(pos.get(l.node!)!).addScaledVector(F.clone().normalize(), -len - 0.3), text: u.w("force", m), color: "#ff8fa3" });
+      if (showLabels) labels.push({ p: V(pos.get(l.node!)!).addScaledVector(F.clone().normalize(), -len - 0.3), text: u.w("force", m), color: sc.labelNodal });
     }
     // user member loads (dist/point)
     for (const l of model.loads) {
@@ -242,11 +249,11 @@ export function LoadsLayer({ model, results }: { model: Model; results: Results 
           const t = k / 6;
           arrows.push({ tip: a.clone().lerp(b, t), dir: dir.clone().multiplyScalar(Math.sign(w[0] || 1)), length: 0.06 * size, color: memberColor, radius: 0.03 });
         }
-        if (showLabels) labels.push({ p: a.clone().lerp(b, 0.5).addScaledVector(dir, -0.08 * size), text: u.w("lineLoad", w[0]), color: "#ffe08a" });
+        if (showLabels) labels.push({ p: a.clone().lerp(b, 0.5).addScaledVector(dir, -0.08 * size), text: u.w("lineLoad", w[0]), color: sc.labelLine });
       }
     }
     return { arrows, labels, sw: !!sw };
-  }, [model, pos, factors, size, showLabels, maxLevel, u.sys]);
+  }, [model, pos, factors, size, showLabels, maxLevel, u.sys, sc]);
   return (
     <group>
       <Arrows arrows={data.arrows} pulse={animate} />
@@ -258,6 +265,7 @@ export function LoadsLayer({ model, results }: { model: Model; results: Results 
 /** Support reactions as arrows (force from support on structure). */
 export function ReactionsLayer({ model, res, labels }: { model: Model; res: CaseResult; labels: boolean }) {
   const u = useU();
+  const c = useScene();
   const pos = usePositions(model);
   const size = modelBounds(model).size;
   const arrows: ArrowSpec[] = [];
@@ -278,7 +286,7 @@ export function ReactionsLayer({ model, res, labels }: { model: Model; res: Case
   return (
     <group>
       <Arrows arrows={arrows} />
-      {lab.map((l, k) => <Label key={k} p={l.p} color="#7ef0b0">{l.text}</Label>)}
+      {lab.map((l, k) => <Label key={k} p={l.p} color={c.labelReaction}>{l.text}</Label>)}
     </group>
   );
 }
@@ -286,6 +294,7 @@ export function ReactionsLayer({ model, res, labels }: { model: Model; res: Case
 /** Soil pressure under footings drawn as a coloured surface (rigid footing, linear pressure). */
 export function FootingPressure({ model, res }: { model: Model; res: CaseResult }) {
   const u = useU();
+  const sc = useScene();
   const pos = usePositions(model);
   const sel = useStore((s) => s.loadSel);
   const showLabels = useStore((s) => s.showLabels);
@@ -324,7 +333,7 @@ export function FootingPressure({ model, res }: { model: Model; res: CaseResult 
         return (
           <group key={s.node}>
             <mesh geometry={g}><meshStandardMaterial vertexColors side={THREE.DoubleSide} /></mesh>
-            {showLabels && <Label p={[p[0], p[1], p[2] - f.t - 0.1 - fp.qmax * hScale - 0.4]} color={fp.uplift ? "#ff7ad9" : "#d3dce6"}>
+            {showLabels && <Label p={[p[0], p[1], p[2] - f.t - 0.1 - fp.qmax * hScale - 0.4]} color={fp.uplift ? sc.labelUplift : sc.label}>
               {u.f("soil", fp.qmax)} / {u.w("soil", fp.qmin)}{fp.uplift ? " ⚠" : ""}
             </Label>}
           </group>

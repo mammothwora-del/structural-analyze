@@ -7,7 +7,7 @@ import { fmt } from "../lib/display";
 import { modelBounds } from "../lib/geometry";
 import { flowSegments, type FlowData, type TraceResult } from "../lib/loadpath";
 import type { CaseResult, Model, Results } from "../lib/types";
-import { useStore, useU } from "../store";
+import { useScene, useStore, useU } from "../store";
 import { Arrows, type ArrowSpec } from "./Arrows";
 import { Label } from "./Overlays";
 import { usePositions, useVisibleElements } from "./Members";
@@ -98,6 +98,7 @@ export function FlowParticles({ model, results, flows, trace }: { model: Model; 
 /** Slab tributary areas (Phase 1 assumption) with arrows toward the receiving beams. */
 export function TributaryPanels({ model, results, highlightSlab }: { model: Model; results: Results; highlightSlab?: string | null }) {
   const u = useU();
+  const sc = useScene();
   const { loadSel, maxLevel, hiddenTypes, showLabels } = useStore();
   const exploded = useStore((s) => s.exploded);
   const factors = factorsFor(model, loadSel);
@@ -129,9 +130,9 @@ export function TributaryPanels({ model, results, highlightSlab }: { model: Mode
       for (const e of t.edges) {
         const load = (q[s.id] ?? 0) * e.tributary_area;
         if (e.tributary_area < 1e-9) continue;
-        // neutral amber tint: lighter = larger share (assumed distribution, not a FEM result)
-        col.set("#5a4326").lerp(new THREE.Color("#f0a14a"), 0.25 + 0.75 * Math.abs(load) / lmax);
-        if (highlightSlab && highlightSlab !== s.id) col.lerp(new THREE.Color("#1b2430"), 0.75);
+        // neutral amber tint: stronger = larger share (assumed distribution, not a FEM result)
+        col.set(sc.tributaryLow).lerp(new THREE.Color(sc.tributaryHigh), 0.25 + 0.75 * Math.abs(load) / lmax);
+        if (highlightSlab && highlightSlab !== s.id) col.lerp(new THREE.Color(sc.fade), 0.75);
         const poly = e.polygon.map((p) => new THREE.Vector3(p[0], p[1], p[2] + dz));
         // fan triangulation (polygons are convex)
         const shrinkC = poly.reduce((a, b) => a.add(b), new THREE.Vector3()).divideScalar(poly.length);
@@ -153,13 +154,13 @@ export function TributaryPanels({ model, results, highlightSlab }: { model: Mode
     g.setAttribute("color", new THREE.Float32BufferAttribute(C, 3));
     g.computeVertexNormals();
     return { geo: g, arrows, labels };
-  }, [model, results, factors, maxLevel, exploded, highlightSlab, showLabels]);
+  }, [model, results, factors, maxLevel, exploded, highlightSlab, showLabels, sc]);
   if (hiddenTypes.slab) return null;
   return (
     <group>
-      <mesh geometry={geo}><meshBasicMaterial vertexColors transparent opacity={0.3} side={THREE.DoubleSide} depthWrite={false} /></mesh>
+      <mesh geometry={geo}><meshBasicMaterial vertexColors transparent opacity={sc.tributaryOpacity} side={THREE.DoubleSide} depthWrite={false} /></mesh>
       <Arrows arrows={arrows} opacity={0.9} />
-      {labels.map((l, k) => <Label key={k} p={l.p} color="#ffd9a0">{l.text}</Label>)}
+      {labels.map((l, k) => <Label key={k} p={l.p} color={sc.labelTributary}>{l.text}</Label>)}
     </group>
   );
 }
@@ -167,6 +168,7 @@ export function TributaryPanels({ model, results, highlightSlab }: { model: Mode
 /** Numeric labels for the load path: traced elements, or top members, and supports. */
 export function PathLabels({ model, results, flows, trace, res }: { model: Model; results: Results; flows: FlowData; trace: TraceResult | null; res: CaseResult }) {
   const u = useU();
+  const c = useScene();
   const pos = usePositions(model);
   const elements = useVisibleElements(model);
   const items = useMemo(() => {
@@ -176,7 +178,7 @@ export function PathLabels({ model, results, flows, trace, res }: { model: Model
     vals.filter(([id]) => vis.has(id)).sort((a, b) => b[1] - a[1]).slice(0, 60).forEach(([id, v]) => {
       const el = model.elements.find((e) => e.id === id)!;
       const p = new THREE.Vector3(...pos.get(el.i)!).lerp(new THREE.Vector3(...pos.get(el.j)!), 0.5);
-      out.push({ p, text: `${id} ${u.w("force", v)}`, color: "#e6edf5" });
+      out.push({ p, text: `${id} ${u.w("force", v)}`, color: c.labelMember });
     });
     const sup = trace ? trace.supports : Object.fromEntries(Object.entries(flows.nodeGround).map(([n, v]) => [`support@${n}`, v]));
     for (const [k, v] of Object.entries(sup)) {
@@ -184,9 +186,9 @@ export function PathLabels({ model, results, flows, trace, res }: { model: Model
       const n = k.slice(8);
       const s = model.supports.find((x) => x.node === n);
       const p = new THREE.Vector3(...pos.get(n)!).add(new THREE.Vector3(0, 0, -(s?.footing?.t ?? 0) - 0.9));
-      out.push({ p, text: `R ${u.w("force", v)}`, color: "#7ef0b0" });
+      out.push({ p, text: `R ${u.w("force", v)}`, color: c.labelReaction });
     }
     return out;
-  }, [model, flows, trace, pos, elements, res]);
+  }, [model, flows, trace, pos, elements, res, c]);
   return <group>{items.map((l, k) => <Label key={k} p={l.p} color={l.color}>{l.text}</Label>)}</group>;
 }

@@ -23,7 +23,7 @@ export function Legend({ display, flows, shellScale }: { display: Display; flows
   }
   const bands = Array.from({ length: BANDS }, (_, k) => BANDS - 1 - k);
   return (
-    <div className="absolute right-2 top-12 w-[212px] max-h-[calc(100%-60px)] overflow-y-auto rounded-md border border-ink-700 bg-ink-900/92 p-2.5 text-[11px] shadow-xl backdrop-blur">
+    <div className="absolute z-20 right-2 top-12 w-[212px] max-h-[calc(100%-60px)] overflow-y-auto rounded-md border border-ink-700 bg-ink-900/92 p-2.5 text-[11px] shadow-xl backdrop-blur">
       <div className="flex items-center justify-between">
         <div className="panel-title">Control Panel</div>
         <span className="tag bg-emerald-500/15 text-emerald-300">FEM</span>

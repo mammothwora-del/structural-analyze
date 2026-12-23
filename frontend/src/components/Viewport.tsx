@@ -8,7 +8,7 @@ import { displayValues } from "../lib/display";
 import { modelBounds } from "../lib/geometry";
 import { computeFlows } from "../lib/loadpath";
 import type { Mode } from "../lib/types";
-import { useStore } from "../store";
+import { useScene, useStore } from "../store";
 import { ForceDiagrams } from "../three/Diagrams";
 import { FlowParticles, PathLabels, TributaryPanels } from "../three/LoadPath";
 import { Members } from "../three/Members";
@@ -59,6 +59,7 @@ function CameraRig({ view, nonce }: { view: ViewName; nonce: number }) {
 
 export function Viewport() {
   const s = useStore();
+  const c = useScene();
   const { model, results, mode, loadSel, forceComp, deformScale, pathDir, trace, ortho, showLabels, selection, colorTransform, shellComp } = s;
   const [cam, setCam] = useState<{ view: ViewName; nonce: number }>({ view: "iso", nonce: 0 });
   const wrap = useRef<HTMLDivElement>(null);
@@ -85,16 +86,18 @@ export function Viewport() {
   const dDisplay = mode === "design" ? (s.designTab === "defl" ? deflDisplay(s.defl) : designDisplay(s.designTab === "rc" ? s.rc : s.steel)) : null;
 
   return (
-    <div ref={wrap} className="relative flex-1 min-h-0 bg-[radial-gradient(ellipse_at_center,_#16202b_0%,_#0b0f14_75%)]">
+    <div ref={wrap} className="relative flex-1 min-h-0 viewport-bg">
       <Canvas dpr={[1, 2]} gl={{ antialias: true, preserveDrawingBuffer: true }} onPointerMissed={() => useStore.setState({ selection: null, multi: [] })}>
         {ortho ? <OrthographicCamera makeDefault near={-1000} far={5000} /> : <PerspectiveCamera makeDefault fov={40} near={0.1} far={5000} />}
         <OrbitControls makeDefault enableDamping dampingFactor={0.12} />
         <CameraRig view={cam.view} nonce={cam.nonce + (ortho ? 1000 : 0)} />
-        <ambientLight intensity={0.55} />
-        <directionalLight position={[-30, -40, 60]} intensity={1.1} />
-        <directionalLight position={[40, 30, 20]} intensity={0.35} />
-        <hemisphereLight args={["#bcd3ff", "#1a1f26", 0.35]} />
+        <ambientLight intensity={c.ambient} />
+        <directionalLight position={[-30, -40, 60]} intensity={c.key} />
+        <directionalLight position={[40, 30, 20]} intensity={c.fill} />
+        <hemisphereLight args={[c.sky, c.ground, 0.35]} />
 
+        {/* the key redraws every layer when the theme changes, since result colours are written into the meshes; the camera stays */}
+        <group key={s.theme}>
         <GridLines model={model} />
         <SelectProbe model={model} />
 
@@ -177,6 +180,7 @@ export function Viewport() {
             <FootingPressure model={model} res={res!} />
           </>
         )}
+        </group>
 
         <GizmoHelper alignment="bottom-left" margin={[64, 64]}>
           <GizmoViewport axisColors={["#ff5a5f", "#3ddc84", "#4ea8ff"]} labelColor="#0b0f14" />
@@ -188,7 +192,7 @@ export function Viewport() {
       <ViewTools onView={setView} wrap={wrap} />
       {showResults && display && <Legend display={display} flows={flows} shellScale={sScale} />}
       {needsResults && !usable && (
-        <div className="absolute inset-x-0 top-16 mx-auto w-fit rounded border border-amber-500/40 bg-amber-500/10 px-4 py-2 text-amber-200 text-xs">
+        <div className="absolute z-20 inset-x-0 top-16 mx-auto w-fit rounded border border-amber-500/40 bg-amber-500/10 px-4 py-2 text-amber-200 text-xs">
           {stale ? "The model changed since the last analysis. Run ANALYZE to update results." : "Run ANALYZE to calculate results for this mode."}
         </div>
       )}
@@ -197,7 +201,7 @@ export function Viewport() {
       {mode === "stability" && <StabilityPanel />}
       {mode === "design" && <DesignPanel model={model} />}
       {bMode && (
-        <div className="absolute left-1/2 -translate-x-1/2 bottom-3 rounded-md border border-ink-700 bg-ink-900/90 px-3 py-1.5 text-[11px] text-ink-300 backdrop-blur">
+        <div className="absolute z-[15] left-1/2 -translate-x-1/2 bottom-3 rounded-md border border-ink-700 bg-ink-900/90 px-3 py-1.5 text-[11px] text-ink-300 backdrop-blur">
           <b className="text-emerald-300">CALCULATED</b> buckling mode {s.bucklingMode + 1}, α<sub>cr</sub> = <b className="text-ink-100 num">{bMode.factor.toFixed(3)}</b>
           <span className="text-ink-600"> | </span>shape scaled for display (a mode has no size); colour = relative amplitude
         </div>
@@ -209,10 +213,10 @@ export function Viewport() {
 function ModeBar() {
   const { mode, set, results } = useStore();
   return (
-    <div className="absolute left-1/2 -translate-x-1/2 top-2 flex gap-0.5 rounded-md border border-ink-700 bg-ink-900/90 p-0.5 backdrop-blur shadow-lg">
+    <div className="absolute z-20 left-[104px] right-2 mx-auto w-fit max-w-[calc(100%-112px)] overflow-x-auto top-2 flex gap-0.5 rounded-md border border-ink-700 bg-ink-900/90 p-0.5 backdrop-blur shadow-lg">
       {MODES.map((m) => (
         <button key={m.id} title={`${m.label} (${m.key})`} onClick={() => set({ mode: m.id })}
-          className={`px-2.5 py-1 rounded text-xs whitespace-nowrap transition-colors ${mode === m.id ? "bg-accent text-ink-950 font-semibold" : "text-ink-300 hover:bg-ink-700"} ${m.needs && !results ? "opacity-50" : ""}`}>
+          className={`px-2.5 max-[1439px]:px-1.5 py-1 rounded text-xs max-[1439px]:text-[11px] whitespace-nowrap transition-colors ${mode === m.id ? "bg-accent text-ink-950 font-semibold" : "text-ink-300 hover:bg-ink-700"} ${m.needs && !results ? "opacity-60" : ""}`}>
           {m.label}
         </button>
       ))}
@@ -227,7 +231,7 @@ function ViewTools({ onView, wrap }: { onView: (v: ViewName) => void; wrap: Reac
     <button title={title} onClick={onClick} className={`w-full px-2 py-1 rounded text-[11px] text-left ${on ? "bg-accent/20 text-accent" : "text-ink-300 hover:bg-ink-700"}`}>{children}</button>
   );
   return (
-    <div className="absolute left-2 top-2 w-[92px] flex flex-col gap-0.5 rounded-md border border-ink-700 bg-ink-900/90 p-1 backdrop-blur">
+    <div className="absolute z-20 left-2 top-2 w-[92px] flex flex-col gap-0.5 rounded-md border border-ink-700 bg-ink-900/90 p-1 backdrop-blur">
       <div className="panel-title px-1 pb-0.5">View</div>
       <B title="Isometric" onClick={() => onView("iso")}>Iso</B>
       <B title="Plan view" onClick={() => onView("top")}>Top</B>
@@ -253,7 +257,7 @@ function ViewTools({ onView, wrap }: { onView: (v: ViewName) => void; wrap: Reac
 function LoadPathBadge() {
   const { trace, set, results } = useStore();
   return (
-    <div className="absolute left-1/2 -translate-x-1/2 bottom-3 flex items-center gap-3 rounded-md border border-ink-700 bg-ink-900/90 px-3 py-1.5 text-[11px] text-ink-300 backdrop-blur">
+    <div className="absolute z-[15] left-1/2 -translate-x-1/2 bottom-3 flex items-center gap-3 rounded-md border border-ink-700 bg-ink-900/90 px-3 py-1.5 text-[11px] text-ink-300 backdrop-blur">
       <span><b className="text-emerald-300">CALCULATED</b> member flows from FEM internal forces</span>
       <span className="text-ink-600">|</span>
       {results?.slab_model === "shell"
@@ -270,11 +274,12 @@ function LoadPathBadge() {
 
 function LoadsInfo() {
   const { model, loadSel, results } = useStore();
+  const sc = useScene();
   if (!model) return null;
   const combo = model.combinations.find((c) => c.id === loadSel);
   const factors = combo ? combo.factors : { [loadSel]: 1 };
   return (
-    <div className="absolute right-2 top-12 w-[230px] rounded-md border border-ink-700 bg-ink-900/92 p-2.5 text-[11px] backdrop-blur">
+    <div className="absolute z-20 right-2 top-12 w-[230px] rounded-md border border-ink-700 bg-ink-900/92 p-2.5 text-[11px] backdrop-blur">
       <div className="panel-title mb-1">Applied loads — {loadSel}</div>
       {Object.entries(factors).map(([c, f]) => {
         const lc = model.load_cases.find((x) => x.id === c);
@@ -287,9 +292,9 @@ function LoadsInfo() {
         );
       })}
       <div className="mt-1.5 space-y-0.5 text-ink-400">
-        <div><span className="inline-block w-2 h-2 rounded-full mr-1" style={{ background: "#ff9d3b" }} />Area loads on slabs (kN/m²)</div>
-        <div><span className="inline-block w-2 h-2 rounded-full mr-1" style={{ background: "#ff4d6d" }} />Nodal / point loads (kN)</div>
-        <div><span className="inline-block w-2 h-2 rounded-full mr-1" style={{ background: "#ffd166" }} />Member line loads (kN/m)</div>
+        <div><span className="inline-block w-2 h-2 rounded-full mr-1" style={{ background: sc.loadArea }} />Area loads on slabs (kN/m²)</div>
+        <div><span className="inline-block w-2 h-2 rounded-full mr-1" style={{ background: sc.loadNodal }} />Nodal / point loads (kN)</div>
+        <div><span className="inline-block w-2 h-2 rounded-full mr-1" style={{ background: sc.loadLine }} />Member line loads (kN/m)</div>
         <div>Turn on Labels to show magnitudes.</div>
       </div>
     </div>

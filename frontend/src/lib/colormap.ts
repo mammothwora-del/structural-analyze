@@ -1,32 +1,20 @@
 import * as THREE from "three";
+import { scene, type Scene } from "./theme";
 
-// Engineering contour scale: blue (low) -> green (moderate) -> yellow (high) -> orange (very high) -> red (critical)
-const STOPS: [number, string][] = [
-  [0.0, "#1b1fa8"],
-  [0.1, "#1446ff"],
-  [0.2, "#0a8cff"],
-  [0.3, "#00c8e6"],
-  [0.4, "#00d68f"],
-  [0.5, "#16d93a"],
-  [0.6, "#9be21d"],
-  [0.7, "#f2e600"],
-  [0.8, "#ffb000"],
-  [0.9, "#ff6a00"],
-  [1.0, "#e0161b"],
-];
-const STOP_COLORS = STOPS.map(([t, c]) => [t, new THREE.Color(c)] as const);
+const stops = new Map<Scene, THREE.Color[]>();
+/** The contour colours of the theme in use (theme.ts), equally spaced over 0..1. */
+function ramp() {
+  const s = scene();
+  if (!stops.has(s)) stops.set(s, s.ramp.map((c) => new THREE.Color(c)));
+  return stops.get(s)!;
+}
 
 export function colorAt(t: number, out = new THREE.Color()): THREE.Color {
   if (!isFinite(t)) t = 0;
-  t = Math.min(1, Math.max(0, t));
-  for (let k = 1; k < STOP_COLORS.length; k++) {
-    const [t1, c1] = STOP_COLORS[k];
-    if (t <= t1) {
-      const [t0, c0] = STOP_COLORS[k - 1];
-      return out.copy(c0).lerp(c1, (t - t0) / (t1 - t0));
-    }
-  }
-  return out.copy(STOP_COLORS[STOP_COLORS.length - 1][1]);
+  const cs = ramp();
+  const x = Math.min(1, Math.max(0, t)) * (cs.length - 1);
+  const k = Math.min(cs.length - 2, Math.floor(x));
+  return out.copy(cs[k]).lerp(cs[k + 1], x - k);
 }
 
 export function cssColorAt(t: number) {
