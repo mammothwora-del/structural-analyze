@@ -278,6 +278,8 @@ def import_dxf(text: str, options: dict | None = None) -> dict:
              "Member types from layer names or direction; sections are DEFAULTS, assign the real ones before using results.",
              f"Supports ({opt['support']}) assumed at the {len(base)} lowest nodes (z = {zmin:.3f} m).",
              "Only self-weight is loaded: add the load cases and loads of the project."]
+    if unit_note:
+        notes.append(unit_note[0].upper() + unit_note[1:] + ".")
     loose = _unsupported(elements, set(base))
     if loose:
         notes.append(f"{len(loose)} member(s) are not connected to any supported part ({', '.join(loose[:8])}"
