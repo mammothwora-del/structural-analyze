@@ -116,6 +116,7 @@ class Sheet:
         self.gx = {round(float(x["pos"]), 6): x["name"] for x in g.get("x", [])}
         self.gy = {round(float(y["pos"]), 6): y["name"] for y in g.get("y", [])}
         self.mats = {**MATERIALS, **(model.get("materials") or {})}
+        self.steel_code = "EIT"
 
     def page(self, desc, t1, t2, body, toc=True):
         self.pages.append((desc, t1, t2, body, toc))
@@ -216,13 +217,13 @@ class Sheet:
 
     # ---------------------------------------------------------------- steel member sheet
     def steel_sheet(self, r):
-        from .steel_design import geometry
+        from .steel_design import design_section, geometry
         e = self.els[r["id"]]
         sec = self.m["sections"][e["section"]]
         mat = self.mats.get(sec.get("material", ""), {})
-        E_ksc, fy_ksc = float(mat.get("E", 200000)) * 1000 * KSC, float(mat.get("fy", 0)) * 1000 * KSC
-        g = geometry(sec)
         prm = r["params"]
+        E_ksc, fy_ksc = float(mat.get("E", 200000)) * 1000 * KSC, float(prm.get("fy") or mat.get("fy", 0)) * 1000 * KSC
+        g = geometry(design_section(sec, self.steel_code))
         ck = {c["id"]: c for c in r["checks"]}
         L = float(prm["L"])
         ni, nj = self.nodes[e["i"]], self.nodes[e["j"]]
@@ -241,7 +242,7 @@ class Sheet:
                        row("ชิ้นส่วนที่วิกฤตในกลุ่มหน้าตัดนี้", "", esc(e["id"]), "", "fem", note=where),
                        *dims,
                        row("พื้นที่หน้าตัด", "A", f(g.A * 1e4), "ตร.ซม."),
-                       row("น้ำหนัก", "w", f(g.A * float(mat.get("density", 77.0)) * KG), "กก./ม."),
+                       row("น้ำหนัก", "w", f(geometry(sec).A * float(mat.get("density", 77.0)) * KG), "กก./ม."),
                        row("รัศมีไจเรชัน แกนหลัก / แกนรอง", "rx / ry", f"{f(g.ry * cm)} / {f(g.rz * cm)}", "ซม."),
                        row("โมดูลัสหน้าตัดยืดหยุ่น แกนหลัก / แกนรอง", "Sx / Sy", f"{f(g.Sy * 1e6, 1)} / {f(g.Sz * 1e6, 1)}", "ลบ.ซม."),
                        row("โมดูลัสหน้าตัดพลาสติก แกนหลัก / แกนรอง", "Zx / Zy", f"{f(g.Zy * 1e6, 1)} / {f(g.Zz * 1e6, 1)}", "ลบ.ซม."),
@@ -295,7 +296,7 @@ class Sheet:
                 if d.get("Mp"):
                     r_ += [row("โมเมนต์พลาสติก Mp = Fy Z", "Mp", f(d["Mp"] * KG, 0), "กก.-ม.")]
                 if d.get("Lp") and d.get("Lr"):
-                    r_ += [row("ระยะ Lp / Lr (F2-5, F2-6)", "Lp / Lr", f"{d['Lp'] * 100:,.0f} / {d['Lr'] * 100:,.0f}", "ซม.")]
+                    r_ += [row("ระยะ Lp / Lr" + (" (F7-12, F7-13)" if g.shape == "box" else " (F2-5, F2-6)"), "Lp / Lr", f"{d['Lp'] * 100:,.0f} / {d['Lr'] * 100:,.0f}", "ซม.")]
                 if d.get("Cb"):
                     r_ += [row("ตัวคูณโมเมนต์ไม่สม่ำเสมอ (จากแผนภาพโมเมนต์)", "Cb", f(d["Cb"]), "", "fem")]
                 mode = th(c["name"].split("(")[-1].rstrip(")")) if "(" in c["name"] else ""
@@ -420,6 +421,7 @@ def build_calcsheet(model: dict, info: dict | None = None, steel_code: str | Non
         from .steel_design import steel_design
         try:
             steel = steel_design(model, steel_code or None, results=res)
+            S.steel_code = steel["code"]
         except (ValueError, KeyError) as exc:
             notes_err.append(f"ออกแบบเหล็กไม่ได้: {exc}")
     if has_conc:
