@@ -396,7 +396,7 @@ def design_column(b, h, forces, fc, fy, fyt, opt, Lu):
         tie = "RB9" if db <= 2.8 else "DB12"
         dt = BARS[tie][0]
         edge = cover + dt + db / 2
-        for nb, nh in column_layouts():
+        for nb, nh in opt.get("column_layouts") or column_layouts():      # a given layout: check of existing bars
             pts = bar_positions(b, h, nb, nh, edge)
             n = len(pts)
             rho = n * ab / Ag
