@@ -5,24 +5,11 @@ import { colorAt, normalize } from "../lib/colormap";
 import type { Display } from "../lib/display";
 import { elementAxes, sectionDims } from "../lib/geometry";
 import type { Element, Model, Results, Vec3 } from "../lib/types";
-import { useStore } from "../store";
+import { useScene, useStore } from "../store";
 import { allPositions } from "../lib/shells";
 import { useDeformAnimation } from "./Shells";
 
-export const TYPE_COLORS: Record<string, string> = {
-  column: "#7fb6dc",
-  main: "#d6a45e",
-  secondary: "#b68fe0",
-  brace: "#6fd3b0",
-  chord: "#e0b25a",
-  web: "#e58f6f",
-  purlin: "#9fb7c9",
-  rafter: "#d98b4a",
-  rib: "#e6c06a",
-  ring: "#8fc3e6",
-  lattice: "#c792ea",
-};
-
+/** Member types; their colours are scene().type[key] (lib/theme.ts). */
 export const TYPE_LABELS: Record<string, string> = {
   column: "Columns", main: "Main beams", secondary: "Secondary beams", brace: "Bracing & ties",
   chord: "Truss chords", web: "Truss webs", purlin: "Purlins & eave struts", rafter: "Rafters",
@@ -66,6 +53,7 @@ interface Props {
 
 /** All frame members merged into one swept-rectangle mesh with per-station vertex colours. */
 export function Members({ model, results, display, deform, colorMode, highlight, highlightMax, opacity = 1 }: Props) {
+  const sc = useScene();
   const elements = useVisibleElements(model);
   const pos = usePositions(model);
   const selection = useStore((s) => s.selection);
@@ -92,16 +80,16 @@ export function Members({ model, results, display, deform, colorMode, highlight,
       const centers: THREE.Vector3[] = xs.map((x) => new THREE.Vector3(...pi).addScaledVector(ex, x));
       const dsp: number[][] = xs.map((_, k) => (deform && st ? (st.disp[k] as number[]).map((v) => v * deform) : [0, 0, 0]));
       const colors: THREE.Color[] = xs.map((_, k) => {
-        if (sel.has(el.id)) return new THREE.Color("#3fb6ff");
+        if (sel.has(el.id)) return new THREE.Color(sc.selected);
         if (highlight) {
           const v = highlight[el.id];
-          if (v === undefined) return new THREE.Color("#2a3442");
+          if (v === undefined) return new THREE.Color(sc.untraced);
           return colorAt(0.15 + 0.85 * (v / (highlightMax || 1)), new THREE.Color());
         }
         if (colorMode === "values" && vals && display) return colorAt(normalize(vals[k], display.scale), new THREE.Color());
-        if (colorMode === "values" && display && !display.res) return new THREE.Color("#3a4656");   // not part of a per-member value set
-        if (colorMode === "neutral") return new THREE.Color("#5b6b7e");
-        return col.set(TYPE_COLORS[elementColorKey(el)]).clone();
+        if (colorMode === "values" && display && !display.res) return new THREE.Color(sc.noValue);   // not part of a per-member value set
+        if (colorMode === "neutral") return new THREE.Color(sc.neutral);
+        return col.set(sc.type[elementColorKey(el)]).clone();
       });
       const start = I.length / 3;
       const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const;
@@ -146,7 +134,7 @@ export function Members({ model, results, display, deform, colorMode, highlight,
     if (deform) { g.morphAttributes.position = [new THREE.Float32BufferAttribute(D, 3)]; g.morphTargetsRelative = true; }
     g.computeBoundingSphere();
     return { geometry: g, triOwner };
-  }, [elements, pos, model, results, display, deform, colorMode, highlight, highlightMax, selection, multi, nodes]);
+  }, [elements, pos, model, results, display, deform, colorMode, highlight, highlightMax, selection, multi, nodes, sc]);
 
   const pick = (faceIndex: number | undefined) => {
     if (faceIndex === undefined) return null;

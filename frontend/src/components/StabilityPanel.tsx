@@ -21,7 +21,7 @@ export function StabilityPanel() {
       <div className="panel-title mb-1">Stability</div>
       <div className="text-ink-400 mb-2">
         Load: <b className="text-ink-200 font-mono">{load}</b> {loadName && <span>– {loadName}</span>}
-        <div className="text-ink-600">Change it with Load in the top bar.{!isCombo && " A factored (ULS) combination is the usual choice."}</div>
+        <div className="text-ink-500">Change it with Load in the top bar.{!isCombo && " A factored (ULS) combination is the usual choice."}</div>
       </div>
 
       <div className="flex items-center gap-1.5 mb-1.5">

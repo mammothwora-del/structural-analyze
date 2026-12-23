@@ -4,7 +4,7 @@ import { colorAt } from "../lib/colormap";
 import { COMP_KIND } from "../lib/display";
 import { modelBounds } from "../lib/geometry";
 import type { CaseResult, ForceComp, Model, Results } from "../lib/types";
-import { useStore, useU } from "../store";
+import { useScene, useStore, useU } from "../store";
 import { Label } from "./Overlays";
 import { usePositions, useVisibleElements } from "./Members";
 
@@ -17,6 +17,7 @@ const OFFSET_AXIS: Record<ForceComp, [number, number]> = { N: [2, 1], Vz: [2, 1]
 
 export function ForceDiagrams({ model, results, res, comp }: { model: Model; results: Results; res: CaseResult; comp: ForceComp }) {
   const u = useU();
+  const c = useScene();
   const elements = useVisibleElements(model);
   const pos = usePositions(model);
   const showLabels = useStore((s) => s.showLabels);
@@ -69,7 +70,7 @@ export function ForceDiagrams({ model, results, res, comp }: { model: Model; res
   return (
     <group>
       <mesh geometry={geo} renderOrder={2}><meshBasicMaterial vertexColors transparent opacity={0.6} side={THREE.DoubleSide} depthWrite={false} /></mesh>
-      <lineSegments geometry={lines} renderOrder={3}><lineBasicMaterial color="#ffffff" /></lineSegments>
+      <lineSegments geometry={lines} renderOrder={3}><lineBasicMaterial color={c.diagramLine} /></lineSegments>
       {labels.map((l, k) => <Label key={k} p={l.p}>{l.text}</Label>)}
     </group>
   );

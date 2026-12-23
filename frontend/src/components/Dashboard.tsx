@@ -111,7 +111,7 @@ export function Dashboard() {
         </div>
         <div className="rounded-lg border border-ink-700 bg-ink-850 p-3 max-h-[340px] overflow-y-auto">
           <div className="panel-title mb-2">Support reactions Rz</div>
-          <HBar rows={data.reactions} kind="force" color="#3fb6ff" />
+          <HBar rows={data.reactions} kind="force" color="rgb(var(--accent))" />
         </div>
       </div>
       <div className="rounded-lg border border-ink-700 bg-ink-850 p-3 mt-3">

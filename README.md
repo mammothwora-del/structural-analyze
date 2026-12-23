@@ -68,6 +68,7 @@ Run the solver tests: `cd backend && python -m pytest -q`
 - Material library (concrete C25/30–C40/50, steel S275/S355/A992), rectangular / I / circular / general sections with computed A, Iy, Iz, J.
 - Edit: assign sections (single or multi-select), delete members, add a member between two nodes, change supports, undo. Save/open the model as JSON.
 - Viewport: orbit, pan, zoom, perspective/orthographic, Iso/Top/Front/Right views, section cut by level, exploded view, hide/show component types, isolate, fullscreen.
+- Light and dark screen: the sun / moon switch in the top bar. The choice is remembered in the browser. It covers panels, tables, dialogs, the 3D view and the result colours (same values and same order of colours in both). Colours are defined in `frontend/tailwind.config.js` (classes) and `frontend/src/lib/theme.ts` (3D view).
 
 **Loads**
 - Load cases: DL (self-weight of members and slabs), SDL, LL, wind (simplified net facade pressure) and seismic (equivalent lateral force with a user coefficient).

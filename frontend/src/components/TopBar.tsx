@@ -21,6 +21,24 @@ function exportCsv() {
   download(`results_${loadSel}.csv`, lines.join("\n"), "text/csv");
 }
 
+const SUN = "M12 7.5a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9ZM12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8";
+const MOON = "M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z";
+
+/** Light or dark screen; the choice is kept in this browser. */
+function ThemeSwitch() {
+  const { theme, setTheme } = useStore();
+  return (
+    <div role="group" aria-label="Screen colours" className="ml-2 flex shrink-0 rounded border border-ink-700 overflow-hidden">
+      {([["light", "Light mode", SUN], ["dark", "Dark mode", MOON]] as const).map(([t, label, d]) => (
+        <button key={t} title={label} aria-label={label} aria-pressed={theme === t} onClick={() => setTheme(t)}
+          className={`px-1.5 py-1 ${theme === t ? "bg-ink-700 text-ink-100" : "text-ink-400 hover:bg-ink-800"}`}>
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d={d} /></svg>
+        </button>
+      ))}
+    </div>
+  );
+}
+
 export function TopBar() {
   const s = useStore();
   const { model, results, loadSel, set, analyze, busy, view, resultsStale, backendOk } = s;
@@ -68,14 +86,14 @@ export function TopBar() {
   const options = model ? [...model.load_cases.map((c) => ({ id: c.id, label: `${c.id} – ${c.name}`, grp: "Load cases" })), ...model.combinations.map((c) => ({ id: c.id, label: `${c.id} – ${c.name}`, grp: "Combinations" })),
     ...Object.keys(results?.cases ?? {}).filter((k) => k.startsWith("PD:")).map((k) => ({ id: k, label: `${k.slice(3)} – P-Delta (2nd order)`, grp: "P-Delta results" }))] : [];
   return (
-    <header className="h-11 shrink-0 flex items-center gap-1 border-b border-ink-800 bg-ink-900 px-3" onMouseLeave={() => setOpen(null)}>
-      <div className="flex items-center gap-2 mr-3">
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M3 21h18M5 21V9l7-5 7 5v12M9 21v-6h6v6" stroke="#3fb6ff" strokeWidth="1.8" strokeLinejoin="round" /></svg>
+    <header className="h-11 shrink-0 flex items-center gap-1 border-b border-ink-800 bg-ink-900 px-3 whitespace-nowrap" onMouseLeave={() => setOpen(null)}>
+      <div className="flex shrink-0 items-center gap-2 mr-3">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M3 21h18M5 21V9l7-5 7 5v12M9 21v-6h6v6" className="stroke-accent" strokeWidth="1.8" strokeLinejoin="round" /></svg>
         <div className="leading-tight"><div className="font-semibold text-[13px]">Structural Analyze</div><div className="text-[10px] text-ink-400">3D frame FEM · load path</div></div>
       </div>
       {Object.entries(menus).map(([name, items]) => (
         <div key={name} className="relative">
-          <button className={`px-2.5 py-1 rounded text-xs ${open === name ? "bg-ink-700" : "hover:bg-ink-800"} text-ink-300`} onClick={() => setOpen(open === name ? null : name)} onMouseEnter={() => open && setOpen(name)}>{name}</button>
+          <button className={`px-2.5 max-[1359px]:px-1.5 py-1 rounded text-xs ${open === name ? "bg-ink-700" : "hover:bg-ink-800"} text-ink-300`} onClick={() => setOpen(open === name ? null : name)} onMouseEnter={() => open && setOpen(name)}>{name}</button>
           {open === name && (
             <div className="absolute left-0 top-full z-50 mt-0.5 min-w-[220px] rounded-md border border-ink-700 bg-ink-850 py-1 shadow-2xl">
               {items.map(([label, fn, dis]) => (
@@ -94,33 +112,34 @@ export function TopBar() {
       <div className="flex-1" />
       {model && (
         <>
-          <span className="text-[11px] text-ink-400">Units</span>
-          <select className="input !w-40" value={s.units} onChange={(e) => { const v = e.target.value as UnitSystem; try { localStorage.setItem("units", v); } catch { /* ignore */ } set({ units: v }); }}>
+          <span className="text-[11px] text-ink-400 max-[1359px]:hidden">Units</span>
+          <select className="input !w-40 min-w-[84px]" value={s.units} onChange={(e) => { const v = e.target.value as UnitSystem; try { localStorage.setItem("units", v); } catch { /* ignore */ } set({ units: v }); }}>
             {(Object.keys(SYSTEM_LABEL) as UnitSystem[]).map((k) => <option key={k} value={k}>{SYSTEM_LABEL[k]}</option>)}
           </select>
           <span className="text-[11px] text-ink-400 ml-2">Load</span>
-          <select className="input !w-52" value={loadSel} onChange={(e) => set({ loadSel: e.target.value, trace: null })}>
+          <select className="input !w-52 min-w-[110px]" value={loadSel} onChange={(e) => set({ loadSel: e.target.value, trace: null })}>
             {["Load cases", "Combinations", "P-Delta results"].filter((g) => options.some((o) => o.grp === g)).map((g) => (
               <optgroup key={g} label={g}>{options.filter((o) => o.grp === g).map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}</optgroup>
             ))}
           </select>
-          <div className="ml-2 flex rounded border border-ink-700 overflow-hidden">
+          <div className="ml-2 flex shrink-0 rounded border border-ink-700 overflow-hidden">
             {(["3d", "dashboard", "typical"] as const).map((v) => (
               <button key={v} onClick={() => set({ view: v })} className={`px-2.5 py-1 text-xs ${view === v ? "bg-ink-700 text-ink-200" : "text-ink-400 hover:bg-ink-800"}`}>{v === "3d" ? "3D View" : v === "dashboard" ? "Dashboard" : "Typical"}</button>
             ))}
           </div>
         </>
       )}
-      <button className="btn-primary ml-2 flex items-center gap-1.5" disabled={!model || busy} onClick={() => analyze()}>
+      <ThemeSwitch />
+      <button className="btn-primary shrink-0 ml-2 flex items-center gap-1.5" disabled={!model || busy} onClick={() => analyze()}>
         {busy ? <span className="inline-block h-3 w-3 animate-spin rounded-full border-2 border-ink-950 border-t-transparent" /> : <span>▶</span>}
         ANALYZE
       </button>
       {results && (
-        <span className={`ml-1 tag ${resultsStale ? "bg-amber-500/15 text-amber-300" : results.ok ? "bg-emerald-500/15 text-emerald-300" : "bg-red-500/15 text-red-300"}`}>
+        <span className={`ml-1 shrink-0 tag ${resultsStale ? "bg-amber-500/15 text-amber-300" : results.ok ? "bg-emerald-500/15 text-emerald-300" : "bg-red-500/15 text-red-300"}`}>
           {resultsStale ? "STALE" : results.ok ? "SOLVED" : "UNSTABLE"}
         </span>
       )}
-      <span title={backendOk ? "Solver backend connected" : "Solver backend not reachable"} className={`ml-2 h-2 w-2 rounded-full ${backendOk ? "bg-emerald-400" : backendOk === false ? "bg-red-500" : "bg-ink-600"}`} />
+      <span title={backendOk ? "Solver backend connected" : "Solver backend not reachable"} className={`ml-2 h-2 w-2 shrink-0 rounded-full ${backendOk ? "bg-emerald-400" : backendOk === false ? "bg-red-500" : "bg-ink-600"}`} />
     </header>
   );
 }
