@@ -326,10 +326,10 @@ columns, such as a warehouse, a portal frame or a low building.
 - **Load cases:** 4 directions × 2 internal pressures = 8 cases (16 with "all corners"). The old simplified wind
   case is replaced. The TH2 / TH3 combinations (or the EN / ASCE wind combinations) are made once per wind case.
   The deflection check takes each wind case × (serviceability ÷ strength pressure), 0.75 for normal importance.
-- **How the pressures reach the frame (ASSUMED):** walls span horizontally to the columns in the wall plane
-  (tributary width), and roof sheeting spans to the purlins (half the distance to the neighbours along the slope,
+- **How the pressures reach the frame (ASSUMED):** walls span horizontally, storey by storey, to the outermost columns
+  (tributary width; stepped plans, balconies and porches included), and roof sheeting spans to the purlins (half the distance to the neighbours along the slope,
   normal to the roof). The gable triangle above the eave is lumped at the end-frame roof nodes. A flat roof with slab
-  panels gets area loads. Check the resultants in the dialog against your own estimate.
+  panels gets area loads. Hip ends (faces that slope along the ridge) get no wind; the summary says so. Check the resultants in the dialog against your own estimate.
 - **Scope:** h ≤ 23 m and h/Ds < 1, otherwise refused (use the detailed procedure). Not included: cladding pressures
   (Figures ข.2, ข.3), hills, dynamic effects, canopies and open structures, and special multi-span coefficients (the
   windward roof zone runs from the windward eave to the first ridge).
