@@ -99,7 +99,7 @@ export function SectionEditor({ model, value, onSave, onCancel, saveLabel = "Sav
             {fromCat?.source === "nominal"
               ? "Nominal size: properties calculated from the dimensions without root radii (slightly below the supplier's table)."
               : "Sizes from the supplier's tables use the table's area, inertia and section moduli."}
-            {fam === "LC" && <span className="text-amber-400"> Lip channels are cold-formed: used in the analysis, but no steel design check is done for them.</span>}
+            {fam === "LC" && <span className="text-amber-400"> Lip channels are cold-formed: checked to AISI S100-16 with the AISC and Thai EIT codes, not covered with EN 1993.</span>}
             {fam === "L" && " Angles are analysed and checked about their principal axes (local y = major axis)."}
           </div>
         </>
