@@ -198,8 +198,8 @@ segments changed the first three buckling factors and the P-Delta amplification 
   heel: x0 = √2 (c − t/2). Set the member roll so that local y is the u axis.
 * Channels and angles are singly symmetric about the major axis, so flexural-torsional buckling (AISC E4-3) couples
   torsion with major-axis buckling.
-* Lip channel (`shape: lipchannel`, h, b, c, t): properties from the table (or square-cornered plates); no design
-  rules (not covered).
+* Lip channel (`shape: lipchannel`, h, b, c, t): properties from the table (or square-cornered plates) in the analysis.
+  AISC and EIT designs check it to AISI S100-16 LRFD (`coldformed.py`, see `docs/tools/purlin.md`); EN 1993: not covered.
 * EN 1993 class: the worst class over all stations and combinations, ignoring actions below 1 % of the resistance.
 * Member checks use the largest moments along the member with C_m from Table B.3 (linear moment: 0.6 + 0.4ψ ≥ 0.4;
   span moment governing: 1.0, conservative). Cross-section checks are made at every station.
@@ -207,7 +207,7 @@ segments changed the first three buckling factors and the P-Delta amplification 
 ## Suggested steel sizes (`structural/steel_sizing.py`)
 * A group is a section id. Every member of the group gets the same size, and the group's worst member governs.
 * Candidates are standard sizes of the chosen family, lightest first, from `steel_catalog.py`. "Same shape" means:
-  I to H + I-beam, channel to C, angle to L, box to SHS + RHS, pipe to CHS (lip channels are never picked). The first candidate passes when every member of the group meets the target
+  I to H + I-beam, channel to C, angle to L, box to SHS + RHS, pipe to CHS, lip channel to LC (not with EN 1993). The first candidate passes when every member of the group meets the target
   utilisation with the current forces and, if asked, KL/r ≤ 200 (members ever in compression) or L/r ≤ 300 (members
   only in tension).
 * Repeat: analyse, size every group, until no group changes (at most 6 passes). A group that returns to a size it had

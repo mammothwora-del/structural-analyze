@@ -46,7 +46,7 @@ TH_TERMS = [
     ("Axial + bending interaction", "ปฏิสัมพันธ์แรงตามแกน-โมเมนต์ H1"), ("Major-axis bending", "โมเมนต์แกนหลัก"),
     ("Minor-axis bending", "โมเมนต์แกนรอง"), ("Compression", "แรงอัด"), ("Tension", "แรงดึง"), ("Shear", "แรงเฉือน"),
     ("Flexure", "โมเมนต์ดัด"), ("Bending", "โมเมนต์ดัด"), ("Torsion", "แรงบิด"), ("ties, 2 legs", "เหล็กปลอก 2 ขา"),
-    ("stirrups", "เหล็กปลอก"), ("Slenderness", "ความชะลูด"),
+    ("stirrups", "เหล็กปลอก"), ("Slenderness", "ความชะลูด"), ("distortional buckling", "การโก่งเดาะบิดเบี้ยวของปีก"),
 ]
 
 
@@ -220,6 +220,9 @@ class Sheet:
         e = self.els[r["id"]]
         sec = self.m["sections"][e["section"]]
         mat = self.mats.get(sec.get("material", ""), {})
+        if sec.get("shape") == "lipchannel":
+            from .calcsheet_coldformed import lipchannel_sheet
+            return lipchannel_sheet(self, r, e, sec, mat)
         E_ksc, fy_ksc = float(mat.get("E", 200000)) * 1000 * KSC, float(mat.get("fy", 0)) * 1000 * KSC
         g = geometry(sec)
         prm = r["params"]
@@ -643,8 +646,10 @@ def build_calcsheet(model: dict, info: dict | None = None, steel_code: str | Non
         for s, r in sorted(g_steel.items(), key=lambda kv: (S.els[kv[1]["id"]]["type"] != "column", -kv[1]["util"])):
             nm = f"{member_name(S.els[r['id']])} {s}"
             a, b = S.steel_sheet(r)
-            S.page(nm, f"รายการคำนวณออกแบบ{nm}", f"Steel member {s} (AISC 360-16 LRFD)", a)
-            S.page(nm + " (ต่อ)", f"รายการคำนวณออกแบบ{nm} (ต่อ)", f"Steel member {s} (AISC 360-16 LRFD)", b, toc=False)
+            cold = model["sections"][S.els[r["id"]]["section"]].get("shape") == "lipchannel"
+            en = f"Steel member {s} ({'AISI S100-16' if cold else 'AISC 360-16'} LRFD)"
+            S.page(nm, f"รายการคำนวณออกแบบ{nm}", en, a)
+            S.page(nm + " (ต่อ)", f"รายการคำนวณออกแบบ{nm} (ต่อ)", en, b, toc=False)
         for s, r in sorted(g_rc.items(), key=lambda kv: -kv[1]["util"]):
             nm = f"{member_name(S.els[r['id']])} คสล. {s}"
             S.page(nm, f"รายการคำนวณออกแบบ{nm}", f"RC member {s} ({esc(rc.get('code_name') or '')})", S.rc_sheet(r))
