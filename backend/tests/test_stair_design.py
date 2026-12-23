@@ -59,10 +59,16 @@ def test_house_stair(house):
     rb = g["rebar"]["bot"]
     a = rb["As"] * g["fy"] / (0.85 * g["fc"] * 100)
     assert fx["capacity"] == pytest.approx(PHI_B * rb["As"] * g["fy"] * (rb["d"] - a / 2) / 100 / KGF_PER_KN)
-    # 15 cm waist on a 3.8 m clear span is below the ACI table minimum (simply supported one-way slab)
+    # the ACI table minimum of a 3.8 m clear span (simply supported one-way slab) is 18.4 cm: the default 20 cm waist passes
     th_chk = next(k for k in g["checks"] if k["id"] == "thickness")
-    assert th_chk["demand"] == pytest.approx(380 / 20 * (0.4 + 4000 / 7030), rel=1e-3) and th_chk["ratio"] > 1
+    assert th_chk["demand"] == pytest.approx(380 / 20 * (0.4 + 4000 / 7030), rel=1e-3) and th_chk["ratio"] == pytest.approx(18.41 / 20, rel=1e-3)
     assert "<svg" in g["figures"]["up"] and "<svg" in g["figures"]["down"]
+
+
+def test_thin_waist_fails():
+    m = generate_house({"stair_thickness": 0.15})
+    g = stair_design(m)["groups"][0]
+    assert g["status"] == "fail" and next(k for k in g["checks"] if k["id"] == "thickness")["ratio"] == pytest.approx(18.41 / 15, rel=1e-3)
 
 
 def test_fem_option_and_api(house):

@@ -84,7 +84,7 @@ def test_drawing_shows_the_designed_bars(building):
 
 
 def test_house_sheet_marks_failing_types():
-    m = generate_house({})
+    m = generate_house({"stair_thickness": 0.15})
     ds = design_all(m)
     ty = typical_sheet(m, ds["rc"], ds["fdn"], ds["sdn"], ds["stn"], ds["errors"])
     assert [c["key"] for c in ty["categories"]] == ["footings", "columns", "beams", "slabs", "stairs"] and not ty["errors"]

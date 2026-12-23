@@ -598,11 +598,11 @@ function HouseGen() {
   const { p, setP, num, u } = useSI({
     x: [4, 4, 3.5], y: [4, 3, 4], h: [3, 3], footing_depth: 1.5, ground_slab: "suspended",
     roof_type: "hip", lower_roof_type: "shed", roof_pitch: 30, overhang: 1.0, rafter_spacing: 1.0, purlin_spacing: 1.0, ridge: "auto",
-    colB: 0.2, colH: 0.2, bB: 0.2, bH: 0.4, gbB: 0.2, gbH: 0.4, mat: "TH-fc240", slab: 0.1,
+    colB: 0.2, colH: 0.2, bB: 0.2, bH: 0.4, gbB: 0.2, gbH: 0.5, stB: 0.2, stH: 0.5, mat: "TH-fc240", slab: 0.1,
     rH: 0.1, rB: 0.05, rT: 0.0023, hH: 0.15, hB: 0.05, hT: 0.0032, gH: 0.1, gB: 0.1, gT: 0.0032, pH: 0.1, pB: 0.1, pT: 0.0032, uH: 0.05, uB: 0.05, uT: 0.0023,
     sdl: 100 * KGM2, ll: 150 * KGM2, bll: 150 * KGM2, rsdl: 70 * KGM2, rll: 30 * KGM2, frll: 100 * KGM2, wall: 180 * KGM2, walls_on: "perimeter",
-    support: "fixed", fB: 1.2, fT: 0.4, qa: 100, wind: 0.5, cs: 0, standard: "TH", slabModel: "shell", mesh: 0.5, grade: true, floating: "",
-    stairs: "auto", stairT: 0.15, sll: 300 * KGM2, maxSpan: 4.5, sbB: 0.2, sbH: 0.3, secLines: "", wallLines: "", csdl: 50 * KGM2, cll: 100 * KGM2,
+    support: "fixed", fB: 1.2, fT: 0.45, qa: 100, wind: 0.5, cs: 0, standard: "TH", slabModel: "shell", mesh: 0.5, grade: true, floating: "",
+    stairs: "auto", stairT: 0.2, sll: 300 * KGM2, maxSpan: 4.5, sbB: 0.2, sbH: 0.3, secLines: "", wallLines: "", csdl: 50 * KGM2, cll: 100 * KGM2,
   });
   const nx = p.x.length, ny = p.y.length, ns = p.h.length;
   const [rawMaps, setMaps] = useState<string[][]>([["###", "o##", "###"], ["##.", "o#.", "##."]]);
@@ -633,7 +633,7 @@ function HouseGen() {
     secondary_beams: specs(p.secLines), inner_walls: specs(p.wallLines), secondary_beam: { shape: "rect", b: p.sbB, h: p.sbH, material: p.mat },
     canopy_sdl: p.csdl, canopy_live_load: p.cll,
     column: { shape: "rect", b: p.colB, h: p.colH, material: p.mat }, beam: { shape: "rect", b: p.bB, h: p.bH, material: p.mat },
-    ground_beam: { shape: "rect", b: p.gbB, h: p.gbH, material: p.mat },
+    ground_beam: { shape: "rect", b: p.gbB, h: p.gbH, material: p.mat }, stair_beam: { shape: "rect", b: p.stB, h: p.stH, material: p.mat },
     rafter: box(p.rH, p.rB, p.rT), hip: box(p.hH, p.hB, p.hT), ridge_beam: box(p.gH, p.gB, p.gT), post: box(p.pH, p.pB, p.pT), purlin: box(p.uH, p.uB, p.uT),
     slab_thickness: p.slab, sdl: p.sdl, live_load: p.ll, balcony_live_load: p.bll, roof_sdl: p.rsdl, roof_live_load: p.rll, flat_roof_live_load: p.frll,
     wall_load: p.wall, walls_on: p.walls_on, support: p.support, footing: { B: p.fB, L: p.fB, t: p.fT }, allowable_bearing: p.qa,
@@ -735,6 +735,7 @@ function HouseGen() {
         <F label="Column b">{num("colB", "dim")}</F><F label="Column h">{num("colH", "dim")}</F>
         <F label="Beam b">{num("bB", "dim")}</F><F label="Beam h">{num("bH", "dim")}</F>
         <F label="Ground beam b">{num("gbB", "dim")}</F><F label="Ground beam h">{num("gbH", "dim")}</F>
+        <F label="Stair landing beam b">{num("stB", "dim")}</F><F label="Stair landing beam h">{num("stH", "dim")}</F>
         <F label="Secondary beam b">{num("sbB", "dim")}</F><F label="Secondary beam h">{num("sbH", "dim")}</F>
         <F label="Slab t">{num("slab", "dim")}</F>
         <F label="Slab analysis"><select className="input" value={p.slabModel} onChange={(e) => setP({ ...p, slabModel: e.target.value })}><option value="shell">Shell FEM</option><option value="tributary">Tributary (45°)</option></select></F>
