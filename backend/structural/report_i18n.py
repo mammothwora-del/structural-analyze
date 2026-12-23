@@ -202,6 +202,16 @@ TH: dict[str, str] = {
     "Steel by member type": "น้ำหนักเหล็กตามประเภทองค์อาคาร",
     "Member type": "ประเภทองค์อาคาร",
     "Quantity notes": "หมายเหตุปริมาณวัสดุ",
+    "Reinforced concrete work": "งานโครงสร้างคอนกรีตเสริมเหล็ก (คสล.)",
+    "Work": "งาน",
+    "Concrete (m³)": "คอนกรีต (ลบ.ม.)",
+    "Formwork (m²)": "ไม้แบบ (ตร.ม.)",
+    "Bars (kg)": "เหล็กเสริม (กก.)",
+    "Bar": "ขนาดเหล็ก",
+    "Allowance (%)": "เผื่อ (%)",
+    "10 m bars": "จำนวนเส้น 10 ม.",
+    "Bars not in the totals (failing or not designed), {kg} kg provisional:": "เหล็กที่ยังไม่รวมในยอด (ไม่ผ่านหรือยังไม่ได้ออกแบบ) เบื้องต้น {kg} กก.:",
+    "Parts that fail or are not designed, {kg} kg provisional:": "ส่วนที่ไม่ผ่านหรือยังไม่ได้ออกแบบ เบื้องต้น {kg} กก.:",
     # wind
     "Wind loads: DPT 1311-50, low-rise method": "แรงลม: มยผ. 1311-50 วิธีสำหรับอาคารเตี้ย",
     "WIND_PARAMS": "พื้นที่ความเร็วลมกลุ่ม {zone} สภาพภูมิประเทศแบบ {exp} หน่วยแรงลมภายในกรณี {cat}: V = {V} ม./วินาที, q = {q} kN/m², "

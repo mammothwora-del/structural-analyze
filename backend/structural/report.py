@@ -718,11 +718,14 @@ def _build(model, include, steel_code, rc_options, image_png, stability_load, pr
     if inc["boq"]:
         from .boq import quantities
         try:
-            qb = quantities(model, boq_opt)
+            if boq_opt.get("rc"):
+                boq_opt = {**boq_opt, "rc": {**boq_opt["rc"], "rc_options": rc_options or {}}}
+            done = ds if typ else {"rc": rc, "fdn": fdn, "sdn": sdn, "stn": stn}
+            qb = quantities(model, boq_opt, {**{k: done[k] for k in ("rc", "fdn", "sdn", "stn")}, "results": res})
         except (ValueError, KeyError) as exc:
             qb = None
             errors.append(tr("Quantities could not be calculated: {e}", e=exc))
-        if qb and qb["rows"]:
+        if qb and (qb["rows"] or qb["rc"]):
             cur = qb["currency"]
             d.story.append(PageBreak())
             d.h1(tr("Quantities and cost"), "CALCULATED")
@@ -749,13 +752,43 @@ def _build(model, include, steel_code, rc_options, image_png, stability_load, pr
                     rows.append([x["section"], Paragraph(_esc(x["description"]), st["cell"]), str(x["n"]), _f(x["length"], 1),
                                  _f(x["volume"], 2), _f(x["cost"], 0) if x["cost"] is not None else "–"])
                 d.add(_table(rows, widths=[18 * mm, 50 * mm, 18 * mm, 22 * mm, 24 * mm, 26 * mm], align_right_from=2))
+            if qb["rc"]:
+                rq, th = qb["rc"], _th()
+                d.h2(tr("Reinforced concrete work"))
+                rows = [[tr(h) for h in ("Work", "Concrete (m³)", "Formwork (m²)", "Bars (kg)")] + [tr("Cost ({c})", c=cur)]]
+                for c in rq["categories"]:
+                    if c["concrete"] or c["formwork"] or c["rebar"]:
+                        rows.append([Paragraph(_esc(c["title_th"] if th else c["title"]), st["cell"]), _f(c["concrete"], 2), _f(c["formwork"], 1),
+                                     _f(c["rebar"], 0) if c["rebar"] else "–", _f(c["cost"], 0) if c["cost"] is not None else "–"])
+                t = rq["totals"]
+                rows.append([tr("Total"), _f(t["concrete"], 2), _f(t["formwork"], 1), _f(t["rebar"], 0), _f(t["cost"], 0) if t["cost"] is not None else "–"])
+                last = [("FONT", (0, len(rows) - 1), (-1, len(rows) - 1), _FB(), 7.5 if th else 7)]
+                d.add(_table(rows, widths=[62 * mm, 26 * mm, 26 * mm, 24 * mm, 28 * mm], align_right_from=1, styles_extra=last))
+                rest = [i for i in rq["items"] if i["cat"] in ("ground", "misc")]
+                if rest:
+                    d.gap()
+                    d.p("; ".join(f"{i['name_th'] if th else i['name']}: {_f(i['qty'], 0 if i['key'] == 'pile' else 2)} "
+                                  f"{i['unit'] if th else {'ต้น': 'no.', 'ลบ.ม.': 'm³', 'กก.': 'kg'}.get(i['unit'], i['unit'])}" for i in rest))
+                if rq["bars"]:
+                    rows = [[tr(h) for h in ("Bar", "kg/m", "Length (m)", "Mass (kg)", "Allowance (%)", "With allowance (kg)", "10 m bars")]]
+                    for b in rq["bars"]:
+                        rows.append([b["bar"], _f(b["kg_per_m"], 3), _f(b["length"], 0), _f(b["kg"], 0), _f(b["allow"], 1), _f(b["kg_total"], 0), str(b["stock"])])
+                    d.add(_table(rows, widths=[18 * mm, 18 * mm, 24 * mm, 24 * mm, 24 * mm, 32 * mm, 24 * mm], align_right_from=1))
+                d.gap()
+                if rq["missing"]:
+                    d.p(tr("Bars not in the totals (failing or not designed), {kg} kg provisional:" if not rq["options"]["include_failing"] else
+                           "Parts that fail or are not designed, {kg} kg provisional:",
+                           kg=_f(sum(x.get("kg") or 0 for x in rq["missing"]), 0)), "muted")
+                    d.bullets([f"{x['type']} ({len(set(x['ids']))}): {x['reason']}" for x in rq["missing"]])
+                d.bullets(rq["notes_th"] if th else rq["notes"])
             if qb["by_type"]:
                 d.h2(tr("Steel by member type"))
                 rows = [[tr("Member type"), tr("Length (m)"), tr("Mass (kg)")]] + [
                     [t["role"], _f(t["length"], 1), _f(t["mass"], 0)] for t in qb["by_type"]]
                 d.add(_table(rows, widths=[40 * mm, 25 * mm, 25 * mm], align_right_from=1))
-            d.h2(tr("Quantity notes"), "ASSUMED")
-            d.bullets(qb["notes"])
+            if qb["notes"]:
+                d.h2(tr("Quantity notes"), "ASSUMED")
+                d.bullets(qb["notes"])
 
     # ------------------------------------------------------------------ closing
     d.h1(tr("Limitations"))
