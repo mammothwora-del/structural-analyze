@@ -74,7 +74,7 @@ Run the solver tests: `cd backend && python -m pytest -q`
 | Tools → RC retaining wall (กำแพงกันดิน) | Cantilever wall: stability, soil pressure, stem, heel, toe and key with bars and drawing | [retaining-wall.md](docs/tools/retaining-wall.md) |
 | Tools → Overhead crane (เครนโรงงาน) | Runway beam, column loads, and crane load cases written to a warehouse model | [crane.md](docs/tools/crane.md) |
 | Tools → Solar panels on this roof (ติดโซลาร์) | Every member before and after the panels, and the largest panel load the roof takes | [solar.md](docs/tools/solar.md) |
-| Loads → Seismic loads (แรงแผ่นดินไหว) | DPT 1301/1302-61 equivalent static method with the user's hazard values | [seismic.md](docs/tools/seismic.md) |
+| Loads → Seismic loads (แรงแผ่นดินไหว) | DPT 1301/1302-61 equivalent static method: Ss and S1 of 816 districts, the ten Bangkok basin zones, and the system, drift, torsion and P-Delta rules | [seismic.md](docs/tools/seismic.md) |
 | Export → Foundation loads table (ตารางน้ำหนักลงฐานราก) | Service and factored loads per column, number of piles from your safe load, Excel | `column_loads.py` |
 | Export → Quantities and cost | Concrete, formwork and bars of the RC work in a Thai BOQ | [rc-boq.md](docs/tools/rc-boq.md) |
 
@@ -358,7 +358,7 @@ Design mode, **Deflection** tab (`structural/serviceability.py`, `POST /api/desi
   2 or more levels and H/200 for single-storey frames (common practice, AISC Design Guide 3). Change them to the
   project's requirements; they are saved in the project file.
 - The members are coloured by deflection / limit. Click a row to select the members of that span.
-- **Not checked:** seismic drift (Cd × elastic drift), vibration, ponding, and long-term concrete deflection (cracking
+- **Not checked here:** seismic drift (Cd × elastic drift; it is in the seismic load tool and CHECK ALL), vibration, ponding, and long-term concrete deflection (cracking
   and creep). Deflections use gross section properties.
 - **Suggest sizes with deflection:** a span over its limit asks each section in it for at least
   (current stiffness × ratio): the moment of inertia about the bending axis for beams and drift, the area for truss

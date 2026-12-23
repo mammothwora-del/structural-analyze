@@ -587,16 +587,25 @@ def build_calcsheet(model: dict, info: dict | None = None, steel_code: str | Non
     if sd:
         dx, dy = sd["dirs"]
         sp = sd["params"]
-        haz = ([row("Ss / S1 ของพื้นที่ (ผู้ใช้กำหนด)", "Ss / S1", f"{f(sp['Ss'], 3)} / {f(sp['S1'], 3)}", "g", "in"),
-                row(f"ค่าสัมประสิทธิ์ชั้นดินประเภท {esc(sp['site_class'])}", "Fa / Fv", f"{f(sd['Fa'], 3)} / {f(sd['Fv'], 3)}", "")]
-               if sp["mode"] == "spectral" else [row("สเปกตรัมการออกแบบ (ผู้ใช้กำหนด)", "", f"{len(sp['spectrum'])} จุด", "", "in")])
+        site = f" {esc(sp['district'])} {esc(sp['province'])}" if sp.get("district") else ""
+        haz = {"spectral": lambda: [row(f"Ss / S1 ของพื้นที่{site or ' (ผู้ใช้กำหนด)'}", "Ss / S1", f"{f(sp['Ss'], 3)} / {f(sp['S1'], 3)}", "g", "in"),
+                                    row(f"ค่าสัมประสิทธิ์ชั้นดินประเภท {esc(sp['site_class'])}", "Fa / Fv", f"{f(sd['Fa'], 3)} / {f(sd['Fv'], 3)}", "")],
+               "basin": lambda: [row(f"แอ่งกรุงเทพ{site}", "", f"โซน {sp['zone']}", "", "in")],
+               "spectrum": lambda: [row("สเปกตรัมการออกแบบ (ผู้ใช้กำหนด)", "", f"{len(sp['spectrum'])} จุด", "", "in")]}[sp["mode"]]()
+        TH = {"system": "ระบบโครงสร้างต้านแรงด้านข้าง", "torsion": "ความไม่สม่ำเสมอเชิงการบิด", "method": "การใช้วิธีแรงสถิตเทียบเท่า", "drift": "การเคลื่อนตัวสัมพัทธ์ระหว่างชั้น", "pdelta": "ผลของ P-Delta"}
+        extra = [] if sd.get("version") is None else [
+            row("ประเภทการออกแบบต้านทานแผ่นดินไหว", "", esc(sd["category_th"]), ""),
+            row("อัตราส่วนความหน่วง", "", f(sd["damping"], 1), "%"),
+            row("ตัวคูณแรงแผ่นดินไหวสำหรับออกแบบกำลัง (ข้อ 2.3.1.2)", "", f(sd["over"], 1), "")]
+        ck = [row(TH.get(c["key"], c["name"]) + f" ({esc(c['clause'])})", "", esc(c["th"]), "", ok={"ok": True, "fail": False}.get(c["status"]),
+                  note=f"อัตราส่วนต่อค่าที่ยอมให้ {f(c['util'])}" if c["util"] is not None else "") for c in sd.get("checks") or []]
         body += bar("แรงแผ่นดินไหว มยผ. 1301/1302-61 (วิธีแรงสถิตเทียบเท่า)") + rows(
-            *haz, row("ความเร่งตอบสนองสำหรับออกแบบ", "SDS / SD1", f"{f(sd['SDS'], 3)} / {f(sd['SD1'], 3)}", "g"),
+            *haz, row("ความเร่งตอบสนองสำหรับออกแบบ (ความหน่วง 5%)", "SDS / SD1", f"{f(sd['SDS'], 3)} / {f(sd['SD1'], 3)}", "g"), *extra[:2],
             row("ตัวประกอบความสำคัญ / ปรับผลตอบสนอง", "I / R", f"{f(sp['I'])} / {f(sp['R'], 1)}", "", "in"),
             row("คาบการสั่นพื้นฐาน แกน X / Y", "T", f"{f(dx['T'])} / {f(dy['T'])}", "วินาที"),
             row("สัมประสิทธิ์แรงแผ่นดินไหว Cs = Sa·I/R ≥ 0.01 แกน X / Y", "Cs", f"{f(dx['Cs'], 4)} / {f(dy['Cs'], 4)}", ""),
             row("น้ำหนักประสิทธิผลของอาคาร", "W", f(sd["W"] * KG, 0), "กก.", "fem"),
-            row("แรงเฉือนที่ฐาน V = Cs·W แกน X / Y", "V", f"{f(dx['V'] * KG, 0)} / {f(dy['V'] * KG, 0)}", "กก."))
+            row("แรงเฉือนที่ฐาน V = Cs·W แกน X / Y", "V", f"{f(dx['V'] * KG, 0)} / {f(dy['V'] * KG, 0)}", "กก."), *extra[2:], *ck)
     body += bar("กรณีน้ำหนักบรรทุก (ผลรวมแรงจากการวิเคราะห์)") + grid_table(
         ["กรณี", "ชื่อ", "ประเภท", "น้ำหนักตัวเอง", "แรงดิ่งรวม (กก.)", "แรงราบรวม (กก.)"], lc_rows, ["c", "l", "c", "c", "r", "r"])
     S.page("น้ำหนักบรรทุก", "รายการน้ำหนักบรรทุกสำหรับออกแบบ", "List of Load Design", body)

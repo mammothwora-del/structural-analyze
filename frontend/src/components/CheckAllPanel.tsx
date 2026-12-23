@@ -11,6 +11,7 @@ export function openCheck(r: CheckRow, element?: string | null) {
   const id = element ?? r.failing.find((f) => f.element)?.element ?? r.worst?.element;
   if (id && s.model?.elements.some((e) => e.id === id)) s.set({ selection: { kind: "element", id }, multi: [] });
   if (r.action === "warnings") s.set({ bottomTab: "warnings" });
+  else if (r.action === "seismic") s.set({ dialog: "seismic" });
   else if (r.action === "footings" || r.action === "slabs" || r.action === "stairs") s.set({ dialog: "rebar", rebarTab: r.action });
   else {
     s.set({ mode: "design", designTab: r.action, view: "3d" });
