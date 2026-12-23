@@ -597,3 +597,18 @@ def test_rc_column_split_at_a_bracket_keeps_its_length():
         e["design"] = {"Ky": 8 / l, "Kz": 8 / l}
     kl = lambda m, i: next(c for c in rc_design(m)["members"][i]["checks"] if c["id"] == "pm")["detail"]["kLu/r y"]          # noqa: E731
     assert kl(one, "C1") == pytest.approx(8 / 0.09) == pytest.approx(kl(two, "C1")) == pytest.approx(kl(two, "C2"))
+
+
+def test_seismic_vertical_effect_upwards_with_en1990():
+    """G + 0.3Q + E is the only seismic combination of the EN set: with ±0.2 S_DS·G the light side is written too, without live load."""
+    from structural.seismic import generate_seismic
+    m = generate({"standard": "EN1990", "n_levels": 2, "n_x": 2, "n_y": 1, "mesh_size": 1.5})
+    q = generate_seismic(m, {"Ss": 0.6, "S1": 0.2, "vertical": True})
+    f = {c["id"]: c["factors"] for c in q["model"]["combinations"]}
+    v = 0.2 * q["summary"]["SDS"]
+    assert v > 0.02 and len(f) > 8
+    full, light = ([x for i, x in f.items() if i.startswith(k)] for k in ("SEIS1+", "SEIS1u+"))
+    assert full and len(full) == len(light) and all(x["DL"] == pytest.approx(1 + v, abs=1e-4) and "LL" in x for x in full)
+    assert all(x["DL"] == pytest.approx(1 - v, abs=1e-4) and "LL" not in x for x in light)
+    f = generate_seismic(m, {"Ss": 0.6, "S1": 0.2})["model"]["combinations"]
+    assert not any(c["id"].startswith("SEIS1u") for c in f)
