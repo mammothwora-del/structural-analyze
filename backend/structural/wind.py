@@ -407,6 +407,9 @@ def generate_wind(model: dict, params: dict | None = None) -> dict:
         for wc in cases_out:
             f = {k: v for k, v in fac.items() if k in present and k != "WX"}
             f[wc["id"]] = fac["WX"]
+            for c in m["load_cases"]:          # other permanent cases (e.g. PV, solar panels) take the dead load factor
+                if c.get("type") in ("dead", "sdl") and c["id"] not in f:
+                    f[c["id"]] = fac.get("SDL", fac["DL"])
             m["combinations"].append({"id": f"{tid}-{wc['id']}", "name": f"{tname} [W = {wc['id']}]", "factors": f})
     notes = [
         f"DPT 1311-50 simplified procedure, low-rise buildings (Appendix ข.1, Figure ข.1). q = ½·1.25·V² with V = "
