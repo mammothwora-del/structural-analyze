@@ -55,7 +55,7 @@ export function CheckTable({ checks }: { checks: ToolCheck[] }) {
         {checks.map((c) => (
           <tr key={c.id} className="border-t border-ink-800">
             <td className="py-0.5 text-ink-200">{c.name}{c.clause ? <span className="text-ink-400"> [{c.clause}]</span> : null}{c.where ? <span className="text-ink-400"> · {c.where}</span> : null}</td>
-            <td className="num text-right text-ink-300">{n(c.demand)} / {n(c.capacity)} {c.unit}</td>
+            <td className="num text-right text-ink-300 whitespace-nowrap pl-2">{n(c.demand)} / {n(c.capacity)} {c.unit}</td>
             <td className={`num text-right w-14 ${c.ratio > 1 ? "text-red-300" : "text-emerald-300"}`}>{(c.ratio * 100).toFixed(0)}%</td>
           </tr>
         ))}
