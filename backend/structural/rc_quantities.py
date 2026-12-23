@@ -134,16 +134,22 @@ class Geometry:
                 self.col_at.setdefault(n, []).append(c)
         self._beam_sides()
         self._beam_ends()
+        self._slab_on_columns()
         for w in self.m.get("walls") or []:               # no formwork where a wall meets the columns and the beam above it
             W, H = self.wall_area(w)
-            on = set(w["corners"])
-            for c in self.cols.values():
-                if {c["e"]["i"], c["e"]["j"]} <= on:
-                    c["contact"] += float(w["thickness"]) * H
-            zt = max(self.xyz[n][2] for n in on)
-            for b in self.beams.values():
-                if {b["e"]["i"], b["e"]["j"]} <= on and self.xyz[b["e"]["i"]][2] > zt - 1e-3:
-                    b["contact"] += min(float(w["thickness"]), b["b"]) * W
+            C, t = [self.xyz[n] for n in w["corners"]], float(w["thickness"])
+            zt = max(c[2] for c in C)
+            for k in range(len(C)):
+                p, q = C[k], C[(k + 1) % len(C)]
+                for c in self.cols.values():              # side of the wall along a column, also one split at other nodes
+                    ov = _overlap(p, q, self.xyz[c["e"]["i"]], self.xyz[c["e"]["j"]])
+                    if ov > 1e-6 and abs(q[2] - p[2]) > 1e-3:
+                        c["contact"] += t * H * ov / abs(q[2] - p[2])
+                if min(p[2], q[2]) > zt - 1e-3:           # top of the wall under the beams along it
+                    for b in self.beams.values():
+                        ov = _overlap(p, q, self.xyz[b["e"]["i"]], self.xyz[b["e"]["j"]])
+                        if ov > 1e-6:
+                            b["contact"] += min(t, b["b"]) * W * ov / float(np.linalg.norm(q - p))
 
     # ---- helpers
     def level_name(self, e: dict | None, z: float) -> str:
@@ -238,6 +244,8 @@ class Geometry:
                         top[0][0]["contact"] += c
             if len(top) == 1:                            # corner without a column: the first beam runs to the outer face
                 top[0][0]["cut"][nid] = -ext
+                if ext and not self._on_wall(nid):       # and shows its end there
+                    top[0][0]["ends"] += top[0][0]["b"] * top[0][0]["h"]
         for b in self.beams.values():
             b["Lc"] = max(b["L"] - sum(b["cut"].values()), 0.0)
         for b in self.beams.values():
@@ -261,7 +269,7 @@ class Geometry:
         gross = float(np.linalg.norm(sum(np.cross(C[k] - C[0], C[k + 1] - C[0]) for k in range(1, n - 1)))) / 2
         nrm = np.cross(C[1] - C[0], C[-1] - C[0])
         nrm = nrm / np.linalg.norm(nrm)
-        cut, free = [], 0.0
+        cut, under, open_ = [], [], []                             # per edge: slab stops at, soffit stops at, length left open
         for k in range(n):
             p, q = C[k], C[(k + 1) % n]
             L = float(np.linalg.norm(q - p))
@@ -273,25 +281,50 @@ class Geometry:
                 if ov > 1e-6:
                     d += b["b"] / 2 / ch * ov / L
                     cov += ov
-            near = 0.0                                             # edge length joined to other slabs or to a wall
-            for t in (self.m.get("slabs") or []) + (self.m.get("walls") or []):
-                if t is not s:
-                    c = t["corners"]
-                    near += max(_overlap(p, q, self.xyz[c[i]], self.xyz[c[(i + 1) % len(c)]]) for i in range(len(c)))
-            free += max(L - max(cov, near), 0.0)
-            cut.append(d)
+            on = lambda t: max(_overlap(p, q, self.xyz[t["corners"][i]], self.xyz[t["corners"][(i + 1) % len(t["corners"])]])       # noqa: E731, B023
+                               for i in range(len(t["corners"])))
+            joined = sum(on(t) for t in self.m.get("slabs") or [] if t is not s)
+            wall = sum(on(w) * float(w["thickness"]) / 2 for w in self.m.get("walls") or []) / L if not cov else 0.0
+            under.append(d + wall)                                 # a wall below the edge: no soffit over it,
+            cut.append(d - (wall if joined < 1e-6 else 0.0))       # and an outer slab edge runs to the outer face of the wall
+            open_.append(max(L - max(cov, joined), 0.0))
+        free = 0.0
+        for k in range(n):
+            if open_[k] > 1e-6:
+                L, u = float(np.linalg.norm(C[(k + 1) % n] - C[k])), C[(k + 1) % n] - C[k]
+                ends = max(self._half(s["corners"][k], u / L), under[k - 1]) + max(self._half(s["corners"][(k + 1) % n], u / L), under[(k + 1) % n])
+                free += open_[k] - (ends if open_[k] > L - 1e-6 else 0.0)
         inner = sum(b["b"] * min(b["Lc"] / b["L"], 1.0) * _clip(self.xyz[b["e"]["i"]], self.xyz[b["e"]["j"]], C) for b in self.beams.values()) if n == 4 else 0.0
         rect = n == 4 and abs((C[1] - C[0]) @ (C[3] - C[0])) < 1e-3 * gross and np.linalg.norm(C[0] + C[2] - C[1] - C[3]) < 1e-3
         if not rect:
             net = gross - sum(cut[k] * float(np.linalg.norm(C[(k + 1) % n] - C[k])) for k in range(n)) - inner
-            return {"gross": gross, "net": max(net, 0.0), "free": free, "rect": False, "a": None, "b": None}
+            over = sum((under[k] - cut[k]) * float(np.linalg.norm(C[(k + 1) % n] - C[k])) for k in range(n))
+            return {"gross": gross, "net": max(net, 0.0), "soffit": max(net - over, 0.0), "free": free, "rect": False, "a": None, "b": None}
         a, b_ = float(np.linalg.norm(C[1] - C[0])), float(np.linalg.norm(C[3] - C[0]))
-        net = max(a - cut[1] - cut[3], 0.0) * max(b_ - cut[0] - cut[2], 0.0) - inner
         e1, e2 = (C[1] - C[0]) / a, (C[3] - C[0]) / b_
-        for k, (eu, ev) in enumerate(((3, 0), (1, 0), (1, 2), (3, 2))):          # column corners outside the beam strips
-            if self.col_at.get(s["corners"][k]):
-                net -= max(self._half(s["corners"][k], e1) - cut[eu], 0.0) * max(self._half(s["corners"][k], e2) - cut[ev], 0.0)
-        return {"gross": gross, "net": max(net, 0.0), "free": free, "rect": True, "a": a, "b": b_}
+
+        def area(v):
+            """Rectangle inside the edge strips v, less the column corners that stick out of the strips."""
+            out = max(a - v[1] - v[3], 0.0) * max(b_ - v[0] - v[2], 0.0) - inner
+            for k, (eu, ev) in enumerate(((3, 0), (1, 0), (1, 2), (3, 2))):
+                if self.col_at.get(s["corners"][k]):
+                    out -= max(self._half(s["corners"][k], e1) - v[eu], 0.0) * max(self._half(s["corners"][k], e2) - v[ev], 0.0)
+            return max(out, 0.0)
+        return {"gross": gross, "net": area(cut), "soffit": area(under), "free": free, "rect": True, "a": a, "b": b_}
+
+    def _slab_on_columns(self):
+        """Column faces against a slab edge without a beam (the faces beside a beam are counted with the beam)."""
+        for s in self.m.get("slabs") or []:
+            C = [self.xyz[n] for n in s["corners"]]
+            if len(C) != 4 or np.ptp([c[2] for c in C]) > 1e-3:
+                continue
+            has = [any(_overlap(C[k], C[(k + 1) % 4], self.xyz[b["e"]["i"]], self.xyz[b["e"]["j"]]) > 1e-6 for b in self.beams.values()) for k in range(4)]
+            for k, nid in enumerate(s["corners"]):
+                below = next((c for c in self.col_at.get(nid, []) if c["top"] == nid), None)
+                if below:
+                    u, v = C[(k + 1) % 4] - C[k], C[k - 1] - C[k]
+                    below["contact"] += float(s["thickness"]) * (self._half(nid, v / np.linalg.norm(v)) * (not has[k])
+                                                                 + self._half(nid, u / np.linalg.norm(u)) * (not has[k - 1]))
 
     # ---- walls
     def wall_area(self, w: dict) -> tuple[float, float]:
@@ -619,7 +652,7 @@ def takeoff(model: dict, rc_options: dict | None = None, have: dict | None = Non
                 lng = math.hypot(geo["Lf"], geo["rise"]) if n else max(a["a"], a["b"])
                 side = 2 * lng * t
             add("stair", "", mat, typ, "ชานพัก" if s.get("role") == "landing" else "ท้องบันได (waist)", label, None, t, area=a["net"],
-                form=a["net"] + side + (0.0 if slope else a["free"] * t))
+                form=a["soffit"] + side + (0.0 if slope else a["free"] * t))
             if n:                                         # triangles = riser / 2 x going x width per step
                 r_, gg = geo["rise"] / n, geo["Lf"] / n
                 add("stair", "", mat, typ, "ขั้นบันได", label, geo["width"], r_ / 2, gg, form=r_ * geo["width"] + r_ * gg, n=n)
@@ -640,7 +673,7 @@ def takeoff(model: dict, rc_options: dict | None = None, have: dict | None = Non
         level = G.level_name(s, float(np.mean(z)))
         g = slab_of.get(s["id"])
         typ = g["name"] if g else "S"
-        add("slab", level, mat, typ, "พื้น", label, None, t, area=a["net"], form=a["net"] + a["free"] * t)
+        add("slab", level, mat, typ, "พื้น", label, None, t, area=a["net"], form=a["soffit"] + a["free"] * t)
         if g and s["id"] in panel:
             ok = g["status"] == "ok"
             steel("slab", level, typ, label, slab_bars(panel[s["id"]], g), ok=ok)
