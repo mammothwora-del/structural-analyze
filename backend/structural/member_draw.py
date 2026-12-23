@@ -42,7 +42,8 @@ def _dims(F: Fig, b, h):
     F.dim(-b / 2, -h / 2, -b / 2, h / 2, f"{h * 1000:.0f}", off=off)
 
 
-def beam_section(t: dict) -> Fig:
+def beam_section(t: dict, labels=True) -> Fig:
+    """``labels=False``: concrete, bars and dimensions only, for the cells of a schedule."""
     b, h, rb = t["b"], t["h"], t["rebar"]
     ds = BARS[rb["tie_bar"]][0] / 100
     e = t["cover"] + ds / 2
@@ -54,6 +55,9 @@ def beam_section(t: dict) -> Fig:
         y = -(b / 2 - e) + 2 * (b / 2 - e) * k / (legs - 1)
         F.line(y, -h / 2 + e, y, h / 2 - e, w=1.0, color=TIE)
     _bars(F, rb["sketch"])
+    if not labels:
+        _dims(F, b, h)
+        return F
     xl = b / 2 + 0.22 * max(b, h)
     top = [p for p in rb["sketch"] if p[1] > 0]
     bot = [p for p in rb["sketch"] if p[1] < 0]
@@ -92,7 +96,7 @@ def crossties(b, h, nb, nh, db, edge) -> tuple[list[float], list[float]]:
     return out[0], out[1]
 
 
-def column_section(t: dict) -> Fig:
+def column_section(t: dict, labels=True) -> Fig:
     b, h, rb = t["b"], t["h"], t["rebar"]
     ds = BARS[rb["tie_bar"]][0] / 100
     db = rb["sketch"][0][2]
@@ -107,6 +111,9 @@ def column_section(t: dict) -> Fig:
     for z in zs:
         F.line(-b / 2 + e, z + o, b / 2 - e, z + o, w=0.9, color=TIE)
     _bars(F, rb["sketch"])
+    if not labels:
+        _dims(F, b, h)
+        return F
     xl = b / 2 + 0.22 * max(b, h)
     y0, z0, _ = max(rb["sketch"], key=lambda p: (round(p[0], 4), p[1]))
     F.leader(y0, z0, xl, h / 2 - 0.02 * h, str(rb["bars"]), size=6.5, color=BAR)

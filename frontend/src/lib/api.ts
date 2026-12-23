@@ -44,7 +44,7 @@ export interface ReportRequest {
   boq?: BoqOptions;
 }
 
-export type DrawingPart = "foundation" | "framing" | "elevations" | "details";
+export type DrawingPart = "foundation" | "framing" | "elevations" | "members" | "details" | "steel";
 export interface DrawingsRequest {
   model: Model;
   rc_options?: Record<string, unknown>;

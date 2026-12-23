@@ -437,18 +437,38 @@ segments changed the first three buckling factors and the P-Delta amplification 
   or are not covered get no type; they are listed with the reason.
 - Column crossties follow ACI 318-95 7.10.5.3 and are not counted in the shear check.
 
-## Structural drawings (`structural/drawings.py`, `drawing_views.py`, `drawing_sheet.py`)
+## Structural drawings (`structural/drawings.py`, `drawing_views.py`, `drawing_rc.py`, `drawing_steel.py`, `detailing.py`, `drawing_sheet.py`)
 
 *Export → Structural drawings, A3 (PDF)…*, `POST /api/drawings`. The server re-runs the analysis and the designs and draws the set from
-the model: drawing list and notes, foundation and column plan, one beam/slab plan per floor, roof framing plans, frame elevations,
-reinforcement details with schedules.
+the model. `include` turns the parts on and off:
+
+| Part | Sheets |
+|---|---|
+| always | drawing list, notes, load cases and combinations, abbreviations, open points |
+| `foundation` | foundation and column plan; piling plan with numbered piles and their coordinates |
+| `framing` | one beam/slab plan per floor, bottom chord ties, roof framing plans with piece marks and a piece table |
+| `elevations` | frame elevations on the grid lines, levels and overall sizes |
+| `members` | standard details (hooks, bends, Ld / Ldh / Ls tables, cover, bar marks), column schedule and column elevations, beam schedule and the long section of every beam line |
+| `details` | footings, slabs, stairs |
+| `steel` | drawn section schedule with weights, piece list, truss details with key plan; base plates and truss-to-column joints when their sizes are entered |
 
 - **Scale**: every view is at a standard scale printed under it (plans and elevations from 1:50, details from 1:10) when the sheet
   is printed on A3 at 100 %. Members are drawn at their section width or depth, not as single lines.
-- **Marks** are the type names of the Typical page (`B-1`, `COL-2`, `F1`, `SL3`, `ST1`). Steel members use the section name.
-- **ASSUMED**: plan positions are the member centrelines of the model (no eccentricity); the top of RC beams is at the floor level.
-- **Not drawn because not designed**: anchorage, laps, bar cut-offs, joints, base plates, gussets, welds, RC wall reinforcement. Base plates
-  and column joints entered under Analyze → Connections are not on these sheets yet.
+  The title block shows the scale when all views of the sheet share it, else AS SHOWN.
+- **Marks** are the type names of the Typical page (`B-1`, `COL-2`, `F1`, `SL3`, `ST1`). Steel members use the section name, steel
+  pieces a number after it (`RF-2`): members in one line without a hinge between them are one piece, equal sections and lengths share a
+  mark. Lengths are node to node on the centreline, not cutting lengths. The weights add up to the steel weight of the BOQ.
+- **Sheet references** are written `{@key}` in the code (`{@beams}`) and replaced by the sheet numbers once the set is numbered.
+- **Bar lengths** (`detailing.py`, ACI 318-95): Ld 12.2.2, top bars x 1.3, Class B lap 1.3 Ld, compression lap 12.16.1, Ldh 12.5, bends and
+  tails 7.1 and 7.2, rounded up to 10 mm. The 0.7 and 0.8 factors for side cover and ties around hooks are not used.
+- **Anchorage at beam ends**: hook length needed = Ldh x As required / As provided at the face of the support (12.5.3.4; torsion steel
+  included), at least 8 db and 150 mm, against the depth of the support less cover and tie. Too short, or a steel support: an open point.
+- **Piles**: size and length not entered are marked as defaults; the largest service load on a pile is printed on the
+  piling plan. Without a safe load it is an open point (not checked), with one it is an open point when it is over the safe load.
+- **ASSUMED**: plan positions are the member centrelines of the model (no eccentricity); the top of RC beams is at the floor level;
+  lap positions, the first stirrup at 50 mm, ties through the joints and lean concrete are practice.
+- **Not drawn because not designed**: bar cut-offs (beam bars are constant along a type), joint shear, seismic hoops, gussets, web welds,
+  splices, RC wall reinforcement, and base plates or truss-to-column joints without entered sizes. ACI 318-95 12.11.2 is not checked.
 - **Open points**: a part whose check fails is red with its ratio (`N.G. 1.20`); a part the design does not cover is red `NOT COVERED`
   or `NOT DESIGNED`. Spans over the default deflection limits are listed too. All are listed on S-01, and any one of them keeps every sheet at "PRELIMINARY - NOT FOR CONSTRUCTION",
   whatever issue status was chosen. "Issued for construction" is the user's statement, not a check by the program.
@@ -457,7 +477,9 @@ reinforcement details with schedules.
   without a role (DXF) are floor beams only at a level that has slabs, concrete beams or beams in two directions.
 - Equal frames share one elevation, titled with all their grid names. Walls are drawn in plan only.
 
-Tests: `tests/test_drawings.py` (paper size, true sizes, marks, open points, title block, other model types, API).
+Tests: `tests/test_drawings.py` (paper size, true sizes, marks, open points, title block, other model types, API),
+`tests/test_drawing_details.py` (bar lengths by hand, anchorage, beam and column lines, piece weights against the BOQ, trusses, piles,
+connections, sheet references, scales).
 
 ## Full recheck of the calculations (2026-12-22)
 Separate scripts (not using the program's design functions) recomputed:
