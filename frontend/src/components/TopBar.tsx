@@ -28,13 +28,14 @@ export function TopBar() {
   const file = useRef<HTMLInputElement>(null);
   const menus: Record<string, [string, () => void, boolean?][]> = {
     File: [
-      ["New building (default)", () => s.generate({})],
+      ["Start screen (หน้าเริ่มงาน)…", () => set({ dialog: "start" })],
       ["Open project or model (.sproj, .json)…", () => file.current?.click()],
       ["Save project (.sproj)  Ctrl+S", () => s.saveProject(), !model],
       ["Import DXF wireframe…", () => set({ dialog: "dxf" })],
     ],
     Edit: [
       ["Undo  (Ctrl+Z)", () => s.undo(), !s.history.length],
+      ["Redo  (Ctrl+Y)", () => s.redo(), !s.future.length],
       ["Clear selection  (Esc)", () => set({ selection: null, multi: [] })],
       ["Show all (end isolation)", () => set({ isolated: null, maxLevel: null })],
     ],
@@ -49,7 +50,7 @@ export function TopBar() {
       ["Load cases", () => set({ bottomTab: "cases" })],
       ["Combinations", () => set({ bottomTab: "combos" })],
     ],
-    Analyze: [["Run linear static analysis  (F5)", () => analyze(), !model], ["Stability: buckling and P-Delta  (8)", () => set({ mode: "stability", view: "3d" }), !model],
+    Analyze: [["Check everything in the model  (F6)", () => s.runCheckAll(), !model], ["Run linear static analysis  (F5)", () => analyze(), !model], ["Stability: buckling and P-Delta  (8)", () => set({ mode: "stability", view: "3d" }), !model],
       ["Steel member design  (9)", () => set({ mode: "design", designTab: "steel", view: "3d" }), !model],
       ["RC beam and column design (Thai EIT)", () => set({ mode: "design", designTab: "rc", view: "3d" }), !model],
       ["Connections: base plates and truss joints…", () => set({ dialog: "connections" }), !model],
@@ -67,6 +68,7 @@ export function TopBar() {
       ["PDF calculation report…", () => set({ dialog: "report" }), !model],
       ["Structural drawings, A3 (PDF)…", () => set({ dialog: "drawings" }), !model],
       ["Quantities and cost (BOQ, Excel)…", () => set({ dialog: "boq" }), !model],
+      ["Foundation loads table (ตารางน้ำหนักลงฐานราก, Excel)…", () => set({ dialog: "columnloads" }), !model],
       ["Results (.csv)", exportCsv, !results],
       ["Viewport image (.png)", () => { const c = document.querySelector("canvas"); if (c) c.toBlob((b) => b && download("viewport.png", b)); }],
       ["Model only (.json)", () => model && download(`${safeName(model.name)}.json`, JSON.stringify(model, null, 1)), !model],
@@ -76,7 +78,7 @@ export function TopBar() {
     ...Object.keys(results?.cases ?? {}).filter((k) => k.startsWith("PD:")).map((k) => ({ id: k, label: `${k.slice(3)} – P-Delta (2nd order)`, grp: "P-Delta results" }))] : [];
   return (
     <header className="h-11 shrink-0 flex items-center gap-1 border-b border-ink-800 bg-ink-900 px-3" onMouseLeave={() => setOpen(null)}>
-      <div className="flex items-center gap-2 mr-3">
+      <div className="flex items-center gap-2 mr-3 shrink-0 whitespace-nowrap">
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M3 21h18M5 21V9l7-5 7 5v12M9 21v-6h6v6" stroke="#3fb6ff" strokeWidth="1.8" strokeLinejoin="round" /></svg>
         <div className="leading-tight"><div className="font-semibold text-[13px]">Structural Analyze</div><div className="text-[10px] text-ink-400">3D frame FEM · load path</div></div>
       </div>
@@ -102,25 +104,28 @@ export function TopBar() {
       {model && (
         <>
           <span className="text-[11px] text-ink-400">Units</span>
-          <select className="input !w-40" value={s.units} onChange={(e) => { const v = e.target.value as UnitSystem; try { localStorage.setItem("units", v); } catch { /* ignore */ } set({ units: v }); }}>
+          <select className="input !w-28" value={s.units} onChange={(e) => { const v = e.target.value as UnitSystem; try { localStorage.setItem("units", v); } catch { /* ignore */ } set({ units: v }); }}>
             {(Object.keys(SYSTEM_LABEL) as UnitSystem[]).map((k) => <option key={k} value={k}>{SYSTEM_LABEL[k]}</option>)}
           </select>
           <span className="text-[11px] text-ink-400 ml-2">Load</span>
-          <select className="input !w-52" value={loadSel} onChange={(e) => set({ loadSel: e.target.value, trace: null })}>
+          <select className="input !w-44 min-w-[90px]" value={loadSel} onChange={(e) => set({ loadSel: e.target.value, trace: null })}>
             {["Load cases", "Combinations", "P-Delta results"].filter((g) => options.some((o) => o.grp === g)).map((g) => (
               <optgroup key={g} label={g}>{options.filter((o) => o.grp === g).map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}</optgroup>
             ))}
           </select>
           <div className="ml-2 flex rounded border border-ink-700 overflow-hidden">
             {(["3d", "dashboard", "typical"] as const).map((v) => (
-              <button key={v} onClick={() => set({ view: v })} className={`px-2.5 py-1 text-xs ${view === v ? "bg-ink-700 text-ink-200" : "text-ink-400 hover:bg-ink-800"}`}>{v === "3d" ? "3D View" : v === "dashboard" ? "Dashboard" : "Typical"}</button>
+              <button key={v} onClick={() => set({ view: v })} className={`px-2.5 py-1 text-xs whitespace-nowrap ${view === v ? "bg-ink-700 text-ink-200" : "text-ink-400 hover:bg-ink-800"}`}>{v === "3d" ? "3D View" : v === "dashboard" ? "Dashboard" : "Typical"}</button>
             ))}
           </div>
         </>
       )}
-      <button className="btn-primary ml-2 flex items-center gap-1.5" disabled={!model || busy} onClick={() => analyze()}>
+      <button className="btn-primary ml-2 flex items-center gap-1.5 whitespace-nowrap" disabled={!model || busy} onClick={() => analyze()}>
         {busy ? <span className="inline-block h-3 w-3 animate-spin rounded-full border-2 border-ink-950 border-t-transparent" /> : <span>▶</span>}
         ANALYZE
+      </button>
+      <button className="btn ml-1 !py-1.5 font-semibold whitespace-nowrap" disabled={!model || busy || s.checkBusy} title="Analysis, steel, RC, footings, slabs, stairs and deflection in one run (F6)" onClick={() => s.runCheckAll()}>
+        {s.checkBusy ? "CHECKING…" : "CHECK ALL"}
       </button>
       {results && (
         <span className={`ml-1 tag ${resultsStale ? "bg-amber-500/15 text-amber-300" : results.ok ? "bg-emerald-500/15 text-emerald-300" : "bg-red-500/15 text-red-300"}`}>

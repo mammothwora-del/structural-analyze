@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { Section } from "../lib/types";
-import { useStore, useU } from "../store";
+import { defaultStandard } from "../lib/workflow";
+import { useStore, useU, type StructType } from "../store";
 import { elementColorKey, TYPE_COLORS, TYPE_LABELS } from "../three/Members";
 import { GenPreview, isRoofTruss, PicturePicker, TRUSS_TYPES, TrussTypePicker } from "./GenPreview";
 import { SectionEditor } from "./SectionEditor";
@@ -53,7 +54,6 @@ const OCCUPANCY: Record<string, { label: string; q: number }[]> = {
 const MATS: Record<string, string[]> = { TH: ["TH-fc240", "TH-fc280", "TH-fc320", "TH-fc210", "TH-fc180"], EN1990: ["C30/37", "C25/30", "C40/50"], ASCE7: ["C30/37", "C25/30", "C40/50"] };
 const KGM2 = 0.00980665; // kN/m² per kg/m²
 
-type StructType = "house" | "building" | "truss2d" | "warehouse" | "space_truss" | "lattice_roof";
 const STRUCT_LABEL: Record<StructType, string> = {
   house: "House (plan per storey, balconies, pitched roof)",
   building: "Multi-storey building (frame, slabs, walls, bracing)",
@@ -64,21 +64,31 @@ const STRUCT_LABEL: Record<StructType, string> = {
 };
 
 function Generator() {
-  const [type, setType] = useState<StructType>("building");
+  const { genType: type, genKey, set } = useStore();
   return (
     <div>
       <div className="panel-title mb-2">Structure type</div>
-      <select className="input mb-3" value={type} onChange={(e) => setType(e.target.value as StructType)}>
+      <select className="input mb-3" value={type} onChange={(e) => set({ genType: e.target.value as StructType })}>
         {(Object.keys(STRUCT_LABEL) as StructType[]).map((t) => <option key={t} value={t}>{STRUCT_LABEL[t]}</option>)}
       </select>
-      {type === "house" && <HouseGen />}
-      {type === "building" && <BuildingGen />}
-      {type === "truss2d" && <TrussGen />}
-      {type === "warehouse" && <WarehouseGen />}
-      {type === "space_truss" && <SpaceGen />}
-      {type === "lattice_roof" && <LatticeGen />}
+      {type === "house" && <HouseGen key={genKey} />}
+      {type === "building" && <BuildingGen key={genKey} />}
+      {type === "truss2d" && <TrussGen key={genKey} />}
+      {type === "warehouse" && <WarehouseGen key={genKey} />}
+      {type === "space_truss" && <SpaceGen key={genKey} />}
+      {type === "lattice_roof" && <LatticeGen key={genKey} />}
     </div>
   );
+}
+
+/** The start screen asks for the model of the form that it opens: make it once, with the sizes shown in the form. */
+function useGenRun(params: Record<string, unknown>) {
+  const { genRun, set, generate } = useStore();
+  useEffect(() => {
+    if (!genRun || !useStore.getState().genRun) return;       // the second look: effects run twice in development
+    set({ genRun: null });
+    generate(params, genRun === "startup");
+  }, [genRun]); // eslint-disable-line react-hooks/exhaustive-deps
 }
 
 const STD_OPTIONS = (
@@ -107,12 +117,13 @@ function GenNote({ children }: { children: React.ReactNode }) {
 
 function TrussGen() {
   const { generate, busy } = useStore();
-  const { p, setP, num, u } = useSI({ truss_type: "pratt", span: 18, height: 2, panels: 6, eave_depth: 0, bottom_rise: 0, spacing: 6, sdl: 0.5, live_load: 0.5, standard: "EN1990",
+  const { p, setP, num, u } = useSI({ truss_type: "pratt", span: 18, height: 2, panels: 6, eave_depth: 0, bottom_rise: 0, spacing: 6, sdl: 0.5, live_load: 0.5, standard: defaultStandard() as string,
     chB: 0.15, chT: 0.008, wD: 0.0889, wT: 0.005 });
   const L = u.u("length"), D = u.u("dim");
   const params = { type: "truss2d", truss_type: p.truss_type, span: p.span, height: p.height, panels: Math.round(p.panels),
     eave_depth: isRoofTruss(p.truss_type) ? p.eave_depth : 0, bottom_rise: p.bottom_rise, spacing: p.spacing, sdl: p.sdl, live_load: p.live_load, standard: p.standard,
     chord: { shape: "box", b: p.chB, h: p.chB, t: p.chT }, web: { shape: "pipe", d: p.wD, t: p.wT } };
+  useGenRun(params);
   return (
     <div>
       <div className="text-[11px] text-ink-400 mb-1">Truss type</div>
@@ -143,7 +154,7 @@ function TrussGen() {
 function WarehouseGen() {
   const { generate, busy } = useStore();
   const { p, setP, num, u } = useSI({ roof: "pitched", spans: [20] as number[], roof_layout: "repeat", bay: 6, n_bays: 5, eave_height: 6, rise: 2, eave_depth: 1, panels: 8, support: "fixed", sdl: 0.3, live_load: 0.5,
-    wind_pressure: 0.8, standard: "EN1990", roof_bracing: true, wall_bracing: true,
+    wind_pressure: 0.8, standard: defaultStandard() as string, roof_bracing: true, wall_bracing: true,
     long_truss: false, long_truss_columns: "ends", long_truss_panels: 2, long_truss_depth: 0, long_truss_lines: "" });
   const [spanText, setSpanText] = useState<Record<string, string>>({});
   const L = u.u("length"), A = u.u("areaLoad");
@@ -165,6 +176,7 @@ function WarehouseGen() {
     if (v.length) setP({ ...p, spans: v });
   };
   const width = p.spans.reduce((a, b) => a + b, 0);
+  useGenRun(params);
   return (
     <div>
       <div className="text-[11px] text-ink-400 mb-1">Roof structure</div>
@@ -251,7 +263,7 @@ const LATTICE_PATTERNS: Record<string, [string, string, string][]> = {
 function LatticeGen() {
   const { generate, busy } = useStore();
   const { p, setP, num, u } = useSI({ shape: "barrel", pattern: "braced", span: 24, rise: 6, length: 36, n_arc: 12, n_long: 12, diameter: 30, dome_rise: 7.5, n_rings: 6, n_sectors: 16,
-    support_height: 0, sdl: 0.3, live_load: 0.5, standard: "EN1990", d: 0.1397, t: 0.0063 });
+    support_height: 0, sdl: 0.3, live_load: 0.5, standard: defaultStandard() as string, d: 0.1397, t: 0.0063 });
   const L = u.u("length"), A = u.u("areaLoad"), D = u.u("dim");
   const barrel = p.shape === "barrel";
   const { d, t, ...rest } = p;
@@ -260,6 +272,7 @@ function LatticeGen() {
   const patterns = LATTICE_PATTERNS[p.shape].map(([key, label, hint]) => ({ key, label, hint, view: "iso" as const,
     params: barrel ? { type: "lattice_roof", shape: "barrel", pattern: key, span: 24, rise: 6, length: 24, n_arc: 6, n_long: 4 }
       : { type: "lattice_roof", shape: "dome", pattern: key, diameter: 24, dome_rise: 7, n_rings: 3, n_sectors: 10 } }));
+  useGenRun(params);
   return (
     <div>
       <PicturePicker options={LATTICE_SHAPES} value={p.shape} onChange={(v) => setP({ ...p, shape: v, pattern: LATTICE_PATTERNS[v][0][0] })} cols={2} height={44} />
@@ -294,9 +307,10 @@ function LatticeGen() {
 
 function SpaceGen() {
   const { generate, busy } = useStore();
-  const { p, setP, num, u } = useSI({ nx: 8, ny: 6, module: 2, depth: 1.5, column_height: 5, supports: "perimeter", sdl: 0.5, live_load: 0.75, standard: "EN1990" });
+  const { p, setP, num, u } = useSI({ nx: 8, ny: 6, module: 2, depth: 1.5, column_height: 5, supports: "perimeter", sdl: 0.5, live_load: 0.75, standard: defaultStandard() as string });
   const L = u.u("length"), A = u.u("areaLoad");
   const params = { type: "space_truss", ...p, nx: Math.round(p.nx), ny: Math.round(p.ny) };
+  useGenRun(params);
   return (
     <div>
       <GenPreview params={params} />
@@ -321,9 +335,10 @@ function BuildingGen() {
   const { generate, busy } = useStore();
   const u = useU();
   // state is kept in SI (m, kN/m², kN/m³...) and shown in the selected unit system
+  const preset = (std: string) => ({ standard: std, mat: MATS[std][0], ll: std === "TH" ? 250 * KGM2 : std === "ASCE7" ? 50 * 0.04788 : 3.0, rll: std === "TH" ? 50 * KGM2 : std === "ASCE7" ? 20 * 0.04788 : 1.0, sdl: std === "TH" ? 150 * KGM2 : 1.5 });
   const [p, setP] = useState({
     x: [6, 6, 6], y: [5, 5], h: [4, 3.5, 3.5, 3.5], colB: 0.4, colH: 0.4, mbB: 0.3, mbH: 0.6, sbB: 0.25, sbH: 0.45,
-    sec: "y", slab: 0.18, sdl: 1.5, ll: 3.0, rll: 1.0, support: "fixed", fB: 2.0, fT: 0.6, wind: 1.0, cs: 0.08, mat: "C30/37", standard: "EN1990", qa: 250,
+    sec: "y", slab: 0.18, support: "fixed", fB: 2.0, fT: 0.6, wind: 1.0, cs: 0.08, qa: 250, ...preset(defaultStandard()),
     slabModel: "shell", mesh: 1.0, grade: true, walls: "none", wallT: 0.2, bracing: "none",
   });
   const [lists, setLists] = useState<Record<string, string>>({});
@@ -332,7 +347,7 @@ function BuildingGen() {
     <input className="input" type="number" step={step ?? "any"} value={kind ? +u.c(kind, p[k] as number).toFixed(4) : (p[k] as number)}
       onChange={(e) => setP({ ...p, [k]: kind ? u.si(kind, +e.target.value) : +e.target.value })} />
   );
-  const setStd = (std: string) => setP({ ...p, standard: std, mat: MATS[std][0], ll: std === "TH" ? 250 * KGM2 : std === "ASCE7" ? 50 * 0.04788 : 3.0, rll: std === "TH" ? 50 * KGM2 : std === "ASCE7" ? 20 * 0.04788 : 1.0, sdl: std === "TH" ? 150 * KGM2 : 1.5 });
+  const setStd = (std: string) => setP({ ...p, ...preset(std) });
   const params = {
     x_spans: p.x, y_spans: p.y, story_heights: p.h,
     column: { shape: "rect", b: p.colB, h: p.colH, material: p.mat },
@@ -351,6 +366,7 @@ function BuildingGen() {
     }} />
   );
   const L = u.u("length"), D = u.u("dim"), A = u.u("areaLoad");
+  useGenRun(params);
   return (
     <div>
       <GenPreview params={params} />
@@ -601,7 +617,7 @@ function HouseGen() {
     colB: 0.2, colH: 0.2, bB: 0.2, bH: 0.4, gbB: 0.2, gbH: 0.5, stB: 0.2, stH: 0.5, mat: "TH-fc240", slab: 0.1,
     rH: 0.1, rB: 0.05, rT: 0.0023, hH: 0.15, hB: 0.05, hT: 0.0032, gH: 0.1, gB: 0.1, gT: 0.0032, pH: 0.1, pB: 0.1, pT: 0.0032, uH: 0.05, uB: 0.05, uT: 0.0023,
     sdl: 100 * KGM2, ll: 150 * KGM2, bll: 150 * KGM2, rsdl: 70 * KGM2, rll: 30 * KGM2, frll: 100 * KGM2, wall: 180 * KGM2, walls_on: "perimeter",
-    support: "fixed", fB: 1.2, fT: 0.45, qa: 100, wind: 0.5, cs: 0, standard: "TH", slabModel: "shell", mesh: 0.5, grade: true, floating: "",
+    support: "fixed", fB: 1.2, fT: 0.45, qa: 100, wind: 0.5, cs: 0, standard: defaultStandard() as string, slabModel: "shell", mesh: 0.5, grade: true, floating: "",
     stairs: "auto", stairT: 0.2, sll: 300 * KGM2, maxSpan: 4.5, sbB: 0.2, sbH: 0.3, secLines: "", wallLines: "", csdl: 50 * KGM2, cll: 100 * KGM2,
   });
   const nx = p.x.length, ny = p.y.length, ns = p.h.length;
@@ -654,6 +670,7 @@ function HouseGen() {
       <F label={`${label} h`}>{num(h, "dim")}</F><F label="b">{num(b, "dim")}</F><F label="t">{num(t, "dim")}</F>
     </div>
   );
+  useGenRun(params);
   return (
     <div>
       <GenPreview params={params} />

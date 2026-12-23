@@ -1,8 +1,10 @@
 import { useState, type ReactNode } from "react";
 import { BoqDialog } from "./BoqDialog";
+import { ColumnLoadsDialog } from "./ColumnLoadsDialog";
 import { ConnectionsDialog } from "./ConnectionsDialog";
 import { DrawingsDialog } from "./DrawingsDialog";
 import { RebarDialog } from "./RebarDialog";
+import { StartDialog } from "./StartDialog";
 import { WindDialog } from "./WindDialog";
 import { CraneTool } from "./tools/CraneTool";
 import { PurlinTool } from "./tools/PurlinTool";
@@ -36,6 +38,8 @@ const Field = ({ label, children }: { label: string; children: ReactNode }) => (
 export function FileDialogs() {
   const dialog = useStore((s) => s.dialog);
   const close = () => useStore.setState({ dialog: null });
+  if (dialog === "start") return <Modal title="Structural Analyze: วันนี้จะทำงานอะไร" onClose={close} xwide><StartDialog onDone={close} /></Modal>;
+  if (dialog === "columnloads") return <Modal title="Foundation loads (ตารางน้ำหนักลงฐานราก)" onClose={close} xwide><ColumnLoadsDialog onDone={close} /></Modal>;
   if (dialog === "dxf") return <Modal title="Import DXF wireframe" onClose={close}><DxfDialog onDone={close} /></Modal>;
   if (dialog === "wind") return <Modal title="Wind loads: DPT 1311-50 (low-rise buildings)" onClose={close} wide><WindDialog onDone={close} /></Modal>;
   if (dialog === "boq") return <Modal title="Quantities and cost (BOQ)" onClose={close} wide><BoqDialog onDone={close} /></Modal>;

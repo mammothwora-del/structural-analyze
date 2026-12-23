@@ -2,22 +2,34 @@ import { useEffect, useRef, useState } from "react";
 import { combinedResult } from "../lib/combine";
 import { fmt } from "../lib/display";
 import { useStore, useU } from "../store";
+import { CheckAllPanel } from "./CheckAllPanel";
 
-const TABS = [["log", "Analysis log"], ["warnings", "Warnings"], ["cases", "Load cases"], ["combos", "Combinations"], ["reactions", "Reactions"], ["members", "Member results"]] as const;
+const TABS = [["check", "Check all (ตรวจทั้งหมด)"], ["log", "Analysis log"], ["warnings", "Warnings"], ["cases", "Load cases"], ["combos", "Combinations"], ["reactions", "Reactions"], ["members", "Member results"]] as const;
 
 export function BottomPanel() {
-  const { bottomTab, set, results } = useStore();
+  const { bottomTab, set, results, check } = useStore();
   const nWarn = results?.warnings.filter((w) => w.level !== "info").length ?? 0;
+  const [h, setH] = useState(200);
+  const drag = (e: React.PointerEvent<HTMLDivElement>) => {
+    const y0 = e.clientY, h0 = h, el = e.currentTarget;
+    el.setPointerCapture(e.pointerId);
+    const move = (m: PointerEvent) => setH(Math.max(90, Math.min(window.innerHeight * 0.6, h0 + y0 - m.clientY)));
+    const up = () => { el.removeEventListener("pointermove", move); el.removeEventListener("pointerup", up); };
+    el.addEventListener("pointermove", move); el.addEventListener("pointerup", up);
+  };
   return (
-    <div className="h-[200px] shrink-0 border-t border-ink-800 bg-ink-900 flex flex-col min-h-0">
+    <div className="shrink-0 border-t border-ink-800 bg-ink-900 flex flex-col min-h-0 relative" style={{ height: h }}>
+      <div title="Drag to change the height; double-click to reset" onPointerDown={drag} onDoubleClick={() => setH(200)} className="absolute -top-1 inset-x-0 h-2 cursor-row-resize z-20 hover:bg-accent/40" />
       <div className="flex border-b border-ink-800 px-2">
         {TABS.map(([k, l]) => (
           <button key={k} onClick={() => set({ bottomTab: k })} className={`px-3 py-1.5 text-[11px] ${bottomTab === k ? "text-accent border-b-2 border-accent" : "text-ink-400 hover:text-ink-200"}`}>
             {l}{k === "warnings" && nWarn > 0 && <span className="ml-1 tag bg-amber-500/20 text-amber-300">{nWarn}</span>}
+            {k === "check" && check && <span className={`ml-1 tag ${check.status === "ok" ? "bg-emerald-500/15 text-emerald-300" : check.status === "fail" ? "bg-red-500/15 text-red-300" : "bg-amber-500/15 text-amber-300"}`}>{check.status === "ok" ? "PASS" : check.status === "fail" ? `${check.counts.fail} FAIL` : "INCOMPLETE"}</span>}
           </button>
         ))}
       </div>
       <div className="flex-1 overflow-auto px-3 py-2 text-[11.5px]">
+        {bottomTab === "check" && <CheckAllPanel />}
         {bottomTab === "log" && <Log />}
         {bottomTab === "warnings" && <Warnings />}
         {bottomTab === "cases" && <Cases />}
