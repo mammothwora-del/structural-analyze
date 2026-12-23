@@ -11,8 +11,8 @@
 | Lateral | 20 % of rated capacity + trolley and hoist, half on each runway | top of the rail | ASCE 7-16 §4.9.4 |
 | Longitudinal | 10 % of the maximum wheel loads | along the runway | ASCE 7-16 §4.9.5 |
 
-The percentages were written from knowledge of ASCE 7-16; the clause text could not be opened from the build environment.
-Compare them with your copy. All are inputs.
+The percentages were compared with the same clauses in a building code online (Massachusetts 780 CMR 1607.12.2 to 1607.12.4); the ASCE 7-16
+text itself was not opened. ASCE 7-22 is reported to tie the impact to the service class of the crane. All are inputs.
 
 The crane is a live load: 1.4D + 1.7L (Thai), 1.2D + 1.6L (ASCE 7) or 1.35G + 1.5Q. EN factors are used with AISC resistances.
 
@@ -23,7 +23,7 @@ The crane is a live load: 1.4D + 1.7L (Thai), 1.2D + 1.6L (ASCE 7) or 1.35G + 1.
 - **Checks:** F2/F3 with Cb = 1.0; H1-1b with the lateral force on the top flange alone (Zt = tf·bf²/4, AISC Design Guide 7
   approach); longitudinal force as axial force plus its couple (H1-1); G2 shear; web local yielding J10.2 and crippling J10.3
   with a bearing length of 2 × rail height (ASSUMED); deflection without impact, vertical L/600 (CMAA A–C), L/800 (D),
-  L/1000 (E, F), lateral L/400.
+  L/1000 (E, F), lateral L/400. These are the limits of AISC Design Guide 3 as quoted in a metal building handbook; some makers ask for L/1000.
 - **Suggested size:** every H and I size of the catalogue is checked; the lightest that pass are listed.
 
 ## Crane load cases on the model
