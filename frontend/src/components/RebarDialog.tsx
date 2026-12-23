@@ -116,14 +116,14 @@ function FootingTab({ onDone }: { onDone: () => void }) {
 
 /** Reinforcement design and details of RC footings, slabs and stairs. */
 export function RebarDialog({ onDone }: { onDone: () => void }) {
-  const [tab, setTab] = useState<Tab>("footings");
+  const [tab, setTab] = useState<Tab>(useStore.getState().rebarTab);
   const tabs: [Tab, string][] = [["footings", "Footings (ฐานราก)"], ["slabs", "Slabs (พื้น)"], ["stairs", "Stairs (บันได)"]];
   return (
     <>
       <div className="flex gap-1 mb-2 border-b border-ink-800">
         {tabs.map(([k, l]) => (
           <button key={k} className={`px-3 py-1 -mb-px border-b-2 ${tab === k ? "border-sky-400 text-ink-100" : "border-transparent text-ink-400 hover:text-ink-200"}`}
-            onClick={() => setTab(k)}>{l}</button>
+            onClick={() => { setTab(k); useStore.setState({ rebarTab: k }); }}>{l}</button>
         ))}
       </div>
       {tab === "footings" ? <FootingTab onDone={onDone} /> : tab === "slabs" ? <SlabTab onDone={onDone} /> : <StairTab onDone={onDone} />}

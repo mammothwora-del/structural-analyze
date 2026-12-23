@@ -1,9 +1,16 @@
 import { useState, type ReactNode } from "react";
 import { BoqDialog } from "./BoqDialog";
+import { ColumnLoadsDialog } from "./ColumnLoadsDialog";
 import { ConnectionsDialog } from "./ConnectionsDialog";
 import { DrawingsDialog } from "./DrawingsDialog";
 import { RebarDialog } from "./RebarDialog";
+import { StartDialog } from "./StartDialog";
 import { WindDialog } from "./WindDialog";
+import { CraneTool } from "./tools/CraneTool";
+import { PurlinTool } from "./tools/PurlinTool";
+import { SeismicDialog } from "./tools/SeismicDialog";
+import { SolarTool } from "./tools/SolarTool";
+import { WallTool } from "./tools/WallTool";
 import { api, type DxfOptions } from "../lib/api";
 import { download } from "../lib/download";
 import { safeName } from "../lib/project";
@@ -31,6 +38,8 @@ const Field = ({ label, children }: { label: string; children: ReactNode }) => (
 export function FileDialogs() {
   const dialog = useStore((s) => s.dialog);
   const close = () => useStore.setState({ dialog: null });
+  if (dialog === "start") return <Modal title="Structural Analyze: วันนี้จะทำงานอะไร" onClose={close} xwide><StartDialog onDone={close} /></Modal>;
+  if (dialog === "columnloads") return <Modal title="Foundation loads (ตารางน้ำหนักลงฐานราก)" onClose={close} xwide><ColumnLoadsDialog onDone={close} /></Modal>;
   if (dialog === "dxf") return <Modal title="Import DXF wireframe" onClose={close}><DxfDialog onDone={close} /></Modal>;
   if (dialog === "wind") return <Modal title="Wind loads: DPT 1311-50 (low-rise buildings)" onClose={close} wide><WindDialog onDone={close} /></Modal>;
   if (dialog === "boq") return <Modal title="Quantities and cost (BOQ)" onClose={close} wide><BoqDialog onDone={close} /></Modal>;
@@ -38,6 +47,11 @@ export function FileDialogs() {
   if (dialog === "rebar") return <Modal title="RC reinforcement design and details: footings, slabs, stairs" onClose={close} xwide><RebarDialog onDone={close} /></Modal>;
   if (dialog === "drawings") return <Modal title="Structural drawings, A3 (PDF)" onClose={close} wide><DrawingsDialog onDone={close} /></Modal>;
   if (dialog === "report") return <Modal title="PDF calculation report" onClose={close}><ReportDialog onDone={close} /></Modal>;
+  if (dialog === "purlin") return <Modal title="Purlin design: lip channel (แปเหล็กตัวซี)" onClose={close} xwide><PurlinTool onDone={close} /></Modal>;
+  if (dialog === "wall") return <Modal title="RC cantilever retaining wall (กำแพงกันดิน)" onClose={close} xwide><WallTool onDone={close} /></Modal>;
+  if (dialog === "solar") return <Modal title="Solar panels on an existing roof (ติดโซลาร์บนหลังคาเดิม)" onClose={close} xwide><SolarTool onDone={close} /></Modal>;
+  if (dialog === "crane") return <Modal title="Overhead crane: runway beam and column loads (เครนโรงงาน)" onClose={close} xwide><CraneTool onDone={close} /></Modal>;
+  if (dialog === "seismic") return <Modal title="Seismic loads: DPT 1301/1302-61 (แรงแผ่นดินไหว)" onClose={close} wide><SeismicDialog onDone={close} /></Modal>;
   return null;
 }
 

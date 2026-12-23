@@ -6,7 +6,7 @@ import pytest
 
 from structural import steel_tables as T
 from structural.sections import MATERIALS, _section_properties, open_shape_props, rect_props, section_properties, shape_rects
-from structural.steel_catalog import ANALYSIS_ONLY, CATALOG, as_section, family
+from structural.steel_catalog import CATALOG, NOT_IN_CODE, as_section, family
 from structural.steel_design import (Forces, NotCovered, Params, aisc_compression, aisc_flexure, check_member, geometry,
                                      steel_design)
 from structural.steel_sizing import suggest_sections
@@ -188,9 +188,10 @@ def test_codes_and_shapes_not_covered():
     with pytest.raises(NotCovered, match="EN 1993-1-1"):
         check_member(ch, mat, Params(L=3.0), _forces(N=-50), "EC3")
     lc = as_section(family("LC")[10], "SS400")
+    assert check_member(lc, mat, Params(L=3.0), _forces(N=-5), "AISC360")["checks"]      # AISI S100, test_coldformed.py
     with pytest.raises(NotCovered, match="cold-formed"):
-        check_member(lc, mat, Params(L=3.0), _forces(N=-5), "AISC360")
-    assert ANALYSIS_ONLY == {"LC"}
+        check_member(lc, mat, Params(L=3.0), _forces(N=-5), "EC3")
+    assert NOT_IN_CODE == {"EC3": {"LC"}}
 
 
 def test_truss_with_angles_and_lip_channels():
@@ -201,15 +202,17 @@ def test_truss_with_angles_and_lip_channels():
     web = [d["members"][e["id"]] for e in m["elements"] if e["section"] == "WEB"]
     cho = [d["members"][e["id"]] for e in m["elements"] if e["section"] == "CH"]
     assert web and all(x["status"] in ("ok", "fail") for x in web)
-    assert cho and all(x["status"] == "not_covered" and "cold-formed" in x["reason"] for x in cho)
-    # suggest angle sizes for the web members; lip channels cannot be suggested
+    assert cho and all(x["status"] in ("ok", "fail") and any("S100" in c["clause"] for c in x["checks"]) for x in cho)
+    ec = steel_design(m, "EC3")["members"]
+    assert all(ec[x["id"]]["status"] == "not_covered" and "cold-formed" in ec[x["id"]]["reason"] for x in cho)
+    # suggest angle sizes for the web members; lip channels cannot be suggested with EN 1993
     r = suggest_sections(m, groups={"WEB": "L", "CH": "H"})
     assert r["sections"]["WEB"]["catalog"].startswith("L ") and r["sections"]["WEB"]["shape"] == "angle"
     rows = {g["section"]: g for g in r["groups"]}
     assert rows["WEB"]["max_util"] <= 1.0
-    with pytest.raises(ValueError, match="no design checks"):
-        suggest_sections(m, groups={"CH": "LC"})
-    # "keep the shape" leaves a lip channel group alone, with a note
-    r2 = suggest_sections(m, groups={"WEB": "L"})
+    with pytest.raises(ValueError, match="no EC3 design checks"):
+        suggest_sections(m, "EC3", groups={"CH": "LC"})
+    # "keep the shape" leaves a lip channel group alone there, with a note
+    r2 = suggest_sections(m, "EC3", groups={"WEB": "SHS"})
     assert r2["sections"]["CH"] == m["sections"]["CH"]
     assert any("CH" in n and "no design-checked standard sizes" in n for n in r2["notes"])

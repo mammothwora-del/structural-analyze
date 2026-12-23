@@ -17,7 +17,7 @@ import numpy as np
 
 from .analysis import analyze
 from .sections import MATERIALS, section_properties
-from .steel_catalog import ANALYSIS_ONLY, FAMILIES, SHAPE_FAMILIES, as_section, family
+from .steel_catalog import FAMILIES, NOT_IN_CODE, SHAPE_FAMILIES, as_section, family
 from .serviceability import deflection_checks
 from .steel_design import (NotCovered, check_member, design_combinations, free_nodes, member_forces, member_params, resolve_code,
                            steel_design)
@@ -43,7 +43,7 @@ def _util(sec, mat, p, forces, code):
 def suggest_sections(model: dict, code: str | None = None, target: float = 1.0, groups: dict | None = None,
                      max_iter: int = 6, limit_slenderness: bool = True, check_deflection: bool = False,
                      deflection_limits: dict | None = None, wind_factor: float | None = None) -> dict:
-    """groups: {section_id: "keep" | "lock" | a family: "H", "I", "C", "L", "SHS", "RHS", "CHS"} (default "keep":
+    """groups: {section_id: "keep" | "lock" | a family: "H", "I", "C", "L", "LC", "SHS", "RHS", "CHS"} (default "keep":
     the families of the same shape).
 
     limit_slenderness: also require KL/r <= 200 for members in compression and L/r <= 300 for members only in
@@ -82,11 +82,12 @@ def suggest_sections(model: dict, code: str | None = None, target: float = 1.0, 
         fams = SHAPE_FAMILIES.get(sec.get("shape"), ()) if choice == "keep" else (choice,)
         if choice != "keep" and choice not in FAMILIES:
             raise ValueError(f"Unknown section family '{choice}' for section {sid}")
-        if choice in ANALYSIS_ONLY:
-            raise ValueError(f"{FAMILIES[choice]} have no design checks here, so they cannot be suggested (section {sid})")
+        if choice in NOT_IN_CODE.get(code, ()):
+            raise ValueError(f"{FAMILIES[choice]} have no {code} design checks here, so they cannot be suggested (section {sid})")
+        fams = tuple(f for f in fams if f not in NOT_IN_CODE.get(code, ()))
         if not fams:
-            notes.append(f"{sid}: shape '{sec.get('shape')}' has no design-checked standard sizes here, so it was left "
-                         "as it is. Pick a family (H, I, C, L, SHS, RHS or CHS) to size it.")
+            notes.append(f"{sid}: shape '{sec.get('shape')}' has no design-checked standard sizes here for this code, so it was "
+                         "left as it is. Pick a family (H, I, C, L, LC, SHS, RHS or CHS) to size it.")
             plan[sid] = None
             continue
         cands = sorted((c for f in fams for c in family(f)), key=lambda c: c["A"])

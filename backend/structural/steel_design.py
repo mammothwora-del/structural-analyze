@@ -1,7 +1,8 @@
 """Steel member design checks.
 
 Codes:
-  * ``AISC360``: AISC 360-16, LRFD (chapters D, E, F, G, H).
+  * ``AISC360``: AISC 360-16, LRFD (chapters D, E, F, G, H). Cold-formed lip channels: AISI S100-16 LRFD (coldformed.py),
+                 also under ``EIT``.
   * ``EC3``:     EN 1993-1-1:2005 (sections 5.5, 6.2, 6.3 and Annex B), recommended gamma_M0 = gamma_M1 = 1.0.
   * ``EIT``:     Thai practice. The EIT steel design standard follows AISC; this check uses the AISC 360-16 LRFD
                  resistance equations with the model's load combinations and TIS steel grades. Confirm against the
@@ -116,8 +117,10 @@ def geometry(sec: dict) -> Geo:
         return Geo("angle", p.A, p.Iy, p.Iz, p.J, Cw, p.Sy, p.Sz, 1.5 * p.Sy, 1.5 * p.Sz, b, b, t=t,
                    fab=sec.get("fab", "rolled"), x0=math.sqrt(2) * (xc - t / 2), Sc=Sc)
     if shape == "lipchannel":
-        raise NotCovered("cold-formed lip channel: design rules for cold-formed members (AISI S100 / EN 1993-1-3) are "
-                         "not implemented here, so this section is used in the analysis only")
+        # designed by coldformed.py (AISI S100-16); cold-formed members have no plastic bending strength, so Z = S here
+        from .coldformed import lipc
+        c = lipc(sec)
+        return Geo("lipchannel", p.A, p.Iy, p.Iz, c.J, c.Cw, p.Sy, p.Sz, p.Sy, p.Sz, c.h, c.b, c.t, c.t, t=c.t, fab="cold", x0=-c.x0)
     if shape == "rect":
         b, h = float(sec["b"]), float(sec["h"])
         return Geo("rect", p.A, p.Iy, p.Iz, p.J, 0.0, p.Sy, p.Sz, b * h ** 2 / 4, h * b ** 2 / 4, h, b)
@@ -1008,6 +1011,12 @@ def check_member(sec: dict, mat: dict, p: Params, forces: list[tuple[str, Forces
         raise NotCovered("no results for this member")
     fy = design_fy(sec, mat) * 1000
     mp = material_props(mat)
+    if sec.get("shape") == "lipchannel":
+        if code == "EC3":
+            raise NotCovered("EN 1993-1-3 checks for cold-formed lip channels are not implemented here (use AISC 360 or Thai "
+                             "EIT: these members are then checked to AISI S100-16)")
+        from .coldformed import check as aisi_check, lipc
+        return aisi_check(lipc(sec), fy, mp["E"], mp["G"], p, forces, _chk, moment_gradient)
     dsec = design_section(sec, code)
     g = geometry(dsec)
     if fy < float(mat["fy"]) * 1000 - 1e-6 or dsec is not sec:

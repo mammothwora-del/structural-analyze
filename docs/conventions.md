@@ -30,6 +30,10 @@ Forces on the cut face of the i-side part (exerted by the j-side part):
 Integrated from end i: u' = N/EA, θz' = Mz/EIz, v' = θz, θy' = My/EIy, w' = −θy.
 The integrated values at end j are checked against the FE nodal solution (`end_check`).
 
+## Default house sizes
+Sizes of the default house were changed on 2026-12-23 so that every check of the program passes with the default loads, also with the balcony of the form (`tests/test_check_all.py`): footings 0.45 m
+thick, stair waist 0.20 m, ground beams 0.20 × 0.55 m, beams under stair landings 0.20 × 0.50 m. They are starting values, not a design for a site.
+
 ## Load path quantities (`frontend/src/lib/loadpath.ts`)
 * d: load-path direction (default gravity −Z when vertical load exists, otherwise the applied resultant).
 * flow(x) = −(Rᵀ[N, Vy, Vz]) · d — force along d carried across the section; positive = toward end j.
@@ -152,7 +156,8 @@ segments changed the first three buckling factors and the P-Delta amplification 
 | P-Delta (second-order) displacements and forces | Calculated (geometric stiffness iteration; verified against the exact beam-column solution) |
 | Imperfections, residual stresses, yielding, plate/shell buckling | **Not** included in the stability analysis |
 | Footing soil pressure | **Assumed** rigid footing; linear pressure, no-tension (partial contact) pressure in the footing design |
-| Wind / seismic loads | **Simplified** generators (net pressure / ELF with user Cs), not code calculations |
+| Wind / seismic loads of the model generators | **Simplified** (net pressure / ELF with user Cs), not code calculations; use the Loads menu for DPT 1311 wind and DPT 1301/1302 seismic loads |
+| Seismic loads, DPT 1301/1302-61 equivalent static method | Calculated from the hazard values the **user** types; R, Ω0, Cd, drift limits and Fa / Fv are ASCE 7-05 values to compare with the DPT text (`docs/tools/seismic.md`) |
 | Load combinations (Thai, EN 1990, ASCE 7) | Presets of the factors only; editable; verify against the edition in force |
 | Thai live loads (Ministerial Regulation 6) | Presets for convenience; verify for the project |
 | Stress ratio | vs. user-defined limit, **not** a design check |
@@ -177,11 +182,18 @@ segments changed the first three buckling factors and the P-Delta amplification 
 | Typical details: stirrup hooks, bar bends, bars constant along the span | **Assumed** practice, not designed; anchorage, laps, cut-offs, joints and seismic hoops are neither designed nor drawn |
 | Deflection of beam spans, cantilevers and planar trusses; storey drift | Calculated (linear, gross sections; verified against 5wL⁴/384EI, PL³/3EI) |
 | Deflection and drift limits (L/360, L/240, L/180, H/400, H/200) and the wind factor for deflection | **Assumed** defaults, editable |
-| Seismic drift, vibration, ponding, long-term concrete deflection | **Not** checked |
+| Vibration, ponding, long-term concrete deflection | **Not** checked (seismic drift: only in the seismic load dialog) |
 | Wind pressures, DPT 1311-50 low-rise method (q, Iw, Ce, CpCg Figure ข.1, Cpi) | Calculated from the standard's values (resultants verified by hand calculation) |
 | Wind load path to the frame (walls to columns, sheeting to purlins), zone 5E/6E strip width | **Assumed** |
 | Steel mass and concrete volume of the members (BOQ) | Calculated (centre-line lengths; table kg/m or area × density) |
 | BOQ allowance and unit prices | **Input** by the user; none assumed |
+| Concrete, formwork and bars of the RC work (BOQ) | Calculated by the rules of `docs/tools/rc-boq.md` (tested against the measured union of the solids); laps, anchorage and waste are **input** in % |
+| Lip channel members and purlins (AISI S100-16 LRFD) | Calculated; top flange braced by screwed sheeting and sag rods that stop twist are **assumed** (`docs/tools/purlin.md`) |
+| RC cantilever retaining wall | Calculated from the soil values the user types (`docs/tools/retaining-wall.md`) |
+| Overhead crane loads and runway beam | Calculated; impact, lateral and longitudinal percentages are ASCE 7 defaults, editable; fatigue **not** checked (`docs/tools/crane.md`) |
+| Solar panels on an existing roof | Calculated before and after; the existing bars of RC parts are **assumed** to be those the design selects (`docs/tools/solar.md`) |
+| Check everything (F6) | Runs the design modules once; a part without a design is "not covered", never "passes" |
+| Number of piles in the foundation load table | Service load / the safe load the **user** types, rounded up; footing weight as the user's % |
 
 ## Steel design (`structural/steel_design.py`)
 * Design forces: linear superposition of the load-case results for each ultimate combination (combinations whose id
@@ -198,8 +210,8 @@ segments changed the first three buckling factors and the P-Delta amplification 
   heel: x0 = √2 (c − t/2). Set the member roll so that local y is the u axis.
 * Channels and angles are singly symmetric about the major axis, so flexural-torsional buckling (AISC E4-3) couples
   torsion with major-axis buckling.
-* Lip channel (`shape: lipchannel`, h, b, c, t): properties from the table (or square-cornered plates); no design
-  rules (not covered).
+* Lip channel (`shape: lipchannel`, h, b, c, t): properties from the table (or square-cornered plates) in the analysis.
+  AISC and EIT designs check it to AISI S100-16 LRFD (`coldformed.py`, see `docs/tools/purlin.md`); EN 1993: not covered.
 * EN 1993 class: the worst class over all stations and combinations, ignoring actions below 1 % of the resistance.
 * Member checks use the largest moments along the member with C_m from Table B.3 (linear moment: 0.6 + 0.4ψ ≥ 0.4;
   span moment governing: 1.0, conservative). Cross-section checks are made at every station.
@@ -207,7 +219,7 @@ segments changed the first three buckling factors and the P-Delta amplification 
 ## Suggested steel sizes (`structural/steel_sizing.py`)
 * A group is a section id. Every member of the group gets the same size, and the group's worst member governs.
 * Candidates are standard sizes of the chosen family, lightest first, from `steel_catalog.py`. "Same shape" means:
-  I to H + I-beam, channel to C, angle to L, box to SHS + RHS, pipe to CHS (lip channels are never picked). The first candidate passes when every member of the group meets the target
+  I to H + I-beam, channel to C, angle to L, box to SHS + RHS, pipe to CHS, lip channel to LC (not with EN 1993). The first candidate passes when every member of the group meets the target
   utilisation with the current forces and, if asked, KL/r ≤ 200 (members ever in compression) or L/r ≤ 300 (members
   only in tension).
 * Repeat: analyse, size every group, until no group changes (at most 6 passes). A group that returns to a size it had

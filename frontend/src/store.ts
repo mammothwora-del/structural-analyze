@@ -6,9 +6,12 @@ import type { BoqOptions, ReportInfo, BucklingResult, DeflectionLimits, Deflecti
 import { U, type UnitSystem } from "./lib/units";
 import { download } from "./lib/download";
 import { applyTheme, initialTheme, scene, type Theme } from "./lib/theme";
-import { projectFile, readProjectFile, safeName } from "./lib/project";
+import { projectFile, readProjectFile, safeName, type ProjectSettings } from "./lib/project";
+import { checkAll, rememberStandard, takeRecovery, type CheckAllResult, type Recovery } from "./lib/workflow";
 
 export type Selection = { kind: "element" | "node" | "slab" | "wall"; id: string } | null;
+
+export type StructType = "house" | "building" | "truss2d" | "warehouse" | "space_truss" | "lattice_roof";
 
 interface State {
   model: Model | null;
@@ -44,6 +47,20 @@ interface State {
   theme: Theme;                 // light or dark screen (kept in this browser, not in the project file)
   log: string[];
   history: Model[];
+  /** models taken back with undo, for redo */
+  future: Model[];
+  /** generator form in the left panel; genRun = make its model once when the form (re)opens */
+  genType: StructType;
+  genKey: number;
+  genRun: "user" | "startup" | null;
+  /** the model the program made by itself at start: nothing of the user's to save */
+  pristine: Model | null;
+  recovery: Recovery | null;
+  /** one-click check of every part */
+  check: CheckAllResult | null;
+  checkBusy: boolean;
+  checkError: string | null;
+  rebarTab: "footings" | "slabs" | "stairs";
   /** stability results, cleared whenever the model changes */
   buckling: BucklingResult | null;
   pdelta: PDeltaResult | null;
@@ -64,7 +81,7 @@ interface State {
   rcOptions: { main_grade: string; tie_grade: string; cover: number };
   rcBusy: boolean;
   rcError: string | null;
-  dialog: null | "dxf" | "report" | "wind" | "boq" | "connections" | "rebar" | "drawings";
+  dialog: null | "dxf" | "report" | "wind" | "boq" | "connections" | "rebar" | "drawings" | "purlin" | "wall" | "solar" | "crane" | "seismic" | "start" | "columnloads";
   boqSettings: BoqOptions;
   reportInfo: ReportInfo;
   set: (p: Partial<State>) => void;
@@ -74,7 +91,10 @@ interface State {
   setModel: (m: Model, keepResults?: boolean) => void;
   editModel: (fn: (m: Model) => void) => void;
   undo: () => void;
-  generate: (params: Record<string, unknown>) => Promise<void>;
+  redo: () => void;
+  startGenerator: (t: StructType, by?: "user" | "startup") => void;
+  generate: (params: Record<string, unknown>, startup?: boolean) => Promise<void>;
+  runCheckAll: () => Promise<void>;
   analyze: () => Promise<void>;
   addLoad: (l: Load) => void;
   runBuckling: (nSeg: number, nModes: number) => Promise<void>;
@@ -92,7 +112,11 @@ interface State {
 export const pdeltaId = (load: string) => `PD:${load}`;
 /** The load case or combination behind a selection (a P-Delta result id maps back to its load). */
 export const baseLoad = (sel: string) => (sel.startsWith("PD:") ? sel.slice(3) : sel);
-const NO_STAB = { buckling: null, pdelta: null, stabError: null, steel: null, steelError: null, rc: null, rcError: null, defl: null, deflError: null };
+const NO_STAB = { buckling: null, pdelta: null, stabError: null, steel: null, steelError: null, rc: null, rcError: null, defl: null, deflError: null, check: null, checkError: null };
+
+/** Settings saved with a project (and with the autosave copy). */
+export const projectSettings = (s: Pick<State, "units" | "steelCode" | "rcOptions" | "reportInfo" | "deflSettings" | "boqSettings">): ProjectSettings =>
+  ({ units: s.units, steelCode: s.steelCode, rcOptions: s.rcOptions, report: s.reportInfo, deflection: s.deflSettings, boq: s.boqSettings });
 
 const clone = <T,>(x: T): T => JSON.parse(JSON.stringify(x));
 
@@ -102,7 +126,7 @@ export const useStore = create<State>((set, get) => ({
   forceComp: "My", shellComp: "vm", deformScale: 50, animate: true, showLabels: false, showSlabs: true,
   showDims: true, labelSize: (() => { try { return Math.min(3, Math.max(0.6, +(localStorage.getItem("labelSize") ?? 1) || 1)); } catch { return 1; } })(),
   hiddenTypes: {}, maxLevel: null, exploded: 0, ortho: false, pathDir: "auto", trace: null, isolated: null,
-  bottomTab: "log", log: [], history: [], buckling: null, pdelta: null, bucklingMode: 0, stabBusy: false, stabError: null, steel: null, steelCode: "", steelBusy: false, steelError: null,
+  bottomTab: "log", log: [], history: [], future: [], genType: "building", genKey: 0, genRun: null, pristine: null, recovery: takeRecovery(), check: null, checkBusy: false, checkError: null, rebarTab: "footings", buckling: null, pdelta: null, bucklingMode: 0, stabBusy: false, stabError: null, steel: null, steelCode: "", steelBusy: false, steelError: null,
   designTab: "steel", rc: null, rcOptions: { main_grade: "SD40", tie_grade: "SR24", cover: 0.04 }, rcBusy: false, rcError: null, defl: null, deflBusy: false, deflError: null, deflSettings: { limits: {}, wind_factor: null }, boqSettings: { allowance: 0, currency: "THB", prices: {}, concrete_price: null }, dialog: null, reportInfo: { engineer: "", project: "" }, colorTransform: "sqrt", units: (() => { try { return (localStorage.getItem("units") as UnitSystem) || "SI"; } catch { return "SI"; } })(),
   theme: initialTheme,
   set: (p) => set(p),
@@ -120,18 +144,28 @@ export const useStore = create<State>((set, get) => ({
     if (!m) return;
     const next = clone(m);
     fn(next);
-    set({ ...NO_STAB, model: next, history: [...get().history.slice(-30), m], resultsStale: !!get().results, trace: null });
+    set({ ...NO_STAB, model: next, history: [...get().history.slice(-30), m], future: [], resultsStale: !!get().results, trace: null });
   },
   undo: () => {
-    const h = get().history;
-    if (!h.length) return;
-    set({ ...NO_STAB, model: h[h.length - 1], history: h.slice(0, -1), resultsStale: !!get().results });
+    const { history: h, model, future } = get();
+    if (!h.length || !model) return;
+    set({ ...NO_STAB, model: h[h.length - 1], history: h.slice(0, -1), future: [...future, model], resultsStale: !!get().results, trace: null });
   },
-  generate: async (params) => {
+  redo: () => {
+    const { history, model, future: f } = get();
+    if (!f.length || !model) return;
+    set({ ...NO_STAB, model: f[f.length - 1], future: f.slice(0, -1), history: [...history, model], resultsStale: !!get().results, trace: null });
+  },
+  startGenerator: (t, by = "user") => set({ genType: t, genKey: get().genKey + 1, genRun: by }),
+  generate: async (params, startup = false) => {
+    const { model: old, pristine, history } = get();
     set({ busy: true, error: null });
+    if (!startup) rememberStandard(params.standard);
     try {
       const m = await api.generate(params);
-      set({ ...NO_STAB, model: m, results: null, resultsStale: false, selection: null, trace: null, isolated: null, mode: "model", history: [],
+      set({ ...NO_STAB, model: m, results: null, resultsStale: false, selection: null, trace: null, isolated: null, mode: "model", pristine: startup ? m : pristine,
+        // undo brings back the model that this one replaces (the program's own start model is not worth keeping)
+        history: old && old !== pristine ? [...history.slice(-30), old] : [], future: [],
         log: [...get().log, `New model "${m.name}": ${m.elements.length} members${m.slabs.length ? `, ${m.slabs.length} slab panels` : ""}${m.walls?.length ? `, ${m.walls.length} walls` : ""}, ${m.supports.length} supports.`] });
     } catch (e) {
       set({ error: String((e as Error).message) });
@@ -154,6 +188,23 @@ export const useStore = create<State>((set, get) => ({
       set({ error: msg, log: [...get().log, `[ERROR] Analysis failed: ${msg}`], bottomTab: "log" });
     } finally {
       set({ busy: false });
+    }
+  },
+  runCheckAll: async () => {
+    const m = get().model;
+    if (!m || get().checkBusy) return;
+    set({ checkBusy: true, checkError: null, bottomTab: "check" });
+    try {
+      const { results, ...check } = await checkAll(m, get().steelCode || undefined, get().rcOptions, get().deflSettings);
+      if (get().model !== m) { set({ checkError: "The model changed during the check: run it again." }); return; }
+      const want = baseLoad(get().loadSel);
+      set({ check, results, resultsStale: false, pdelta: null, trace: null, loadSel: results.cases[want] || m.combinations.some((c) => c.id === want) ? want : m.load_cases[0]?.id,
+        log: [...get().log, "— Check of every part —", ...check.rows.map((r) => `${r.label}: ${r.status === "ok" ? "pass" : r.status === "fail" ? `${r.n_fail} of ${r.n} over the limit` : `not covered (${r.not_covered[0] ?? ""})`}${r.max_util != null ? `, max ${r.max_util.toFixed(2)}` : ""}`), ...check.errors.map((e) => `[ERROR] ${e}`)] });
+    } catch (e) {
+      const msg = String((e as Error).message);
+      set({ checkError: msg, log: [...get().log, `[ERROR] Check failed: ${msg}`] });
+    } finally {
+      set({ checkBusy: false });
     }
   },
   addLoad: (l) => get().editModel((m) => { m.loads.push(l); }),
@@ -230,10 +281,10 @@ export const useStore = create<State>((set, get) => ({
     }
   },
   saveProject: () => {
-    const { model, units, steelCode, rcOptions, reportInfo, log, deflSettings, boqSettings } = get();
+    const { model, log } = get();
     if (!model) return;
     const name = `${safeName(model.name)}.sproj`;
-    download(name, projectFile(model, { units, steelCode, rcOptions, report: reportInfo, deflection: deflSettings, boq: boqSettings }));
+    download(name, projectFile(model, projectSettings(get())));
     set({ log: [...log, `Project saved as ${name} (model and settings; results are recalculated after opening).`] });
   },
   openProject: (text, fileName) => {
@@ -241,7 +292,7 @@ export const useStore = create<State>((set, get) => ({
       const { model, settings, savedAt } = readProjectFile(text);
       get().setModel(model);
       set({
-        history: [], isolated: null, maxLevel: null, mode: "model", view: "3d", loadSel: model.load_cases[0]?.id ?? "DL", error: null,
+        history: [], future: [], isolated: null, maxLevel: null, mode: "model", view: "3d", loadSel: model.load_cases[0]?.id ?? "DL", error: null,
         ...(settings.units ? { units: settings.units } : {}),
         ...(settings.steelCode != null ? { steelCode: settings.steelCode } : {}),
         ...(settings.rcOptions ? { rcOptions: settings.rcOptions } : {}),

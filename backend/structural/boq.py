@@ -8,6 +8,9 @@ size taken unchanged from the catalogue (steel_catalog.py), otherwise area × de
 An allowance (%) for connections, plates, bolts and waste is added on top when given; it is the user's figure (none by
 default). Unit prices are the user's figures; no price is assumed, so the cost columns stay empty without them.
 Slabs, walls, foundations, sheeting, painting and erection are not included.
+
+With the option ``rc`` the reinforced concrete work (concrete, formwork, reinforcement of footings, beams, columns, slabs,
+stairs) is taken off by rc_quantities.py instead of the centre-line concrete volumes, and the workbook gets its own sheets.
 """
 from __future__ import annotations
 
@@ -55,9 +58,10 @@ def _describe(sec: dict) -> str:
     return s or "section"
 
 
-def quantities(model: dict, options: dict | None = None) -> dict:
+def quantities(model: dict, options: dict | None = None, have: dict | None = None) -> dict:
     """options: {"allowance": % (0), "currency": "THB", "prices": {family or "steel": price per kg},
-    "concrete_price": price per m³}"""
+    "concrete_price": price per m³, "rc": {options of rc_quantities.py, "enabled": True, "rc_options": {options of
+    rc_design.py}}}. ``have``: finished designs and analysis results for the reinforced concrete part."""
     o = {"allowance": 0.0, "currency": "THB", "prices": {}, "concrete_price": None, **(options or {})}
     allow = float(o.get("allowance") or 0.0)
     if not 0.0 <= allow <= 100.0:
@@ -97,8 +101,15 @@ def quantities(model: dict, options: dict | None = None) -> dict:
         g["types"][role] = g["types"].get(role, 0.0) + L
         members.append({"id": e["id"], "type": e["type"], "role": role, "section": sid, "length": L})
 
+    rcq = None
+    if o.get("rc") and o["rc"].get("enabled", True):
+        from .rc_quantities import rc_quantities
+        rcq = rc_quantities(model, o["rc"], o["rc"].get("rc_options"), have)
+        rcq = rcq if rcq["items"] else None
     rows, by_type = [], {}
     for sid, g in groups.items():
+        if rcq and g["kind"] == "concrete":
+            continue                                     # measured in the reinforced concrete part
         row = {k: v for k, v in g.items() if k != "types"}
         row["roles"] = sorted(g["types"])
         if g["kind"] == "steel":
@@ -139,26 +150,31 @@ def quantities(model: dict, options: dict | None = None) -> dict:
             f["cost"] = None
     costs = [r["cost"] for r in rows if r.get("cost") is not None]
     unpriced = [r["section"] for r in rows if r["kind"] in ("steel", "concrete") and r.get("cost") is None]
+    if rcq and rcq["totals"]["cost"] is not None:
+        costs.append(rcq["totals"]["cost"])
     totals = {"steel_mass": sum(r["mass"] for r in steel), "steel_mass_total": sum(r["mass_total"] for r in steel),
-              "steel_length": sum(r["length"] for r in steel), "concrete_volume": sum(r["volume"] for r in conc),
-              "cost": sum(costs) if costs else None, "complete": not unpriced}
+              "steel_length": sum(r["length"] for r in steel), "concrete_volume": rcq["totals"]["concrete"] if rcq else sum(r["volume"] for r in conc),
+              "cost": sum(costs) if costs else None, "complete": not unpriced and (not rcq or rcq["totals"]["complete"])}
     notes = [
         "Lengths are centre-line lengths between nodes (no deduction or extension at connections).",
-        "Steel mass per metre: the supplier table (kg/m) for standard sizes; otherwise area x density. Concrete: area x "
-        "length (reinforcement, formwork not included).",
+        "Steel mass per metre: the supplier table (kg/m) for standard sizes; otherwise area x density." +
+        ("" if rcq else " Concrete: area x length (reinforcement, formwork not included)."),
         (f"Allowance for connections, plates, bolts and waste: {allow:g} % (entered by the user)." if allow
          else "No allowance added for connections, plates, bolts and waste (enter one if needed)."),
-        "Not included: slabs, walls, foundations, roof and wall sheeting, girts not in the model, painting, galvanising, "
-        "transport and erection.",
+        "Not included: " + ("" if rcq else "slabs, walls, foundations, ") + "roof and wall sheeting, girts not in the model, painting, "
+        "galvanising, transport and erection.",
     ]
     if prices or cprice is not None:
         notes.append(f"Unit prices ({o['currency']}) are the user's figures." +
                      (f" Sections without a price: {', '.join(unpriced)}." if unpriced else ""))
     else:
-        notes.append("No unit prices entered: quantities only.")
+        notes.append("No unit prices entered" + (" for structural steel" if rcq else "") + ": quantities only.")
+    if rcq and not steel:
+        notes = []
     return {"currency": o["currency"], "allowance": allow, "prices": prices, "concrete_price": cprice, "rows": rows,
             "families": sorted(fam.values(), key=lambda f: -f["mass"]),
-            "by_type": sorted(by_type.values(), key=lambda t: -t["mass"]), "members": members, "totals": totals, "notes": notes}
+            "by_type": sorted(by_type.values(), key=lambda t: -t["mass"]), "members": members, "totals": totals, "notes": notes,
+            "rc": rcq}
 
 
 def boq_xlsx(model: dict, options: dict | None = None) -> bytes:
@@ -171,6 +187,19 @@ def boq_xlsx(model: dict, options: dict | None = None) -> bytes:
     wb = Workbook()
     ws = wb.active
     ws.title = "BOQ"
+    if q["rc"]:
+        from .rc_quantities import add_rc_sheets
+        add_rc_sheets(wb, q["rc"], q["currency"], str(model.get("name") or "model"))
+        if any(x["kind"] == "steel" for x in q["rows"]):
+            wb.move_sheet(ws, len(wb.sheetnames) - 1)        # the reinforced concrete bill first, the steel sheets after it
+            wb.active = 0
+            ws.sheet_view.tabSelected = False
+        else:
+            wb.remove(ws)
+            wb.active = 0
+            buf = io.BytesIO()
+            wb.save(buf)
+            return buf.getvalue()
     bold = Font(bold=True)
     head_fill = PatternFill("solid", fgColor="DDE7F0")
     ws["A1"] = f"Bill of quantities: {model.get('name') or 'model'}"
