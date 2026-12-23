@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import math
 
-from .calcsheet import KG, KSC, bar, esc, f, row, rows
+from .calcsheet import KG, KSC, bar, esc, f, ratio as fr, row, rows
 
 LIMIT_TH = {"yielding": "การคราก", "local buckling": "การโก่งเดาะเฉพาะที่", "distortional buckling": "การโก่งเดาะบิดเบี้ยวของปีก (distortional)",
             "lateral-torsional buckling": "การโก่งเดาะทางข้าง (LTB)",
@@ -87,7 +87,7 @@ def lipchannel_sheet(S, r: dict, e: dict, sec: dict, mat: dict) -> tuple[str, st
         b += [bar(f"{n}. โมเมนต์ดัดแกนรอง (AISI S100-16 F2, F3)"),
               rows(row(f"โมเมนต์ประลัยแกนรอง ({esc(q['combo'])})", "Muy", f(abs(q["demand"]) * KG, 1), "กก.-ม.", "fem"),
                    row("กำลังออกแบบ φMn = 0.90 Mn (ด้านที่กำลังน้อยกว่า)", "φMny", f(q["capacity"] * KG, 1), "กก.-ม."),
-                   row("อัตราส่วน Muy / φMny", "", f(q["ratio"]), "", ok=q["ratio"] <= 1))]
+                   row("อัตราส่วน Muy / φMny", "", fr(q["ratio"]), "", ok=q["ratio"] <= 1))]
         n += 1
     ax = [k for k in ("compression", "tension") if k in ck]
     if ax:
@@ -104,7 +104,7 @@ def lipchannel_sheet(S, r: dict, e: dict, sec: dict, mat: dict) -> tuple[str, st
             else:
                 rr += [row(f"แรงดึงประลัย ({esc(q['combo'])})", "Tu", f(q["demand"] * KG, 0), "กก.", "fem"),
                        row("กำลังออกแบบ φTn = 0.90 A Fy (D2)", "φTn", f(q["capacity"] * KG, 0), "กก.")]
-            rr.append(row("อัตราส่วน", "", f(q["ratio"]), "", ok=q["ratio"] <= 1))
+            rr.append(row("อัตราส่วน", "", fr(q["ratio"]), "", ok=q["ratio"] <= 1))
         b += [bar(f"{n}. แรงตามแนวแกน (AISI S100-16 D2, E2 ถึง E4)"), rows(*rr)]
         n += 1
     rr = [row(f"แรงเฉือน{'เอว' if k == 'shear_z' else 'ปีก'} ({esc(ck[k]['combo'])}) / กำลัง φVn (φ = 0.95)", "Vu / φVn",
@@ -112,7 +112,7 @@ def lipchannel_sheet(S, r: dict, e: dict, sec: dict, mat: dict) -> tuple[str, st
           for k in ("shear_z", "shear_y") if k in ck]
     if "bending_shear" in ck:
         q = ck["bending_shear"]
-        rr.append(row(f"โมเมนต์ร่วมแรงเฉือน √((M/φMnlo)² + (V/φVn)²) ({esc(q['combo'])}) (H2)", "", f(q["ratio"]), "≤ 1.00", ok=q["ratio"] <= 1))
+        rr.append(row(f"โมเมนต์ร่วมแรงเฉือน √((M/φMnlo)² + (V/φVn)²) ({esc(q['combo'])}) (H2)", "", fr(q["ratio"]), "≤ 1.00", ok=q["ratio"] <= 1))
     b += [bar(f"{n}. แรงเฉือน (AISI S100-16 G2, H2)"), rows(*rr)]
     n += 1
     if "interaction" in ck:
@@ -123,7 +123,7 @@ def lipchannel_sheet(S, r: dict, e: dict, sec: dict, mat: dict) -> tuple[str, st
                    row("ผลรวม", "", f(q["demand"], 3), "≤ 1.00", ok=q["demand"] <= 1))]
     gov, ok = r["governing"], r["util"] <= 1
     b += [f'<div class="res {"" if ok else "bad"}">{"ใช้" if ok else "ไม่ผ่าน:"} {esc(sec.get("name") or e["section"])}'
-          f'{" ได้" if ok else ""}  อัตราส่วนสูงสุด {r["util"]:.2f} ({esc(gov["name"])}, {esc(gov["combo"])})</div>',
+          f'{" ได้" if ok else ""}  อัตราส่วนสูงสุด {fr(r["util"])} ({esc(gov["name"])}, {esc(gov["combo"])})</div>',
           '<p class="small">• ใช้ AISI S100-16 (LRFD) วิธีความกว้างประสิทธิผล ไม่ได้ตรวจการยับของเอวที่จุดรองรับ (web crippling) '
           'แรงบิดจากน้ำหนักที่ไม่ผ่านศูนย์กลางแรงเฉือน รูเจาะ และรอยต่อ</p>']
     return "".join(a), "".join(b)

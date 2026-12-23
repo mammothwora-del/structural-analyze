@@ -9,6 +9,8 @@ import pytest
 from structural.analysis import analyze
 from structural.boq import quantities
 from structural.calcsheet import build_calcsheet, ratio
+from structural.check_all import check_all
+from structural.column_loads import column_loads
 from structural.connections import _dg1_axis, _plate_state, k3_t_axial
 from structural.drawing_views import Ctx
 from structural.drawings import open_points
@@ -18,6 +20,7 @@ from structural.foundations import pile_checks, service_combinations
 from structural.generator import default_combinations, generate
 from structural.rc_design import DEFAULTS as RC_DEFAULTS
 from structural.rc_design import Interaction, design_column, end_moments, rc_design
+from structural.retaining_wall import wall_design
 from structural.serviceability import deflection_checks
 from structural.slab_design import slab_design
 from structural.slabs import distribute, expand_area_loads
@@ -447,3 +450,150 @@ def test_drawings_list_deflections_and_members_not_covered():
     assert ctx.members[0].ng and "NOT COVERED" in ctx.members[0].note
     pts = open_points(ctx, {"errors": []}, steel, deflection_checks(m, res))
     assert any(p.startswith("Deflection of P1") for p in pts) and sum("NOT COVERED" in p for p in pts) == 1
+
+
+# ------------------------------------------------------------------------------------------------ the tools of PR #32
+def test_wall_toe_is_designed_for_the_factored_bearing_pressure():
+    """0.9 D + 1.7 H moves the resultant towards the toe: 5.83 t·m/m by hand, 1.7 × the service pressure gives 4.85."""
+    r = wall_design({"H": 3, "Df": 1, "t_bot": .3, "tb": .3, "toe": .8, "heel": .9, "phi": 35, "q": 500, "qa": 40, "mu": .6, "passive": True,
+                     "full_contact": False})
+    t = r["design"]["toe"]
+    fd, lh = 0.9, 1.7
+    N = fd * sum(w["V"] for w in r["loads"] if w["group"] == "D")
+    M = fd * sum(w["M"] for w in r["loads"] if w["group"] == "D") - lh * sum(h["M"] for h in r["forces"])
+    x = M / N                                                               # triangle of pressure over 3x
+    q0 = 2 * N / (3 * x)
+    m = N * (0.8 - x) if 3 * x < 0.8 else q0 * 0.8 ** 2 / 2 - q0 / (3 * x) * 0.8 ** 3 / 6
+    m -= fd * 0.3 * 2.4 * 0.8 ** 2 / 2
+    assert t["combo"] == "0.9D + 1.7H" and t["toe_M"] == pytest.approx(m, rel=1e-3) and t["toe_M"] == pytest.approx(5.83, abs=0.01)
+
+
+def test_wall_toe_when_the_factored_loads_overturn_it():
+    r = wall_design({"H": 3, "Df": 1, "t_bot": .3, "tb": .4, "toe": .3, "heel": .7, "phi": 30, "qa": 60, "mu": .6, "full_contact": False})
+    N = 1.4 * sum(w["V"] for w in r["loads"] if w["group"] in ("D", "toe")) + 1.7 * sum(w["V"] for w in r["loads"] if w["group"] == "q")
+    w = 1.4 * (0.4 * 2.4 + 0.6 * 1.8)
+    assert r["design"]["toe"]["toe_M"] == pytest.approx(N * 0.3 - w * 0.3 ** 2 / 2, rel=1e-6)
+    assert any("in front of the base" in t for t in r["warnings"])
+
+
+def test_wall_toe_shear_on_piles_counts_the_water_uplift():
+    r = wall_design({"H": 3, "toe": 1.6, "heel": 1.2, "hw": 3, "foundation": "piles", "piles": [{"x": .3, "s": .8}, {"x": 2.7, "s": 1.2}]})
+    t = r["design"]["toe"]
+    sec = 1.6 - t["d"] / 100
+    B = r["geometry"]["B"]
+    want = max(p["P"][0] / 0.8 - f * (0.4 * 2.4 + (0.4 * 1.8 if "L" in p["combo"] else 0)) * sec + 1.7 * 3.0 * sec / B * sec / 2
+               for p, f in zip(r["piles"]["factored"], (1.4, 1.4, 0.9)))
+    assert t["Vu"] == pytest.approx(want, rel=1e-6) and t["Vu"] == pytest.approx(8.86, abs=0.01)
+
+
+def test_wall_key_is_checked_on_the_level_of_its_underside():
+    """Default wall, key 0.3 × 0.8 m, passive × 0.5: base level 2.35, key level (N + soil between) tan 30° + 0.5 Pp over the active pressure on 4.6 m."""
+    r = wall_design({"passive": True, "key": True, "key_h": 0.8})
+    a = r["cases"][0]
+    H = (1.8 * 4.6 ** 2 / 2 + 0.5 * 4.6) / 3
+    Pp = 0.5 * 3 * 1.8 * 1.6 ** 2 / 2
+    N = a["N"] + (2.8 - 0.3) * 0.8 * 1.8
+    assert a["fs_key"] == pytest.approx((N * math.tan(math.radians(30)) + Pp) / H) and a["fs_sl"] == min(a["fs_key"], a["fs_base"]) < 2.35
+
+
+def test_wall_stem_with_a_sloping_back_under_a_slope():
+    """The soil stands (t_bot − t_top)·tanβ higher over the back of the foot of the stem."""
+    r = wall_design({"H": 5, "Df": 1, "t_top": .2, "t_bot": .5, "batter": "back", "beta": 20, "tb": .6, "toe": 1, "heel": 4.5, "phi": 30, "q": 0,
+                     "qa": 60, "mu": .6, "passive": True})
+    h = 5.4 + 0.3 * math.tan(math.radians(20))
+    assert r["design"]["stem"]["M"] == pytest.approx(r["Ka"] * 1.8 * h ** 3 / 6 * math.cos(math.radians(20)), rel=1e-9)
+
+
+def test_check_all_counts_piles_and_walls():
+    """Piles that fail, connections outside the checks and RC walls without a design are rows, never a silent pass."""
+    m = generate({"standard": "TH", "n_levels": 1, "n_x": 2, "n_y": 1, "mesh_size": 1.5, "walls": "xy"})
+    out = check_all(m)
+    row = {r["part"]: r for r in out["rows"]}
+    assert row["walls"]["status"] == "not_covered" and row["walls"]["n"] == len(m["walls"]) and out["status"] != "ok"
+    assert "piles" not in row and any("pile" in t["text"] for t in out["todo"])
+    m["connections"] = {"piles": {"n": 4, "safe_load": 5}}
+    row = {r["part"]: r for r in check_all(m)["rows"]}
+    pc = pile_checks(m, analyze(m))
+    assert row["piles"]["status"] == "fail" and row["piles"]["max_util"] == pytest.approx(pc["summary"]["max_util"]) and row["piles"]["n_fail"] == pc["summary"]["fail"]
+    m["connections"] = {"piles": {"n": 1}}
+    assert {r["part"]: r["status"] for r in check_all(m)["rows"]}["piles"] == "not_covered"
+
+
+def test_foundation_loads_take_the_earthquake_in_both_directions():
+    m = generate({"standard": "TH", "n_levels": 2, "n_x": 2, "n_y": 1, "mesh_size": 1.5, "seismic_cs": 0.08})
+    res = analyze(m)
+    for r in column_loads(m)["rows"]:
+        v = [c["reactions"][r["node"]][2] for i, c in res["cases"].items() if i == "EX"]
+        assert r["Emax"] == pytest.approx(max(abs(x) for x in v)) and r["Emin"] == pytest.approx(-r["Emax"])
+
+
+def test_solar_uplift_never_raises_the_largest_panel_load():
+    """130 kg/m² of uplift on a light truss roof: 12 webs fail at any panel weight, so the answer is 0 and not 77 kg/m²."""
+    from structural.solar import run_solar
+    box = lambda b, h, t: {"shape": "box", "b": b, "h": h, "t": t}                # noqa: E731
+    m = generate({"type": "warehouse", "standard": "TH", "roof": "fink", "web": {"shape": "pipe", "d": 0.0889, "t": 0.004}, "chord": box(.15, .15, .006),
+                  "purlin": box(.15, .25, .006), "brace": {"shape": "pipe", "d": 0.1143, "t": 0.0045}})
+    a = run_solar(m, {"load": 15})["allowable"]
+    r = run_solar(m, {"load": 15, "uplift": 130})
+    b = r["allowable"]
+    assert a["n_already_over"] == 0 and a["wind"] is None and a["value"] == pytest.approx(18.1, abs=0.3)
+    assert r["summary"]["n_fail"] == 12 and b["strength"] == 0 == b["value"] and b["n_already_over"] == 0 and b["wind"] == "fails" and b["others"] is None
+    assert b["check"]["util"] == pytest.approx(4.49, abs=0.01) and any("whatever the panels weigh" in w for w in r["warnings"])
+    up = sum(v[2] for v in analyze(r["model"])["cases"]["PVU"]["reactions"].values())
+    assert sum(x["wind_up"] for x in r["reactions"]) == pytest.approx(up) and up < 0
+
+
+def test_solar_search_with_a_least_and_a_largest_weight():
+    from structural.solar import _largest
+    g = lambda k: max(1.3 - 0.5 * k, 0.4 + 0.1 * k)                               # noqa: E731   1.0 or less from 0.6 to 6.0
+    k, _, how = _largest(g, 10, 1.0, g(0), g(1))
+    assert k == pytest.approx(6, abs=0.03) and how == "needs_weight"
+    g2 = lambda k: max(3 - 0.5 * k, 0.4 + 0.1 * k)                                # noqa: E731   from 4.0; the entered load 1.0 fails
+    k, _, how = _largest(g2, 10, 1.0, g2(0), g2(1))
+    assert k == pytest.approx(6, abs=0.03) and how == "needs_weight"
+    assert _largest(lambda k: 1.2 + abs(k - 3), 10, 1.0, 4.2, 3.2)[::2] == (0.0, "fails")
+    assert _largest(lambda k: 0.2 + 0.1 * k, 10, 1.0, 0.2, 0.3)[0] == pytest.approx(8, abs=0.03)
+
+
+def test_solar_says_when_the_seismic_mass_is_out_of_date():
+    from structural.seismic import generate_seismic
+    from structural.solar import run_solar
+    m = generate({"type": "warehouse", "standard": "TH", "roof": "portal", "n_bays": 3})
+    q = generate_seismic(m, {"Ss": 0.3, "S1": 0.1})["model"]
+    assert any("seismic cases were made without the panels" in w for w in run_solar(q, {"load": 15})["warnings"])
+
+
+def test_purlin_two_spans_peak_and_force_down_the_slope():
+    from structural.purlin import _inputs, check_size
+    from structural.steel_catalog import CATALOG
+    e = next(c for c in CATALOG if c["name"].startswith("LC 150x65x20x2.3"))
+    p = _inputs({"span": 6, "spacing": 1.2, "spans": 2, "sag_rods": 0, "dead": 0.5, "live": 0, "slope": 0.0})
+    c = check_size(e, p)
+    w = 1.4 * c["loads"]["normal"]["D"]
+    big = max(k["demand"] for k in c["checks"] if k["id"].startswith("major"))
+    assert big == pytest.approx(w * 36 / 8, rel=1e-6)                       # at the middle support
+    assert next(k["demand"] for k in c["checks"] if k["id"] == "major_top") == pytest.approx(9 * w * 36 / 128, rel=1e-6)
+    p = _inputs({"span": 6, "spacing": 1.2, "spans": 1, "sag_rods": 0, "dead": 0.05, "live": 0.3, "slope": 30.0})
+    c = check_size(e, p)
+    qp = c["loads"]["parallel"]
+    assert c["reactions"]["parallel"] == pytest.approx((1.4 * qp["D"] + 1.7 * qp["L"]) * 3, rel=1e-6)
+
+
+def test_crane_beam_of_thick_ss400():
+    from structural.crane import crane_design
+    r = crane_design({"section": "H 594x302x14x23", "beam_span": 10, "span": 20})
+    assert r["checks"][0]["detail"]["Fy"] == 235e3 and r["checks"][0]["detail"]["Cb"] < 1
+
+
+def test_rc_column_split_at_a_bracket_keeps_its_length():
+    """8 m column 300x300 split at 5.6 m: both parts are checked for kLu = 8 m with Cm = 1.0."""
+    P = [{"case": "LL", "kind": "nodal", "node": "t", "values": [0.5, 0, -150.0, 0, 0, 0]}]
+    sec = {"C": {"shape": "rect", "b": 0.3, "h": 0.3, "material": "TH-fc240"}}
+    sup = [{"node": "a", "type": "fixed"}]
+    one = model({"a": (0, 0, 0), "t": (0, 0, 8)}, {"C1": ("column", "a", "t", "C")}, sup, P, sections=sec, materials={}, combos=(("U", "1.7L", {"LL": 1.7}),))
+    two = model({"a": (0, 0, 0), "b": (0, 0, 5.6), "t": (0, 0, 8)}, {"C1": ("column", "a", "b", "C"), "C2": ("column", "b", "t", "C")}, sup, P,
+                sections=sec, materials={}, combos=(("U", "1.7L", {"LL": 1.7}),))
+    for e, l in zip(two["elements"], (5.6, 2.4)):
+        e["design"] = {"Ky": 8 / l, "Kz": 8 / l}
+    kl = lambda m, i: next(c for c in rc_design(m)["members"][i]["checks"] if c["id"] == "pm")["detail"]["kLu/r y"]          # noqa: E731
+    assert kl(one, "C1") == pytest.approx(8 / 0.09) == pytest.approx(kl(two, "C1")) == pytest.approx(kl(two, "C2"))

@@ -10,13 +10,15 @@ from the heel to zero at the toe (no water in front of the wall).
 
 Stability at service loads (factors of safety are inputs):
   * case A, surcharge behind the heel plane only (no help from its weight): overturning about the toe, sliding;
+    with a key: also on the level of its underside, friction tan(phi_f) of the soil and active pressure down to that level;
   * case B, surcharge over the heel as well (and the soil on the toe): bearing. The larger bearing pressure of A and B is used.
   * piles instead of soil: pile loads of a rigid cap, horizontal load shared equally.
 
 Strength, load factors of EIT 1008-38 (ACI 318-95 9.2): 1.4 dead load and weight of soil, 1.7 earth and water pressure
 and surcharge, 0.9 on dead load that helps:
   * stem: cantilever from the base, 1.7 x pressure, bending and shear at the top of the base;
-  * toe on soil: 1.7 x service bearing pressure (and uplift) less 0.9 x the slab weight; shear at d from the stem;
+  * toe on soil: the larger of 1.7 x service bearing pressure (and uplift) less 0.9 x the slab weight, and the bearing pressure in
+    equilibrium with the factored loads of the heel cases below (ACI 15.2.1); shear at d from the stem;
   * heel on soil: 1.4 x (soil + slab) + 1.7 x (surcharge + vertical part of the earth pressure) less the bearing pressure
     in equilibrium with the same factored loads (ACI 15.2.1; 1.4D + 1.7H with and without the surcharge on the heel, and
     0.9D + 1.7H), or with that pressure neglected (option); the largest section force over the heel, face of the stem included;
@@ -346,6 +348,16 @@ def wall_design(inp: dict | None) -> dict:
         warn.append("A pile row stands inside the key: move the key or the piles.")
         warn_th.append("แถวเสาเข็มอยู่ในแนวเดือย (Key) ต้องเลื่อนเดือยหรือเสาเข็ม")
 
+    # ---- sliding on the level of the underside of the key: the key mobilises the soil between, but the active pressure reaches down there too
+    key_plane = None
+    if o["key"] and o["passive"] and not piles:
+        hk = o["key_h"]
+        pk = pressure_parts(Hv + hk, None if hw is None else Hv - hw, o, Ka)
+        key_plane = {"H": (pk["soil"][0] + pk["q"][0]) * cosb + pk["water"][0],
+                     "W": (B - o["key_b"]) * hk * max(o["gamma_f"] - (GW if hw else 0.0), 0.0) + (pk["soil"][0] + pk["q"][0]) * sinb - Pav["soil"] - Pav["q"]
+                     - (o["key_b"] * hk * GW if hw else 0.0),
+                     "mu": math.tan(math.radians(o["phi_f"])), "c": o["c_f"]}
+
     # ---- service cases
     def case(cid, with_q, with_toe):
         ls = [w for w in loads if w["group"] in ("D", "pav") or (w["group"] == "q" and with_q) or (w["group"] == "toe" and with_toe)]
@@ -360,6 +372,10 @@ def wall_design(inp: dict | None) -> dict:
         FR = o["mu"] * max(N, 0.0) + o["ca"] * contact + Pp_used
         r.update(friction=o["mu"] * max(N, 0.0), adhesion=o["ca"] * contact, passive=Pp_used, FR=FR,
                  fs_sl=min(FR / Hsum, FS_MAX) if Hsum > 0 else FS_MAX)
+        if key_plane:
+            Rk = key_plane["mu"] * max(N + key_plane["W"], 0.0) + key_plane["c"] * contact + Pp_used
+            r.update(fs_base=r["fs_sl"], key_H=key_plane["H"], key_FR=Rk, fs_key=min(Rk / key_plane["H"], FS_MAX))
+            r["fs_sl"] = min(r["fs_base"], r["fs_key"])
         return r
     cA = case("A", False, o["toe_soil"] == "all")
     cB = case("B", True, o["toe_soil"] in ("all", "bearing"))
@@ -390,7 +406,7 @@ def wall_design(inp: dict | None) -> dict:
         st.append(_named(_chk_case("case A", "overturning", "Overturning about the toe, FS required / available", "", o["fs_ot"], cA["fs_ot"], "",
                               {"MR": cA["MR"], "Mo": cA["Mo"]}, ratio=o["fs_ot"] / max(cA["fs_ot"], 1e-9)), "การพลิกคว่ำรอบปลายฐานด้านหน้า"))
         st.append(_named(_chk_case("case A", "sliding", "Sliding, FS required / available", "", o["fs_sl"], cA["fs_sl"], "",
-                              {"resistance": cA["FR"], "H": Hsum}, ratio=o["fs_sl"] / max(cA["fs_sl"], 1e-9)), "การเลื่อนไถล"))
+                              {"resistance": cA["key_FR"], "H": cA["key_H"]} if cA["fs_sl"] < cA.get("fs_base", 0) else {"resistance": cA["FR"], "H": Hsum}, ratio=o["fs_sl"] / max(cA["fs_sl"], 1e-9)), "การเลื่อนไถล"))
         w = max(cases, key=lambda c: abs(c["e"]))
         lim = B / 6 if o["full_contact"] else B / 3
         st.append(_named(_chk_case(f"case {w['id']}", "eccentricity", f"Eccentricity |e| ≤ B/{6 if o['full_contact'] else 3}", "", abs(w["e"]), lim, "m",
@@ -425,8 +441,9 @@ def wall_design(inp: dict | None) -> dict:
             db = max(BARS[f["bar"]][0], db)
         return f
 
-    # stem
-    ps = pressure_parts(hs, None if hw is None else Ht - hw, o, Ka)
+    # stem: pressure on the vertical plane at the back of its foot (a sloping back face under a sloping fill has more soil there)
+    hp0 = hs + (xb0 - xb1) * tanb
+    ps = pressure_parts(hp0, None if hw is None else hp0 + tb - hw, o, Ka)
     Vs = ps["soil"][0] * cosb + ps["q"][0] * cosb + ps["water"][0]
     Ms = ps["soil"][0] * cosb * ps["soil"][1] + ps["q"][0] * cosb * ps["q"][1] + ps["water"][0] * ps["water"][1]
     f_st = slab_flex(LF_H * Ms, tb0 * 100, c_st, "stem")
@@ -457,9 +474,8 @@ def wall_design(inp: dict | None) -> dict:
         pv = LF_H * (Pav["soil"] + Pav["q"])
         return fd * V + qk * ln + pv, fd * M + qk * ln ** 2 / 2 + pv * ln
     sections = [xb0 + heel * k / 40 for k in range(40)] if heel > 0 else []
-    toe_M = toe_V = heel_top_M = heel_top_V = heel_bot_M = 0.0
+    toe_M = heel_top_M = heel_top_V = heel_bot_M = 0.0
     toe_case = heel_case = "1.4D + 1.7(H + L)"
-    dtoe = (t_cm - c_bot - BARS[o["bars"][0]][0] / 2) / 100
     dp = o["pile_size"]
     Pu_max = 0.0
     pu_row = None
@@ -487,18 +503,49 @@ def wall_design(inp: dict | None) -> dict:
                 heel_bot_M = max(heel_bot_M, Mu_ - Md + LF_H * _integrate(lambda t: u_at(t) * (t - x), x, B))      # noqa: B023
                 heel_top_V = max(heel_top_V, Vu_ - Vd + LF_H * _integrate(u_at, x, B))
             heel_top_V = max(heel_top_V, Vd - Vu_)
+
+    def toe_env(d):
+        """Largest moment of the toe at the stem face and shear at d (m) from it: (M, V, case)."""
+        sec = max(toe - d, 0.0)
+        best = (0.0, "1.4D + 1.7(H + L)")
+        Vmax = 0.0
+        up_loads = []                                          # (case, upward pressure less the weight, line load at the toe end, breaks)
+        if not piles:
+            for c in cases:
+                b = c["bearing"]
+                if b["ok"]:
+                    up_loads.append((f"1.7 q (case {c['id']}) − 0.9 D", lambda x, b=b: LF_H * (_q_at(b, x, B) + u_at(x)) - LF_MIN * w_slab, 0.0,
+                                     (b["contact"], B - b["contact"])))
+            for name, fd, wq in facs:
+                NF, MF = factored(fd, wq)
+                b = _bearing(NF, MF / NF if NF > 0 else -1.0, B)
+                w = fd * (w_slab + (cov * o["gamma_f"] if wq and o["toe_soil"] != "none" else 0.0))
+                if b["ok"]:
+                    up_loads.append((name, lambda x, b=b, w=w: _q_at(b, x, B) + LF_H * u_at(x) - w, 0.0, (b["contact"], B - b["contact"])))
+                elif NF > 0 and MF <= 0:                       # resultant in front of the base: at most the whole load at the toe end
+                    up_loads.append((name, lambda x, w=w: LF_H * u_at(x) - w, NF, ()))
+            for name, up, P0, brk in up_loads:
+                M = P0 * toe + _integrate(lambda x: up(x) * (toe - x), 0, toe, brk)          # noqa: B023
+                if M > best[0]:
+                    best = (M, name)
+                Vmax = max(Vmax, P0 + _integrate(up, 0, sec, brk) if sec > 0 else 0.0)
+        else:
+            for name, fd, wq in facs:
+                P = react(*factored(fd, wq))
+                w = fd * (w_slab + (cov * o["gamma_f"] if wq and o["toe_soil"] != "none" else 0.0))
+                # piles in front of the stem less slab (and soil) weight; the water uplift acts up too
+                M = sum(p / r["s"] * max(toe - r["x"], 0.0) for p, r in zip(P, rows)) - w * toe ** 2 / 2 + LF_H * u_at(toe) * toe ** 2 / 6
+                if M > best[0]:
+                    best = (M, name)
+                Vmax = max(Vmax, sum(p / r["s"] * _frac(sec - r["x"], dp) for p, r in zip(P, rows)) - w * sec + LF_H * u_at(sec) * sec / 2
+                           if toe > 0 else 0.0)
+        return best[0], Vmax, best[1]
+    toe_M, _, toe_case = toe_env(0.0) if toe > 0 else (0.0, 0.0, toe_case)
     if not piles:
-        for c in cases:
-            b = c["bearing"]
-            if not b["ok"] or toe <= 0:
-                continue
-            up = lambda x: LF_H * (_q_at(b, x, B) + u_at(x)) - LF_MIN * w_slab         # noqa: E731, B023
-            brk = (b["contact"], B - b["contact"])
-            M = _integrate(lambda x: up(x) * (toe - x), 0, toe, brk)
-            V = _integrate(up, 0, max(toe - dtoe, 0.0), brk) if toe > dtoe else 0.0
-            if M > toe_M:
-                toe_M, toe_case = M, f"1.7 q (case {c['id']}) − 0.9 D"
-            toe_V = max(toe_V, V)
+        if toe > 0 and any(nm_ == toe_case for nm_, fd, wq in facs if factored(fd, wq)[1] <= 0):
+            warn.append(f"Under {toe_case} the resultant falls in front of the base: the toe is designed for the whole load at its end. "
+                        "A wider base gives a thinner toe.")
+            warn_th.append(f"ที่น้ำหนักประลัย {toe_case} แรงลัพธ์ตกนอกฐานด้านหน้า จึงออกแบบปลายฐานให้รับแรงทั้งหมดที่ปลาย ถ้าขยายฐานจะใช้เหล็กน้อยลง")
         for name, fd, wq in facs if o["heel_bearing"] == "count" else [("1.4D + 1.7(H + L), bearing neglected", LF_D, True)]:
             NF, MF = factored(fd, wq)
             b = _bearing(NF, MF / NF if NF > 0 else -1.0, B)
@@ -515,20 +562,13 @@ def wall_design(inp: dict | None) -> dict:
             fpiles.append({"combo": name, "N": NF, "P": P})
             if max(P) > Pu_max:
                 Pu_max, pu_row = max(P), rows[P.index(max(P))]
-            # toe: piles in front of the stem less slab (and soil) weight; uplift acts up too
-            wdn = fd * (w_slab + (cov * o["gamma_f"] if wq and o["toe_soil"] != "none" else 0.0))
-            M = sum(p / r["s"] * max(toe - r["x"], 0.0) for p, r in zip(P, rows)) - wdn * toe ** 2 / 2 + LF_H * u_at(toe) * toe ** 2 / 6
-            sec = toe - dtoe
-            V = sum(p / r["s"] * _frac(sec - r["x"], dp) for p, r in zip(P, rows)) - wdn * max(sec, 0.0)
-            if M > toe_M:
-                toe_M, toe_case = M, name
-            toe_V = max(toe_V, V if toe > 0 else 0.0)
             heel_env(name, fd, wq, lambda x: (sum(p / r["s"] * _frac(r["x"] - x, dp) for p, r in zip(P, rows)),            # noqa: B023
                                               sum(p / r["s"] * max(r["x"] - x, 0.0) for p, r in zip(P, rows))))      # noqa: B023
         pile_out["factored"] = fpiles
 
     bot_M = max(toe_M, heel_bot_M)
     f_bot = slab_flex(bot_M, t_cm, c_bot, "slab")
+    toe_V = toe_env(f_bot["d"] / 100)[1] if toe > 0 else 0.0   # at the effective depth of the bars used
     f_bot.update(Vu=toe_V, phiVc=phivc(f_bot["d"]), combo=toe_case, toe_M=toe_M, heel_M=heel_bot_M)
     nm = ("Base, bottom bars (toe)", "ฐาน เหล็กล่าง (ปลายด้านหน้า)")
     stg += _flex_checks("toe", nm, f_bot, toe_case)

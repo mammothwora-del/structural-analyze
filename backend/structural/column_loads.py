@@ -1,7 +1,7 @@
 """Loads on the foundations (ตารางน้ำหนักลงฐานราก): one row per support for the geotechnical engineer or the pile contractor.
 
 Vertical loads are positive downwards. Service values are unfactored sums of the load cases of a type; wind and seismic
-columns show the largest and the smallest vertical effect and the largest horizontal force of any single case. Factored values
+columns show the largest and the smallest vertical effect and the largest horizontal force of any single case (seismic: both signs). Factored values
 are the envelope of the model's ultimate combinations. The number of piles is only worked out from a safe load the user gives:
 N = service load / safe load, rounded up; the footing weight is added as a percentage the user gives."""
 from __future__ import annotations
@@ -53,6 +53,8 @@ def column_loads(model: dict, options: dict | None = None) -> dict:
                "DL": float(D[2] + L[2])}
         for k, cs in lateral.items():
             v = [at(c) for c in cs]
+            if k == "E":                                       # the cases hold one direction; the combinations use both signs
+                v += [-x for x in v]
             row[f"{k}max"] = float(max([x[2] for x in v] + [0.0]))
             row[f"{k}min"] = float(min([x[2] for x in v] + [0.0]))
             row[f"{k}h"] = float(max([math.hypot(x[0], x[1]) for x in v] + [0.0]))
@@ -70,7 +72,7 @@ def column_loads(model: dict, options: dict | None = None) -> dict:
     tot = {k: float(sum(r[k] for r in rows)) for k in ("D", "L", "DL", "service")}
     notes = ["Vertical loads are positive downwards; a negative value is uplift.",
              "D: dead and superimposed dead cases. L: live and roof live cases, without live load reduction.",
-             "Wind and seismic: the largest and smallest effect of any single case, unfactored as the case is defined"
+             "Wind and seismic: the largest and smallest effect of any single case (seismic cases in both directions, ±), unfactored as the case is defined"
              + (" (the DPT 1311-50 wind cases are at strength level)." if model.get("wind") else "."),
              f"Factored: the envelope of {len(combos)} ultimate combinations of the model; the largest H and M need not occur together with the largest N."]
     if safe:
@@ -127,7 +129,7 @@ def column_loads_xlsx(model: dict, options: dict | None = None) -> bytes:
         ws[f"{L}{last + 1}"].font = bold
         ws[f"{L}{last + 1}"].number_format = "#,##0"
     notes = ["ค่าบวก = แรงกดลงฐานราก ค่าลบ = แรงถอน", "D = น้ำหนักบรรทุกคงที่ทั้งหมด L = น้ำหนักบรรทุกจร (ไม่ลดค่า) เป็นค่าใช้งาน ไม่คูณตัวคูณ",
-             "W, E = ค่ามากสุดของแต่ละกรณีเดี่ยว ไม่คูณตัวคูณ (กรณีลม มยผ. 1311-50 เป็นระดับกำลัง)",
+             "W, E = ค่ามากสุดของแต่ละกรณีเดี่ยว (แผ่นดินไหวคิดทั้งสองทิศ ±) ไม่คูณตัวคูณ (กรณีลม มยผ. 1311-50 เป็นระดับกำลัง)",
              "Nu, Hu, Mu = ค่าครอบคลุมจากสมการรวมน้ำหนักประลัย ค่าสูงสุดของแต่ละตัวอาจไม่ได้เกิดพร้อมกัน",
              "จำนวนเข็มคิดจากแรงดิ่ง D+L เท่านั้น ช่องสีเหลืองเป็นค่าที่ผู้ใช้กำหนด ยังไม่รวมโมเมนต์ ลม แผ่นดินไหว และระยะห่างเข็ม"]
     for i, n in enumerate(notes):

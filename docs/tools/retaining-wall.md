@@ -23,15 +23,19 @@ linearly from the full head at the heel to zero at the toe and is counted in the
 
 Eccentricity and bearing use the larger value of the two cases. If the base opens (e > B/6), the pressure is a triangle: qmax = 2N/3a.
 Passive pressure in front is off by default. If it is switched on, it is multiplied by a factor (default 0.5).
-A shear key adds passive depth only, so it does nothing while passive pressure is off (the tool says so).
+A shear key adds passive depth, so it does nothing while passive pressure is off (the tool says so). With a key, sliding is also checked on
+the level of the underside of the key: friction tan φ of the foundation soil, weight of the soil between, and active pressure down to that level.
+The smaller factor of safety counts, so a very deep key does not raise it without limit.
 
 **Piles instead of soil.** Rigid cap, vertical piles in two or more rows, P = N/Σn + M·x/Σn·x². The horizontal load is shared equally.
 Checks: compression, uplift, horizontal load per pile, punching.
 
 **Strength, EIT 1008-38 (ACI 318-95).** 1.4 dead load and soil weight, 1.7 earth and water pressure and surcharge, 0.9 on dead load that helps.
 
-- Stem: cantilever, 1.7H. Minimum steel 10.5, or 4/3 of the steel required.
-- Toe: 1.7 × service bearing pressure less 0.9 × slab weight. Shear at d from the stem.
+- Stem: cantilever, 1.7H, pressure over the height of the soil at the back of its foot. Minimum steel 10.5, or 4/3 of the steel required.
+- Toe: the larger of 1.7 × service bearing pressure less 0.9 × slab weight, and the bearing pressure in equilibrium with the factored loads
+  (1.4D + 1.7(H + L), 1.4D + 1.7H, 0.9D + 1.7H, ACI 15.2.1). If the factored resultant falls in front of the base, the whole load is put at the
+  end of the toe and the tool says so. Shear at d from the stem.
 - Heel: factored weight above less the bearing pressure in equilibrium with the same factored loads, largest value over the whole heel,
   for 1.4D + 1.7(H + L), 1.4D + 1.7H and 0.9D + 1.7H. "Neglect it" leaves the bearing pressure out, which gives a much thicker base.
 - Key: full passive pressure × 1.7.

@@ -20,7 +20,9 @@ The crane is a live load: 1.4D + 1.7L (Thai), 1.2D + 1.6L (ASCE 7) or 1.35G + 1.
 - **Moment:** exact. For every group of neighbouring wheels on the span, a wheel and the resultant are placed at equal
   distances from midspan. Two equal wheels: `P(L − s/2)²/2L`, or `PL/4` when only one wheel governs (s > 0.586 L).
 - **Shear and column reaction:** a wheel at the support (influence line; both neighbouring spans for the column).
-- **Checks:** F2/F3 with Cb = 1.0; H1-1b with the lateral force on the top flange alone (Zt = tf·bf²/4, AISC Design Guide 7
+- **Checks:** F2/F3 with Cb = Cb(F1-1) / 1.4, at most 1.0, because the wheels stand on the top flange and tip the beam (an energy solution of
+  seven H sections gave 0.79 to 0.96 of F2-4 with Cb = 1.0); Fy of SS400 by thickness (235 MPa above 16 mm);
+  H1-1b with the lateral force on the top flange alone (Zt = tf·bf²/4, AISC Design Guide 7
   approach); longitudinal force as axial force plus its couple (H1-1); G2 shear; web local yielding J10.2 and crippling J10.3
   with a bearing length of 2 × rail height (ASSUMED); deflection without impact, vertical L/600 (CMAA A–C), L/800 (D),
   L/1000 (E, F), lateral L/400. These are the limits of AISC Design Guide 3 as quoted in a metal building handbook; some makers ask for L/1000.
@@ -29,6 +31,7 @@ The crane is a live load: 1.4D + 1.7L (Thai), 1.2D + 1.6L (ASCE 7) or 1.35G + 1.
 ## Crane load cases on the model
 - Pick the bay between two column lines, the bracket level, the eccentricity e and the loaded frame. The columns are split at
   the bracket level. Their steel design lengths (K·L, Lb) stay those of the undivided column, with Cb = 1.0.
+  RC columns keep the unbraced length of the undivided column too, with Cm = 1.0.
 - Four cases per frame: hook near the left or the right runway, lateral force in either direction. Longitudinal cases are optional.
 - Every wheel load is shared between two frames by the simple-span runway beams, so a case carries the whole crane and its load.
   The bracket eccentricity and the height of the rail give moments at the column node.

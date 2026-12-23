@@ -7,7 +7,7 @@ export interface CheckItem { name: string; util: number | null; detail: string; 
 export interface CheckRow {
   part: string; key: string; label: string; n: number; n_fail: number; n_not_covered: number; status: "ok" | "fail" | "not_covered";
   max_util: number | null; worst: CheckItem | null; failing: CheckItem[]; not_covered: string[];
-  action: "warnings" | "steel" | "rc" | "defl" | "footings" | "slabs" | "stairs";
+  action: "warnings" | "steel" | "rc" | "defl" | "footings" | "slabs" | "stairs" | "connections";
 }
 export interface CheckAllResult {
   rows: CheckRow[]; errors: string[]; warnings: string[]; todo: { key: "wind" | "seismic" | "connections"; text: string }[];

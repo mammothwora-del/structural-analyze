@@ -592,7 +592,16 @@ def rc_design(model: dict, options: dict | None = None, results: dict | None = N
                            *(m_ * K * 100 for k_ in ("My", "Mz") for m_ in end_moments(a["x"], a[k_])),
                            float(np.max(np.abs(a["Vy"]))) * K, float(np.max(np.abs(a["Vz"]))) * K, bd)
                           for cid, a, bd in per for P in sorted({float(np.max(-a["N"])), float(np.min(-a["N"]))})]
-                checks, rebar, notes = design_column(b, h, forces, fc, fy, fyt, opt, L)
+                # K above 1 on the member: a part of a longer column (split at a bracket) or a value of the user. The unbraced length is
+                # then K·L, and the largest moment counts with Cm = 1.0 because the diagram of the whole column is not known here.
+                dsg = e.get("design") or {}
+                kl = max(1.0, float(dsg.get("Ky") or 1.0), float(dsg.get("Kz") or 1.0))
+                if kl > 1.0 + 1e-6:
+                    forces = [(c_, P_, *(max(abs(m1), abs(m2)) for m1, m2 in ((yi, yj), (zi, zj)) for _ in (0, 1)), *rest_)
+                              for c_, P_, yi, yj, zi, zj, *rest_ in forces]
+                checks, rebar, notes = design_column(b, h, forces, fc, fy, fyt, opt, L * kl)
+                if kl > 1.0 + 1e-6:
+                    notes.insert(0, f"Unbraced length {L * kl / 100:.2f} m = K × member length (K = {kl:.2f} set on the member), Cm = 1.0.")
                 Tu = max(float(np.max(np.abs(a["T"]))) for _, a, _ in per)
                 Tth = PHI_V * 0.266 * math.sqrt(fc) * (b * h) ** 2 / (2 * (b + h)) / 100 / K
                 if Tu > Tth:
