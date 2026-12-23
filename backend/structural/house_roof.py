@@ -43,6 +43,18 @@ def _bisect(ok, a, b, n=60):
     return a
 
 
+def _span(lines, lo=-math.inf, hi=math.inf):
+    """The part of [lo, hi] where m t + k >= 0 for every (m, k), or None."""
+    for m, k in lines:
+        if m > 1e-12:
+            lo = max(lo, -k / m)
+        elif m < -1e-12:
+            hi = min(hi, -k / m)
+        elif k < 0:
+            return None
+    return (lo, hi) if lo <= hi else None
+
+
 class _Edge:
     def __init__(self, p0, d, n, L, wall):
         self.p0, self.d, self.n, self.L, self.wall = np.array(p0, float), np.array(d, float), np.array(n, float), L, wall
@@ -144,24 +156,57 @@ class _Outline:
         s0 = min(s for s, _ in found)
         return s0, [e for s, e in found if s - s0 < 1e-7]
 
+    def on_line(self, q0, u, s0, ds, own=None):
+        """(ok, end) along the line q0 + t u. ok(t): the point is inside the outline and no slope is lower there than the
+        height s0 + t ds (and, with ``own``, that eave reaches it). end(t): how far ok holds on from t, given ok(t).
+        Everything is linear in t, so the parts of the line that fail are worked out once, as intervals."""
+        x, y, ux, uy = float(q0[0]), float(q0[1]), float(u[0]), float(u[1])
+        free = [r for a, b, c, d in self.bays
+                if (r := _span([(ux, x - a + 1e-9), (-ux, b - x + 1e-9), (uy, y - c + 1e-9), (-uy, d - y + 1e-9)]))]
+        if own is not None:
+            r = _span(self._reach_lines(own, x, y, ux, uy)[1])
+            free = [(max(a, r[0]), min(b, r[1])) for a, b in free] if r else []
+        cut = []
+        for f in self.eaves:
+            (g, c), lines = self._reach_lines(f, x, y, ux, uy)
+            m, k = ds - g, s0 - c - 1e-9          # this slope is lower where m t + k > 0
+            if (m > 0 or m < 0 or k > 0) and (r := _span(lines + [(m, k)])):
+                cut.append((*r, m, k))
+
+        def ok(t):
+            for a, b, m, k in cut:
+                if a <= t <= b and m * t + k > 0:
+                    return False
+            for a, b in free:
+                if a <= t <= b:
+                    return True
+            return False
+
+        def end(t):
+            stop, grown = t, True
+            while grown:                                  # out of the outline (the bays overlap at their edges)
+                grown = False
+                for a, b in free:
+                    if a <= stop < b:
+                        stop, grown = b, True
+            # a slope that is lower only at a point (three slopes meeting, within the tolerance) is no end
+            return min([stop, *(a for a, b, _, _ in cut if b - a > 1e-6 and b > t)])
+        return ok, end
+
+    @staticmethod
+    def _reach_lines(e, x, y, ux, uy):
+        """``reach`` along the line (x + t ux, y + t uy): the offset g t + c, and the conditions m t + k >= 0 for it."""
+        px, py, dx, dy, nx, ny = e.f
+        g, c = ux * nx + uy * ny, (x - px) * nx + (y - py) * ny
+        h, a = ux * dx + uy * dy, (x - px) * dx + (y - py) * dy
+        return (g, c), [(g, c + 1e-9), (h - g * e.eps[0], a - c * e.eps[0] + 1e-9),
+                        (-h - g * e.eps[1], e.L - a - c * e.eps[1] + 1e-9)]
+
     def top(self, e, a):
         """Offset s* where the rafter of eave e at position a meets the ridge, a hip or a valley (or a wall)."""
-        q0 = e.p0 + a * e.d
-
-        def ok(s):
-            q = q0 + s * e.n
-            if not self.inside(q) or self.reach(e, q) is None:
-                return False
-            return self.height(q)[0] >= s - 1e-9
-
-        if not ok(1e-9):
-            return 0.0
-        s, h = 0.0, 0.25
-        while ok(s + h):
-            s += h
-            if s > 1e3:
-                raise ValueError("Roof outline: a rafter never meets the ridge")
-        return _bisect(ok, s, s + h, 40)
+        ok, end = self.on_line(e.p0 + a * e.d, e.n, 0.0, 1.0, own=e)
+        # start a little above the tolerance: at an inner corner, 1e-9 would leave the rafter there to rounding
+        return end(1e-7) if ok(1e-7) else 0.0
 
 
 def _positions(L, grid, spacing):
@@ -201,19 +246,8 @@ class _Face:
             e, ol = self.e, self.ol
             lowc, _ = self.limits(a)
             s0 = max(0.0, lowc) + 1e-7
-            q0 = e.p0 + a * e.d
-
-            def ok(s):
-                q = q0 + s * e.n
-                return ol.inside(q) and ol.reach(e, q) is not None and ol.height(q)[0] >= s - 1e-9
-
-            if not ok(s0):
-                self.cache[key] = 0.0
-            else:
-                s, h = s0, 0.25
-                while ok(s + h):
-                    s += h
-                self.cache[key] = _bisect(ok, s, s + h, 40)
+            ok, end = ol.on_line(e.p0 + a * e.d, e.n, 0.0, 1.0, own=e)
+            self.cache[key] = end(s0) if ok(s0) else 0.0
         return self.cache[key]
 
     def band(self, a, low, high):
@@ -394,7 +428,7 @@ def region_roof(M, p, kind, k, lv, bays, xs, ys, ze, room, secs, on_beam, label)
             if s < 0:
                 runs = [(lo, hi)] if hi - lo > 0.05 else []
             else:
-                owned = lambda a: ol.inside(e.p0 + a * e.d + s * e.n) and ol.height(e.p0 + a * e.d + s * e.n)[0] >= s - 1e-9
+                owned, _ = ol.on_line(e.p0 + s * e.n, e.d, s, 0.0)
                 samp = sorted({lo, hi, *[a for a in ras if lo < a < hi], *np.linspace(lo, hi, max(2, int((hi - lo) / 0.25) + 1)).tolist()}) if hi > lo else []
                 runs, start = [], None
                 for idx, a in enumerate(samp):
@@ -412,9 +446,10 @@ def region_roof(M, p, kind, k, lv, bays, xs, ys, ze, room, secs, on_beam, label)
             # band area outside the purlin's runs (e.g. the triangle between its end and a hip) goes to the nearest end
             ends = [(r[0], kk_) for kk_, r in enumerate(runs)] + [(r[1], kk_) for kk_, r in enumerate(runs)]
             extra = {}
-            for a in grid:
-                if any(r[0] - 1e-9 <= a <= r[1] + 1e-9 for r in runs):
-                    continue
+            beyond = np.ones(len(grid), bool)
+            for r in runs:
+                beyond &= (grid < r[0] - 1e-6) | (grid > r[1] + 1e-6)
+            for a in grid[beyond].tolist():
                 w = band(a)
                 if w > 0:
                     near = min(ends, key=lambda x: abs(x[0] - a))[0]

@@ -35,6 +35,16 @@ export const MODES: { id: Mode; label: string; needs?: boolean; key: string }[] 
   { id: "design", label: "Design", key: "9" },
 ];
 
+/** Modes with something that moves while Animate is on. In the others the 3D view is drawn only when it changes. */
+const MOVING = new Set<Mode>(["loads", "loadpath", "deformation", "stability"]);
+
+/** Draws one frame after every change of the viewport: some layers write to their meshes without React Three Fiber knowing. */
+function Redraw() {
+  const invalidate = useThree((s) => s.invalidate);
+  useEffect(() => { invalidate(); });
+  return null;
+}
+
 type ViewName = "iso" | "top" | "front" | "right";
 
 function CameraRig({ view, nonce }: { view: ViewName; nonce: number }) {
@@ -87,9 +97,10 @@ export function Viewport() {
 
   return (
     <div ref={wrap} className="relative flex-1 min-h-0 viewport-bg">
-      <Canvas dpr={[1, 2]} gl={{ antialias: true, preserveDrawingBuffer: true }} onPointerMissed={() => useStore.setState({ selection: null, multi: [] })}>
+      <Canvas frameloop={s.animate && MOVING.has(mode) ? "always" : "demand"} dpr={[1, 2]} gl={{ antialias: true, preserveDrawingBuffer: true }} onPointerMissed={() => useStore.setState({ selection: null, multi: [] })}>
         {ortho ? <OrthographicCamera makeDefault near={-1000} far={5000} /> : <PerspectiveCamera makeDefault fov={40} near={0.1} far={5000} />}
         <OrbitControls makeDefault enableDamping dampingFactor={0.12} />
+        <Redraw />
         <CameraRig view={cam.view} nonce={cam.nonce + (ortho ? 1000 : 0)} />
         <ambientLight intensity={c.ambient} />
         <directionalLight position={[-30, -40, 60]} intensity={c.key} />

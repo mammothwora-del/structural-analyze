@@ -9,7 +9,7 @@ call npm install || goto :error
 call npx vite build || goto :error
 cd ..\backend
 echo [3/3] Starting the app. Open http://localhost:8000 in your browser. Press Ctrl+C to stop.
-python -m uvicorn structural.api:app --port 8000
+python -m uvicorn structural.api:app --port 8000 --timeout-keep-alive 300
 goto :eof
 :error
 echo.
