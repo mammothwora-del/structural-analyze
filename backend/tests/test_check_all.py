@@ -59,7 +59,7 @@ def test_failing_member_is_listed_first():
 
 def test_unstable_model_stops_at_the_analysis():
     m = generate({"type": "truss2d"})
-    m["supports"] = []
+    m["supports"][0]["dofs"] = [0, 1, 1, 0, 0, 0]                       # rollers at both ends: free to slide
     out = check_all(m)
     assert out["status"] == "fail" and [r["key"] for r in out["rows"]] == ["analysis"] and out["rows"][0]["failing"]
 
@@ -79,9 +79,8 @@ def test_support_loads_by_hand():
     m = generate({"x_spans": [6], "y_spans": [5], "story_heights": [3], "secondary_beams": "none", "slab_model": "tributary", "wind_pressure": 1.0, "seismic_cs": 0.0,
                   "live_load": 2.0, "roof_live_load": 1.0, "sdl": 1.5, "standard": "TH"})
     q = column_loads(m, {"pile_safe_load": 30, "footing_percent": 10, "min_piles": 1})
-    assert [r["grid"] for r in q["rows"]] == ["A1", "A2", "B1", "B2"] or {r["grid"] for r in q["rows"]} == {"A1", "A2", "B1", "B2"}
+    assert {r["grid"] for r in q["rows"]} == {"A1", "A2", "B1", "B2"}
     L = 6 * 5 * 1.0 / 4                                                 # roof live load 1 kN/m2 on 30 m2
-    mats, secs = m["materials"] if "materials" in m else {}, m["sections"]
     assert all(r["L"] == pytest.approx(L, rel=1e-6) for r in q["rows"])
     res = analyze(m)
     for r in q["rows"]:
@@ -90,7 +89,6 @@ def test_support_loads_by_hand():
         assert r["piles"] == math.ceil((r["D"] + r["L"]) * 1.1 / 30)
         assert r["Wmin"] <= 0 <= r["Wmax"] and r["Wh"] > 0 and r["Eh"] == 0
     assert sum(r["Wmax"] + r["Wmin"] for r in q["rows"]) == pytest.approx(0, abs=1e-6)      # horizontal wind has no vertical resultant
-    assert mats is not None and secs
 
 
 def test_no_pile_count_without_a_safe_load():

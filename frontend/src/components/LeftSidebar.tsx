@@ -118,7 +118,7 @@ function GenNote({ children }: { children: React.ReactNode }) {
 function TrussGen() {
   const { generate, busy } = useStore();
   const { p, setP, num, u } = useSI({ truss_type: "pratt", span: 18, height: 2, panels: 6, eave_depth: 0, bottom_rise: 0, spacing: 6, sdl: 0.5, live_load: 0.5, standard: defaultStandard() as string,
-    chB: 0.15, chT: 0.008, wD: 0.0889, wT: 0.005 });
+    chB: 0.15, chT: 0.008, wD: 0.1016, wT: 0.005 });
   const L = u.u("length"), D = u.u("dim");
   const params = { type: "truss2d", truss_type: p.truss_type, span: p.span, height: p.height, panels: Math.round(p.panels),
     eave_depth: isRoofTruss(p.truss_type) ? p.eave_depth : 0, bottom_rise: p.bottom_rise, spacing: p.spacing, sdl: p.sdl, live_load: p.live_load, standard: p.standard,
