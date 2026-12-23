@@ -5,7 +5,7 @@ every ultimate combination. Nothing here picks or designs a size.
 
 Base plate (each support with a steel column):
   * AISC Design Guide 1 (2nd ed.), LRFD: concrete bearing (AISC 360-16 J8), plate bending on the compression and
-    tension sides, uniaxial method applied about each axis.
+    tension sides. Moments about both axes: a balanced stress state that carries both at once (see _plate_state).
   * ACI 318-19 chapter 17 for the anchors: steel tension and shear (17.6.1, 17.7.1, grout pad factor 0.8),
     pullout of a hooked bolt (17.6.3.2.1 Np = 0.9 fc' eh da), concrete breakout in tension (17.6.2) and shear
     (17.7.2), pryout (17.7.3), tension-shear interaction (17.8).
@@ -179,29 +179,29 @@ def _combine(vecs: dict, factors: dict):
 def _dg1_axis(Pu, Mu, N, B, l_comp, f, x_t, fp_max, Fy):
     """AISC DG1 uniaxial base plate with moment, LRFD (N, mm). Pu > 0 compression. N = plate length in the bending
     direction, B = width, l_comp = compression cantilever, f = plate centre to the tension bolt row, x_t = bolt row to the
-    column wall centre. Returns the tension of the bolt row, the bearing ratio and the plate thickness required."""
+    column wall centre. Returns the tension of the bolt row, the bearing ratio and the plate thickness required.
+    Net uplift with Mu > |Pu| f: one edge still bears on the concrete, same equilibrium as the large-moment case."""
     Mu = abs(Mu)
     qmax = fp_max * B
     out = {"T_row": 0.0, "fp": 0.0, "bear": 0.0, "tp_c": 0.0, "tp_t": 0.0, "Y": None, "case": ""}
-    if Pu <= 0:                                           # uplift: rods take the net tension and the moment
+    if Pu <= 0 and Mu <= -Pu * f:                         # uplift: rods take the net tension and the moment
         out["T_row"] = -Pu / 2 + Mu / (2 * f)
         out["case"] = "uplift"
         out["tp_t"] = 2.11 * math.sqrt(max(out["T_row"], 0) * max(x_t, 0) / (B * Fy))
         return out
-    e = Mu / Pu
-    e_crit = N / 2 - Pu / (2 * qmax)
-    if e <= e_crit:
-        Y = N - 2 * e
+    if Pu > 0 and Mu / Pu <= N / 2 - Pu / (2 * qmax):
+        Y = N - 2 * Mu / Pu
         fp = Pu / (Y * B)
         out.update(case="small moment", Y=Y, fp=fp, bear=fp / fp_max)
     else:
         a = f + N / 2
-        need = 2 * Pu * (e + f) / qmax                    # DG1 eq. 3.4.4: (f + N/2)^2 >= 2 Pu (e + f) / q_max
+        need = 2 * (Mu + Pu * f) / qmax                   # DG1 eq. 3.4.4: (f + N/2)^2 >= 2 Pu (e + f) / q_max
         Y = a - math.sqrt(max(a ** 2 - need, 0.0))
-        out.update(case="large moment", Y=Y, fp=fp_max, bear=need / a ** 2, T_row=max(qmax * Y - Pu, 0.0))
+        out.update(case="large moment" if Pu > 0 else "uplift with bearing on one edge", Y=Y, fp=fp_max, bear=need / a ** 2,
+                   T_row=max(qmax * Y - Pu, 0.0))
         if Pu > qmax * a:                                 # the block would pass the rods: they cannot be in tension
             out.update(case="bearing exceeded", Y=N, T_row=0.0,
-                       bear=max(need / a ** 2, Pu / (qmax * N), Pu / (qmax * max(N - 2 * e, 0.05 * N))))
+                       bear=max(need / a ** 2, Pu / (qmax * N), Pu / (qmax * max(N - 2 * Mu / Pu, 0.05 * N))))
     fp = out["fp"]
     l = l_comp
     if Y >= l:
@@ -214,83 +214,97 @@ def _dg1_axis(Pu, Mu, N, B, l_comp, f, x_t, fp_max, Fy):
 
 
 def _plate_state(Pu, Mx, My, Bx, By, gx, gy, nx, ny, l_comp, xt, yt, fp_max, Fy):
-    """Base plate under Pu > 0 with moments about X (Mx) and Y (My): bearing ratio, rod tension and plate thickness (N, mm).
+    """Base plate under Pu (> 0 compression) with moments about X (Mx) and Y (My): bearing ratio, rod tension and plate
+    thickness (N, mm).
 
-    One moment: AISC DG1 uniaxial method. Two moments: DG1 has no biaxial method, and adding two uniaxial solutions would
-    use Pu twice. Any stress state that balances Pu, Mx and My with bearing <= fp_max is a safe one (lower bound); the
-    one with the smallest corner rod tension is taken from
+    Net uplift with every rod in tension: the rods alone, elastic (U). Otherwise, one moment: AISC DG1 uniaxial method. Two
+    moments: DG1 has no biaxial method, and adding two uniaxial solutions would use Pu twice. Any stress state that balances
+    Pu, Mx and My with bearing <= fp_max is a safe one (lower bound); the one with the smallest corner rod tension is taken from
       A. a uniform block centred under the resultant, no rod in tension;
       B. rods on one side only: the other moment is carried by shifting the block (width reduced by 2e);
       C. a block at fp_max in one corner and rods in both opposite rows (three equations, the block length along X is the
          free variable);
       D. only when none of these fits: any distribution of bearing stress on a 20 x 20 grid (linear programme), which also
          gives the bearing ratio of a plate that is too small.
-    Returns bear, T_corner (per rod), T_rowY (row at x = gx/2), T_rowX (row at y = gy/2), tp, case."""
+    Returns bear, T_corner (per rod), T_rowY (row at x = gx/2), T_rowX (row at y = gy/2), tp, case, rods_only."""
     def pack(bear, TY, TX, tp_c, case):
         T = TY / ny + TX / nx
         tp_t = 2.11 * math.sqrt(max(T * ny * max(xt, 0) / (By * Fy), T * nx * max(yt, 0) / (Bx * Fy)))
-        return {"bear": bear, "T_corner": T, "T_rowY": TY, "T_rowX": TX, "tp": max(tp_c, tp_t), "case": case}
+        return {"bear": bear, "T_corner": T, "T_rowY": TY, "T_rowX": TX, "tp": max(tp_c, tp_t), "case": case, "rods_only": False}
 
     def tp_comp(fp, Y):
         return 1.5 * l_comp * math.sqrt(fp / Fy) if Y >= l_comp else 2.11 * math.sqrt(fp * Y * (l_comp - Y / 2) / Fy)
-    ux = _dg1_axis(Pu, My, Bx, By, l_comp, gx / 2, xt, fp_max, Fy)
-    uy = _dg1_axis(Pu, Mx, By, Bx, l_comp, gy / 2, yt, fp_max, Fy)
-    ex, ey = abs(My) / Pu, abs(Mx) / Pu
-    if ex < 1e-4 * Bx or ey < 1e-4 * By:
+    Mx, My = abs(Mx), abs(My)
+    n = 2 * nx + 2 * ny - 4
+    if Pu <= 0 and My / (gx * ny) + Mx / (gy * nx) <= -Pu / n * (1 + 1e-9):
+        T = -Pu / n + My / (gx * ny) + Mx / (gy * nx)
+        tp_t = 2.11 * math.sqrt(max(T * ny * max(xt, 0) / (By * Fy), T * nx * max(yt, 0) / (Bx * Fy)))
+        return {"bear": 0.0, "T_corner": T, "T_rowY": -Pu * ny / n + My / gx, "T_rowX": -Pu * nx / n + Mx / gy, "tp": tp_t,
+                "case": "uplift, all rods in tension", "rods_only": True}
+    if My <= 1e-4 * Bx * max(abs(Pu), Mx / By) or Mx <= 1e-4 * By * max(abs(Pu), My / Bx):
+        ux = _dg1_axis(Pu, My, Bx, By, l_comp, gx / 2, xt, fp_max, Fy)
+        uy = _dg1_axis(Pu, Mx, By, Bx, l_comp, gy / 2, yt, fp_max, Fy)
+        if Pu <= 0:                                       # one axis carries the net uplift, the other moment is nil
+            u, ax = (ux, "X") if My / gx >= Mx / gy else (uy, "Y")
+            return pack(u["bear"], u["T_row"] if ax == "X" else 0.0, u["T_row"] if ax == "Y" else 0.0, u["tp_c"], f"{ax}: {u['case']}")
         return pack(max(ux["bear"], uy["bear"]), ux["T_row"], uy["T_row"], max(ux["tp_c"], uy["tp_c"]), f"X: {ux['case']}, Y: {uy['case']}")
-    wx, wy = Bx - 2 * ex, By - 2 * ey
-    if wx > 0 and wy > 0 and Pu <= fp_max * wx * wy:
-        fp = Pu / (wx * wy)
-        return pack(fp / fp_max, 0.0, 0.0, max(tp_comp(fp, wx), tp_comp(fp, wy)), "biaxial: block under the resultant, no rod tension")
     out = []
-    if wy > 0:
-        r = _dg1_axis(Pu, My, Bx, wy, l_comp, gx / 2, xt, fp_max, Fy)
-        out.append(pack(r["bear"], r["T_row"], 0.0, max(tp_comp(r["fp"], r["Y"]), tp_comp(r["fp"], wy)), "biaxial: rods along X"))
-    if wx > 0:
-        r = _dg1_axis(Pu, Mx, By, wx, l_comp, gy / 2, yt, fp_max, Fy)
-        out.append(pack(r["bear"], 0.0, r["T_row"], max(tp_comp(r["fp"], r["Y"]), tp_comp(r["fp"], wx)), "biaxial: rods along Y"))
-    # C: fp Yx Yy = P + T1 + T2;  T1 fx = P ex - C (Bx - Yx) / 2;  T2 fy = P ey - C (By - Yy) / 2
+    if Pu > 0:
+        wx, wy = Bx - 2 * My / Pu, By - 2 * Mx / Pu
+        if wx > 0 and wy > 0 and Pu <= fp_max * wx * wy:
+            fp = Pu / (wx * wy)
+            return pack(fp / fp_max, 0.0, 0.0, max(tp_comp(fp, wx), tp_comp(fp, wy)), "biaxial: block under the resultant, no rod tension")
+        if wy > 0:
+            r = _dg1_axis(Pu, My, Bx, wy, l_comp, gx / 2, xt, fp_max, Fy)
+            out.append(pack(r["bear"], r["T_row"], 0.0, max(tp_comp(r["fp"], r["Y"]), tp_comp(r["fp"], wy)), "biaxial: rods along X"))
+        if wx > 0:
+            r = _dg1_axis(Pu, Mx, By, wx, l_comp, gy / 2, yt, fp_max, Fy)
+            out.append(pack(r["bear"], 0.0, r["T_row"], max(tp_comp(r["fp"], r["Y"]), tp_comp(r["fp"], wx)), "biaxial: rods along Y"))
+    # C: fp Yx Yy = P + T1 + T2;  T1 fx = My - C (Bx - Yx) / 2;  T2 fy = Mx - C (By - Yy) / 2
     fx, fy = gx / 2, gy / 2
     Yx = np.linspace(0.01, 1.0, 100) * Bx
     k = fp_max * Yx
-    qa, qb, qc = k / (2 * fy), -k * (1 + (Bx - Yx) / (2 * fx) + By / (2 * fy)), Pu * (1 + ex / fx + ey / fy)
-    disc = qb ** 2 - 4 * qa * qc
-    ok = disc >= 0
-    Yy = np.where(ok, (-qb - np.sqrt(np.maximum(disc, 0.0))) / (2 * qa), np.inf)
-    ok &= Yy <= By
-    C = np.where(ok, k * np.where(ok, Yy, 0.0), 0.0)
-    T1, T2 = (Pu * ex - C * (Bx - Yx) / 2) / fx, (Pu * ey - C * (By - np.where(ok, Yy, 0.0)) / 2) / fy
-    ok &= (T1 >= 0) & (T2 >= 0)
-    if ok.any():
-        i = int(np.argmin(np.where(ok, T1 / ny + T2 / nx, np.inf)))
-        need = float((4 * qa * qc / qb ** 2)[i])
-        out.append(pack(need, float(T1[i]), float(T2[i]), max(tp_comp(fp_max, float(Yx[i])), tp_comp(fp_max, float(Yy[i]))),
-                        "biaxial: corner block, rods in both directions"))
+    qa, qb, qc = k / (2 * fy), -k * (1 + (Bx - Yx) / (2 * fx) + By / (2 * fy)), Pu + My / fx + Mx / fy
+    if qc > 0:
+        disc = qb ** 2 - 4 * qa * qc
+        ok = disc >= 0
+        Yy = np.where(ok, (-qb - np.sqrt(np.maximum(disc, 0.0))) / (2 * qa), np.inf)
+        ok &= Yy <= By
+        Yf = np.where(ok, Yy, 0.0)
+        C = k * Yf
+        T1, T2 = (My - C * (Bx - Yx) / 2) / fx, (Mx - C * (By - Yf) / 2) / fy
+        ok &= (T1 >= 0) & (T2 >= 0)
+        if ok.any():
+            i = int(np.argmin(np.where(ok, T1 / ny + T2 / nx, np.inf)))
+            need = float((4 * qa * qc / qb ** 2)[i])
+            out.append(pack(need, float(T1[i]), float(T2[i]), max(tp_comp(fp_max, float(Yx[i])), tp_comp(fp_max, float(Yy[i]))),
+                            "biaxial: corner block, rods in both directions"))
     fit = [o for o in out if o["bear"] <= 1.0]
     if fit:
         return min(fit, key=lambda o: o["T_corner"])
-    bear, G = _plate_grid(Pu, Pu * ex, Pu * ey, Bx, By, gx, gy, fp_max)
+    bear, G = _plate_grid(Pu, My, Mx, Bx, By, gx, gy, fp_max)
     Y = min(Bx, By)                                       # block shape not defined: full cantilever at the peak stress
-    r = pack(bear, float(G[0] + G[1]), float(G[0] + G[2]), tp_comp(fp_max, Y), "biaxial: stress distribution on a grid")
+    r = pack(bear, float(G[0] + G[1]), float(G[0] + G[2]), tp_comp(fp_max, Y) if bear > 1e-6 else 0.0,
+             "biaxial: stress distribution on a grid")
     r["T_corner"] = max(r["T_corner"], float(G.max()) / max(min(nx, ny) / 2, 1.0))
     return r
 
 
 def _plate_grid(P, MY, MX, Bx, By, gx, gy, fp_max, n=20):
-    """Smallest peak bearing stress / fp_max that can balance P (compression), MY = P ex and MX = P ey, with the rods as four
+    """Smallest peak bearing stress / fp_max that can balance P (> 0 compression), MY and MX (both >= 0), with the rods as four
     corner groups, then (when that ratio is <= 1) the smallest largest rod group at fp_max. Returns (ratio, group tensions
-    at (+x, +y), (+x, -y), (-x, +y), (-x, -y))."""
+    at (-x, -y), (-x, +y), (+x, -y), (+x, +y), the compression corner being (+x, +y))."""
     from scipy.optimize import linprog
     xs, ys = ((np.arange(n) + 0.5) / n - 0.5) * Bx, ((np.arange(n) + 0.5) / n - 0.5) * By
     X, Y = (v.ravel() for v in np.meshgrid(xs, ys))
     m = n * n
-    # the compression side is taken at +x, +y (signs do not matter); the tension groups are then at -x, -y
+    S = max(abs(P), MY / Bx, MX / By)                                                  # force scale
     rx, ry = np.array([-1, -1, 1, 1]) * gx / 2, np.array([-1, 1, -1, 1]) * gy / 2
-    c0 = fp_max * Bx * By / m / P
+    c0 = fp_max * Bx * By / m / S
     A = np.zeros((3, m + 5))
     for i, (cx, tx) in enumerate(((np.ones(m), np.ones(4)), (X / Bx, rx / Bx), (Y / By, ry / By))):
         A[i, :m], A[i, m:m + 4] = c0 * cx, -tx
-    b = [1.0, MY / P / Bx, MX / P / By]
+    b = [P / S, MY / S / Bx, MX / S / By]
     cap = np.hstack([np.eye(m), np.zeros((m, 4)), -np.ones((m, 1))])                   # stress <= z
     cost = np.zeros(m + 5)
     cost[-1] = 1.0
@@ -298,17 +312,18 @@ def _plate_grid(P, MY, MX, Bx, By, gx, gy, fp_max, n=20):
     if r.status != 0:
         return math.inf, np.zeros(4)
     if r.x[-1] > 1.0:
-        return float(r.x[-1]), r.x[m:m + 4] * P
+        return float(r.x[-1]), r.x[m:m + 4] * S
     top = np.hstack([np.zeros((4, m)), np.eye(4), -np.ones((4, 1))])                    # rod group <= t
     q = linprog(cost, A_ub=top, b_ub=np.zeros(4), A_eq=A, b_eq=b, bounds=[(0, 1)] * m + [(0, None)] * 5, method="highs")
-    return float(r.x[-1]), (q.x if q.status == 0 else r.x)[m:m + 4] * P
+    return float(r.x[-1]), (q.x if q.status == 0 else r.x)[m:m + 4] * S
 
 
-def _breakout_area(hef, s1, s2, c1a, c1b, c2a, c2b):
-    """Projected tension breakout area ANc (ACI 17.6.2.1) of a rectangular bolt group: spacings s1, s2 and edge
-    distances on both sides of each direction (mm), each limited to 1.5 hef."""
+def _breakout_area(hef, s1, s2, c1a, c1b, c2a, c2b, n1=2, n2=2):
+    """Projected tension breakout area ANc (ACI 17.6.2.1) of a rectangular bolt group: overall sizes s1, s2 with n1, n2 rods,
+    edge distances on both sides of each direction (mm), each limited to 1.5 hef; gaps between rods count up to 3 hef."""
     h = 1.5 * hef
-    return (min(c1a, h) + s1 + min(c1b, h)) * (min(c2a, h) + s2 + min(c2b, h))
+    g1, g2 = min(s1, (n1 - 1) * 2 * h), min(s2, (n2 - 1) * 2 * h)
+    return (min(c1a, h) + g1 + min(c1b, h)) * (min(c2a, h) + g2 + min(c2b, h))
 
 
 def check_base_plate(sup: dict, col_sec: dict, col_mat: dict, R_by_combo: list, bp: dict, axes=None) -> dict:
@@ -383,20 +398,22 @@ def check_base_plate(sup: dict, col_sec: dict, col_mat: dict, R_by_combo: list, 
     cmin = min(ex, ey)
     psi_ed = 1.0 if cmin >= 1.5 * hef else 0.7 + 0.3 * cmin / (1.5 * hef)
     ANco = 9 * hef ** 2
-    ANc_all = _breakout_area(hef, gx, gy, ex, ex, ey, ey)
+    ANc_all = _breakout_area(hef, gx, gy, ex, ex, ey, ey, nx, ny)
     phi_Ncbg_all = 0.70 * ANc_all / ANco * psi_ed * Nb
     # one tension row (moment about Y -> row along Y at +gx/2): breakout spreads 1.5 hef inwards at most to the other row
-    ANc_rowY = _breakout_area(hef, 0, gy, ex, min(gx, 1.5 * hef), ey, ey)
-    ANc_rowX = _breakout_area(hef, gx, 0, ex, ex, ey, min(gy, 1.5 * hef))
+    ANc_rowY = _breakout_area(hef, 0, gy, ex, min(gx, 1.5 * hef), ey, ey, 2, ny)
+    ANc_rowX = _breakout_area(hef, gx, 0, ex, ex, ey, min(gy, 1.5 * hef), nx, 2)
     phi_Ncb_rowY = 0.70 * ANc_rowY / ANco * psi_ed * Nb
     phi_Ncb_rowX = 0.70 * ANc_rowX / ANco * psi_ed * Nb
     phi_Ncb_1 = 0.70 * _breakout_area(hef, 0, 0, ex, min(gx, 1.5 * hef), ey, min(gy, 1.5 * hef)) / ANco * psi_ed * Nb   # corner rod
     # shear breakout towards the edge, all shear on the front row (conservative), per direction
-    def vcb(ca1, ca2, s_perp, ha, parallel=False):
+    def vcb(ca1, ca2, s_perp, n_row, ha, parallel=False):
         if ca1 >= big / 2:
             return big
+        gap = s_perp / (n_row - 1)
         if ca2 < 1.5 * ca1 and ha < 1.5 * ca1:                  # narrow and thin member, 17.7.2.1.2
-            ca1 = min(ca1, max(ca2 / 1.5, ha / 1.5, s_perp / 3))
+            ca1 = min(ca1, max(ca2 / 1.5, ha / 1.5, gap / 3))
+        s_perp = (n_row - 1) * min(gap, 3 * ca1)                # rods further apart than 3 ca1 break out one by one
         le = min(hef, 8 * d)
         Vb = min(0.6 * (le / d) ** 0.2 * math.sqrt(d) * lam * math.sqrt(fc) * ca1 ** 1.5, 3.7 * lam * math.sqrt(fc) * ca1 ** 1.5)
         AVc = (min(1.5 * ca1, ca2) * 2 + s_perp) * min(1.5 * ca1, ha)
@@ -406,8 +423,8 @@ def check_base_plate(sup: dict, col_sec: dict, col_mat: dict, R_by_combo: list, 
         return 0.70 * AVc / AVco * psi_edV * psi_h * Vb
     ha = depth if depth else big
     # shear along X: towards the X edge, or parallel to the Y edge (17.7.2.1(c): twice the value for that edge, psi_ed = 1)
-    phi_Vcb_x = min(vcb(ex, ey, gy, ha), 2 * vcb(ey, ex, gx, ha, parallel=True))
-    phi_Vcb_y = min(vcb(ey, ex, gx, ha), 2 * vcb(ex, ey, gy, ha, parallel=True))
+    phi_Vcb_x = min(vcb(ex, ey, gy, ny, ha), 2 * vcb(ey, ex, gx, nx, ha, parallel=True))
+    phi_Vcb_y = min(vcb(ey, ex, gx, nx, ha), 2 * vcb(ex, ey, gy, ny, ha, parallel=True))
     phi_Vcp = 0.70 * 2.0 * (ANc_all / ANco * psi_ed * Nb)  # kcp = 2 (hef >= 65 mm)
     # weld
     phi_rw = 0.75 * 0.6 * FEXX * 0.707 * w                 # N/mm, directional increase not used
@@ -419,17 +436,13 @@ def check_base_plate(sup: dict, col_sec: dict, col_mat: dict, R_by_combo: list, 
         Rx, Ry, Pu, Mx, My = (float(v) * 1000 for v in R[:5])      # N, N*m
         Mx, My = Mx * 1000, My * 1000                               # N*mm
         xt, yt = gx / 2 - cb / 2 + ct / 2, gy / 2 - ch / 2 + ct / 2
-        if Pu > 0:
-            st = _plate_state(Pu, Mx, My, Bx, By, gx, gy, nx, ny, l_comp, xt, yt, fp_max, Fy)
+        st = _plate_state(Pu, Mx, My, Bx, By, gx, gy, nx, ny, l_comp, xt, yt, fp_max, Fy)
+        if not st["rods_only"]:
             checks.append(_chk("Concrete bearing", "AISC 360-16 J8; DG1 3.3-3.4", st["bear"], 1.0, "ratio", combo,
                                note=f"fp,max = {fp_max:.1f} MPa, sqrt(A2/A1) = {ratio_a:.2f}; {conc}; {st['case']}"))
-            tp_req, case = st["tp"], st["case"]
-            T_bolt, T_rowY, T_rowX, T_group = st["T_corner"], st["T_rowY"], st["T_rowX"], 0.0
-        else:                                                       # uplift: rods only, X and Y moments added at the corner rod
-            T_bolt = -Pu / n + abs(My) / (gx * ny) + abs(Mx) / (gy * nx)
-            T_rowY, T_rowX = -Pu * ny / n + abs(My) / gx, -Pu * nx / n + abs(Mx) / gy
-            T_group, case = -Pu, "uplift"
-            tp_req = 2.11 * math.sqrt(max(T_bolt * ny * max(xt, 0) / (By * Fy), T_bolt * nx * max(yt, 0) / (Bx * Fy)))
+        tp_req, case = st["tp"], st["case"]
+        T_bolt, T_rowY, T_rowX = st["T_corner"], st["T_rowY"], st["T_rowX"]
+        T_group = -Pu if st["rods_only"] else 0.0                   # every rod in tension: the whole group breaks out
         checks.append(_chk("Plate bending (thickness)", "AISC DG1 3.3 / 3.4 (LRFD)", tp_req, tp, "mm", combo,
                            note=f"{case}; cantilever m = {mx:.0f}, n = {my:.0f} mm"))
         V = math.hypot(Rx, Ry)
@@ -443,9 +456,8 @@ def check_base_plate(sup: dict, col_sec: dict, col_mat: dict, R_by_combo: list, 
             # group, with 1 / psi_ec = 1 + 2 e'N / (3 hef) in both directions (17.6.2.3)
             if T_group > 0:
                 ecc = (1 + abs(My) / T_group / (1.5 * hef)) * (1 + abs(Mx) / T_group / (1.5 * hef))
-                all_t = abs(My) / (gx * ny) + abs(Mx) / (gy * nx) <= T_group / n        # every rod in tension
                 br = max(T_rowY / phi_Ncb_rowY + abs(Mx) / gy / phi_Ncb_rowX, T_rowX / phi_Ncb_rowX + abs(My) / gx / phi_Ncb_rowY,
-                         T_group * (ecc if all_t else 1.0) / phi_Ncbg_all, T_bolt / phi_Ncb_1)
+                         T_group * ecc / phi_Ncbg_all, T_bolt / phi_Ncb_1)
             else:
                 br = max(T_rowY / phi_Ncb_rowY + T_rowX / phi_Ncb_rowX, T_bolt / phi_Ncb_1)
             checks.append(_chk("Concrete breakout, tension", "ACI 318-19 17.6.2", br, 1.0, "ratio", combo,
@@ -479,10 +491,12 @@ def check_base_plate(sup: dict, col_sec: dict, col_mat: dict, R_by_combo: list, 
 # ---------------------------------------------------------------------------------------------------------------
 # AISC 360-16 K3: rectangular HSS T-connection, branch axial force
 # ---------------------------------------------------------------------------------------------------------------
-def k3_t_axial(Pu, main, branch, Fy, Fu, Fyb, E, U, k=None):
+def k3_t_axial(Pu, main, branch, Fy, Fu, Fyb, E, U, k=None, cross=0.0):
     """Checks of a branch (Bb x Hb x tb) welded at 90 deg to the face of a main member (B x H x t), mm and MPa.
     Pu in N (> 0 tension). U = stress ratio of the main member at the joint (0 when its face is in tension everywhere);
-    Q_f = 1.3 - 0.4 U / beta <= 1 follows the main member's stress, whatever the sign of Pu. Returns (checks, flags)."""
+    Q_f = 1.3 - 0.4 U / beta <= 1 follows the main member's stress, whatever the sign of Pu. cross: part of the branch
+    compression that goes straight through to a branch pushing on the opposite face (cross-connection, 0 to 1); that part
+    uses the sidewall buckling of a cross-connection, mixed in proportion (K3). Returns (checks, flags)."""
     B, H, t = main
     Bb, Hb, tb = branch
     beta, eta, gamma = Bb / B, Hb / B, B / (2 * t)
@@ -518,7 +532,12 @@ def k3_t_axial(Pu, main, branch, Fy, Fu, Fyb, E, U, k=None):
         out.append(("Main sidewall local yielding", "AISC 360-16 K3, Table K3.2 (interpolated, Commentary)", P, 1.0 * rn))
         if Pu < 0:
             crip = 1.6 * t ** 2 * (1 + 3 * lb / (H - 3 * t)) * math.sqrt(E * Fy) * Qf
-            out.append(("Main sidewall local crippling", "AISC 360-16 K3, Table K3.2", P, 0.75 * crip))
+            cap = 0.75 * crip
+            if cross > 0:
+                buck = 0.90 * 48 * t ** 3 / (H - 3 * t) * math.sqrt(E * Fy) * Qf              # J10.5 on two walls
+                cap = (1 - cross) * cap + cross * min(cap, buck)
+            out.append(("Main sidewall local crippling" + (" / buckling (cross-connection)" if cross > 0 else ""),
+                        "AISC 360-16 K3, Table K3.2", P, cap))
         beoi = min(10 / (B / t) * (Fy * t) / (Fyb * tb) * Bb, Bb)
         out.append(("Branch uneven load distribution", "AISC 360-16 K3, Table K3.2", P,
                     0.95 * Fyb * tb * (2 * Hb + 2 * beoi - 4 * tb)))
@@ -652,6 +671,9 @@ def connection_checks(model: dict, results: dict | None = None) -> dict:
         if kind == "side":
             # every chord ends at the column face (a column running through cuts the chords)
             side = [c for pair in through for c in pair] + ends
+            # a chord on the opposite face (same direction in plan) makes a cross-connection when both push
+            opposite = {a["id"]: b for a in side for b in side
+                        if a["id"] != b["id"] and float(dirs[a["id"]] @ dirs[b["id"]]) < -0.9}
             for e in side:
                 bsec = _wall(secs.get(e["section"], {}))
                 bmat = mats.get(bsec.get("material", ""), {})
@@ -677,7 +699,12 @@ def connection_checks(model: dict, results: dict | None = None) -> dict:
                         continue
                     Pu = f[0] * 1000
                     U = _face_util(res["cases"], col_below or col, fac, csec, cmat, nid)
-                    ks, kf = k3_t_axial(Pu, main, br, Fy_c, Fu_c, float(bmat.get("fy", 245)), E, U)
+                    cross = 0.0
+                    if Pu < 0 and e["id"] in opposite:
+                        o = opposite[e["id"]]
+                        fo = _end_forces(res["cases"], o["id"], fac, o["i"] == nid)
+                        cross = min(max(-fo[0] * 1000 / -Pu, 0.0), 1.0) if fo is not None else 0.0
+                    ks, kf = k3_t_axial(Pu, main, br, Fy_c, Fu_c, float(bmat.get("fy", 245)), E, U, cross=cross)
                     for fl in kf:
                         if fl not in flags:
                             flags.append(fl)

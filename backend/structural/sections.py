@@ -156,6 +156,12 @@ def open_shape_props(sec: dict) -> dict:
             "Sz": rp["Izz"] / (b - xc), "b": b, "h": h, "xc": xc, "c_y": h / 2, "c_z": b - xc}
 
 
+def member_section(model: dict, e: dict) -> dict:
+    """Section of a member; a material given on the member itself replaces the one of the section (as in the analysis)."""
+    sec = model["sections"].get(e["section"], {})
+    return {**sec, "material": e["material"]} if e.get("material") else sec
+
+
 def section_properties(sec: dict) -> SectionProps:
     """Properties of a section. A size picked from the supplier tables (``catalog`` set and the dimensions unchanged)
     uses the table's A, I and elastic moduli (they include the fillets); J is always calculated from the dimensions."""

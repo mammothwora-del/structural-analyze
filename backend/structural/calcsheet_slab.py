@@ -2,7 +2,7 @@
 two design sheets (moments: FEM with the coefficient method alongside; reinforcement and checks) and a detail sheet."""
 from __future__ import annotations
 
-from .calcsheet import KG, bar, esc, f, grid_table, mark, row, rows
+from .calcsheet import KG, bar, esc, f, grid_table, mark, ratio, row, rows
 
 KIND_TH = {"two-way": "พื้นสองทาง (Two-way slab)", "one-way": "พื้นทางเดียว (One-way slab)", "cantilever": "พื้นยื่น (Cantilever slab)"}
 TAG_TH = {"S": "ด้านสั้น", "L": "ด้านยาว"}
@@ -121,15 +121,16 @@ def slab_sheet(g: dict, sd: dict) -> tuple[str, str]:
     part_a, body = "".join(body), []
     # ---- reinforcement
     rt = {"SR24": 0.0025, "SD30": 0.0020}.get(g["grade"], 0.0018)
-    r0 = g["rebar"]["S_bot"]
-    c0 = ck.get("flexure_Sbot")
+    mt = g.get("outer", "S")                 # main span: bars in the outer layer
+    r0 = g["rebar"][f"{mt}_bot"]
+    c0 = ck.get(f"flexure_{mt}bot")
     parts = [row("เหล็กเสริมน้อยสุด (กันร้าว, ACI 7.12)", "As,min = ρt b t", f(r0["As_min"], 2), "ตร.ซม./ม.",
                  note=f"ρt = {rt}, b = 100 ซม., t = {tc:.0f} ซม.")]
-    if c0:                                   # worked example: short span, bottom
+    if c0:                                   # worked example: main span, bottom
         Rn = r0["Mu"] * KG * 100 / (0.9 * 100 * r0["d"] ** 2)
-        parts += [row("ตัวอย่าง เหล็กล่างด้านสั้น: โมเมนต์ออกแบบ", "Mu", _kg(r0["Mu"]), "กก.-ม./ม.", "fem",
+        parts += [row(f"ตัวอย่าง เหล็กล่าง{TAG_TH[mt]}: โมเมนต์ออกแบบ", "Mu", _kg(r0["Mu"]), "กก.-ม./ม.", "fem",
                       note=f"{esc(r0['combo'])} {esc(r0['where'])}"),
-                  row("ความลึกประสิทธิผล (เหล็กด้านสั้นอยู่ชั้นนอก)", "d = t − covering − db/2", f(r0["d"], 2), "ซม."),
+                  row(f"ความลึกประสิทธิผล (เหล็ก{TAG_TH[mt]}อยู่ชั้นนอก)", "d = t − covering − db/2", f(r0["d"], 2), "ซม."),
                   row("", "Rn = Mu/(φ b d²)", f(Rn, 2), "กก./ตร.ซม."),
                   row("เหล็กเสริมที่ต้องการ", "As,req = ρ b d", f(r0["As_req"] or 0, 2), "ตร.ซม./ม.",
                       note="ρ = 0.85f'c/fy [1 − √(1 − 2Rn/0.85f'c)]"),
@@ -168,7 +169,7 @@ def slab_sheet(g: dict, sd: dict) -> tuple[str, str]:
     rb = g["rebar"]
     body.append(f'<div class="res {"" if ok else "bad"}">{g["name"]}: ล่าง{TAG_TH["S"]} {_bars(rb["S_bot"])}, ล่าง{TAG_TH["L"]} '
                 f'{_bars(rb["L_bot"])}, บน{TAG_TH["S"]} {_bars(rb["S_top"])}, บน{TAG_TH["L"]} {_bars(rb["L_top"])} '
-                f'{"ผ่าน" if ok else "ไม่ผ่าน"} อัตราส่วนสูงสุด {g["util"]:.2f} ({esc(name_th(gv))})</div>')
+                f'{"ผ่าน" if ok else "ไม่ผ่าน"} อัตราส่วนสูงสุด {ratio(g["util"])} ({esc(name_th(gv))})</div>')
     for fl in g["flags"]:
         body.append(f'<p class="small">{"⚠" if fl["level"] != "info" else "ℹ"} '
                     f'{esc((fl.get("where") + ": ") if fl.get("where") else "")}{esc(fl.get("text_th") or fl["text"])}</p>')
@@ -215,7 +216,7 @@ def add_slab_pages(S, sd: dict | None) -> None:
         rb = g["rebar"]
         sched.append([esc(g["name"]), f"{g['S']:.2f} × {g['L']:.2f}", f"{g['t'] * 100:.0f}", esc(g["kind"]),
                       _bars(rb["S_bot"]), _bars(rb["L_bot"]), _bars(rb["S_top"]), _bars(rb["L_top"]),
-                      str(len(g["members"])), f"{g['util']:.2f}", mark(g["status"] == "ok")])
+                      str(len(g["members"])), ratio(g["util"]), mark(g["status"] == "ok")])
     nc = "".join(f'<p class="small ng">⚠ {esc(n["label"])}: {esc(n["reason"])}</p>' for n in sd.get("not_covered", []))
     S.table_pages("พื้น", "ตารางพื้น", "Slab Schedule",
                   f'<p class="lead">พื้น คสล. {sd["summary"]["n_panels"]} แผ่น จัดเป็น {len(sd["groups"])} แบบ '
@@ -235,6 +236,6 @@ def slab_summary_rows(sd: dict | None) -> list[list[str]]:
     out = []
     for g in (sd or {}).get("groups", []):
         gv = g.get("governing") or {}
-        out.append([f"พื้น {esc(g['name'])} ({esc(name_th(gv))})", f"t = {g['t'] * 100:.0f} ซม.", "", "", f"{g['util']:.2f}",
+        out.append([f"พื้น {esc(g['name'])} ({esc(name_th(gv))})", f"t = {g['t'] * 100:.0f} ซม.", "", "", ratio(g["util"]),
                     mark(g["status"] == "ok")])
     return out

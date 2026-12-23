@@ -19,7 +19,7 @@ import math
 
 import numpy as np
 
-from .sections import MATERIALS
+from .sections import MATERIALS, member_section
 from .steel_design import design_combinations
 
 KGF_PER_KN = 101.971621
@@ -179,7 +179,9 @@ def design_beam(b, h, Mpos, Mneg, Vu, Tu, Nmax, Mlat, fc, fy, fyt, opt, L, Nten=
             As_n = Nten * (h / 2) / (PHI_B * fy * d)            # share of the axial tension (moments about the other face)
             As_flex += As_n
             As_req = As_flex + Al_tb
-            pick = choose_bars(As_req, b, cover, ds, opt["beam_bars"])
+            # torsion: longitudinal bars around the stirrup at <= 30 cm, on the top and bottom faces too (11.6.6.2)
+            n_min = max(2, math.ceil((b - 2 * (cover + ds) - BARS[name0][0]) / 30 - 1e-9) + 1) if torsion else 2
+            pick = choose_bars(As_req, b, cover, ds, opt["beam_bars"], n_min)
             if pick is None:
                 raise NotCovered(f"{face} bars for As = {As_req:.1f} cm2 do not fit in two layers of {', '.join(opt['beam_bars'])}")
             d_new = h - pick[3]
@@ -340,11 +342,11 @@ class Interaction:
         self.Pswitch = min(0.1 * fc * Ag, PHI_C * Pb)
 
     def phi(self, Pn):
-        """9.3.2.2: 0.70 for tied columns, increased linearly to 0.90 as phi Pn falls from min(0.1 fc' Ag, phi Pb) to 0."""
+        """9.3.2.2: 0.70 for tied columns, increased linearly to 0.90 as phi Pn falls from min(0.1 fc' Ag, phi Pb) to 0.
+        phi = 0.9 - 0.2 (phi Pn) / Pswitch, solved for phi."""
         if Pn <= 0:
             return 0.9
-        p = PHI_C * Pn
-        return PHI_C if p >= self.Pswitch else 0.9 - 0.2 * p / self.Pswitch
+        return PHI_C if PHI_C * Pn >= self.Pswitch else 0.9 / (1 + 0.2 * Pn / self.Pswitch)
 
     def point(self, c):
         Pn, Mn, _ = section_forces(c, self.w, self.h, self.layers, self.fc, self.fy)
@@ -378,8 +380,21 @@ def magnifier(Pu, M1, M2, Lu, r, k, EI, kind="nonsway"):
     return max(Cm / (1 - Pu / (0.75 * Pc)), 1.0), slender, limit, Pc
 
 
+def end_moments(x, M):
+    """End moments (Mi, Mj) of a column for the slenderness rules. With loads between the ends (moment diagram not a straight
+    line, by more than 2 % of its largest value) the largest moment along the member counts and Cm = 1.0 (ACI 318-95
+    10.12.3.1): the same moment is then returned at both ends."""
+    x, M = np.asarray(x, dtype=float), np.asarray(M, dtype=float)
+    top = float(np.max(np.abs(M)))
+    chord = M[0] + (M[-1] - M[0]) * (x - x[0]) / (x[-1] - x[0])
+    if top > 0 and float(np.max(np.abs(M - chord))) > 0.02 * top:
+        return top, top
+    return float(M[0]), float(M[-1])
+
+
 def design_column(b, h, forces, fc, fy, fyt, opt, Lu):
-    """forces: list of (combo, Pu, My_i, My_j, Mz_i, Mz_j, Vy, Vz, beta_d) in kgf, kgf*cm (Pu compression > 0).
+    """forces: list of (combo, Pu, My_i, My_j, Mz_i, Mz_j, Vy, Vz, beta_d) in kgf, kgf*cm (Pu compression > 0). A column with
+    loads between its ends is given its largest moment at both ends (see end_moments): M1/M2 = 1, Cm = 1.0.
 
     b along local y, h along local z; My bends about y (depth h), Mz about z (depth b)."""
     cover = opt["cover"] * 100
@@ -410,7 +425,7 @@ def design_column(b, h, forces, fc, fy, fyt, opt, Lu):
             iz = Interaction(h, b, [p[0] for p in pts], ab, fc, fy)
             worst, rows = 0.0, []
             for combo, Pu, Myi, Myj, Mzi, Mzj, Vy, Vz, bd in forces:
-                res = []
+                res, low = [], []
                 for (Mi, Mj, depth, I_) in ((Myi, Myj, h, iy), (Mzi, Mzj, b, iz)):
                     M2, M1 = (Mj, Mi) if abs(Mj) >= abs(Mi) else (Mi, Mj)
                     M1s = abs(M1) * (1 if M1 * M2 >= 0 else -1)              # positive for single curvature
@@ -418,9 +433,9 @@ def design_column(b, h, forces, fc, fy, fyt, opt, Lu):
                         M1s = abs(M2)                                          # essentially no end moments: M1/M2 = 1.0
                     EI = 0.4 * Ec * (b * h ** 3 / 12 if depth == h else h * b ** 3 / 12) / (1 + bd)
                     dl, sl, lim, Pc = magnifier(Pu, M1s, abs(M2), Lu, 0.3 * depth, k, EI)
-                    M2min = max(Pu, 0) * (1.5 + 0.03 * depth)                  # 10.12.3.2
-                    Mc = dl * max(abs(M2), M2min if dl > 1 else 0)
-                    res.append((Mc, dl, sl, lim))
+                    M2min = max(Pu, 0) * (1.5 + 0.03 * depth) if sl > lim else 0.0      # 10.12.3.2: slender columns
+                    res.append((dl * max(abs(M2), M2min), dl, sl, lim))
+                    low.append((dl * abs(M2), dl, sl, lim))
                 if any(math.isinf(r_[0]) for r_ in res):
                     ratio, Mx, My_ = math.inf, 0, 0
                 else:
@@ -429,6 +444,9 @@ def design_column(b, h, forces, fc, fy, fyt, opt, Lu):
                         ratio = (Pu / iy.Pmax) if Pu > 0 else (-Pu / iy.Pt_tension)
                         ratio = max(ratio, 1.0 + 1e-6)
                     else:
+                        # the least moment acts about one axis at a time (10.12.3.2)
+                        res = max(([res[0], low[1]], [low[0], res[1]]),
+                                  key=lambda r_: round(r_[0][0] / max(Mx, 1e-9) + r_[1][0] / max(My_, 1e-9), 9))
                         ratio = res[0][0] / max(Mx, 1e-9) + res[1][0] / max(My_, 1e-9)
                         ratio = max(ratio, Pu / iy.Pmax if Pu > 0 else 0)
                 rows.append((ratio, combo, Pu, res, Mx, My_))
@@ -514,7 +532,7 @@ def rc_design(model: dict, options: dict | None = None, results: dict | None = N
     dead = {c["id"] for c in model.get("load_cases", []) if c.get("type") in ("dead", "sdl")}
     members, counts = {}, {"ok": 0, "fail": 0, "not_covered": 0, "skipped": 0}
     for e in model["elements"]:
-        sec = model["sections"].get(e["section"], {})
+        sec = member_section(model, e)
         mat = mats.get(sec.get("material", ""), {})
         out = {"id": e["id"], "section": sec.get("name", e["section"]), "material": sec.get("material", "")}
         if mat.get("kind") != "concrete":
@@ -542,6 +560,7 @@ def rc_design(model: dict, options: dict | None = None, results: dict | None = N
                     if s_ is None:
                         continue
                     st = s_
+                    acc["x"] = s_["x"]
                     for k_ in ("N", "Vy", "Vz", "T", "My", "Mz"):
                         acc[k_] = acc.get(k_, 0) + f * np.asarray(s_[k_], dtype=float)
                     n_ = -float(np.mean(s_["N"])) * f
@@ -570,10 +589,15 @@ def rc_design(model: dict, options: dict | None = None, results: dict | None = N
                     c_["combo"] = gov
             else:
                 forces = [(cid, P * K,   # largest and smallest axial compression of the combination
-                           float(a["My"][0]) * K * 100, float(a["My"][-1]) * K * 100, float(a["Mz"][0]) * K * 100, float(a["Mz"][-1]) * K * 100,
+                           *(m_ * K * 100 for k_ in ("My", "Mz") for m_ in end_moments(a["x"], a[k_])),
                            float(np.max(np.abs(a["Vy"]))) * K, float(np.max(np.abs(a["Vz"]))) * K, bd)
                           for cid, a, bd in per for P in sorted({float(np.max(-a["N"])), float(np.min(-a["N"]))})]
                 checks, rebar, notes = design_column(b, h, forces, fc, fy, fyt, opt, L)
+                Tu = max(float(np.max(np.abs(a["T"]))) for _, a, _ in per)
+                Tth = PHI_V * 0.266 * math.sqrt(fc) * (b * h) ** 2 / (2 * (b + h)) / 100 / K
+                if Tu > Tth:
+                    notes.append(f"NOT DESIGNED: torsion {Tu:.1f} kN·m exceeds the threshold {Tth:.1f} kN·m of ACI 318-95 11.6.1; the "
+                                 "column ties and bars are not designed for it.")
         except NotCovered as exc:
             out.update(status="not_covered", util=None, reason=str(exc), checks=[], notes=[])
             counts["not_covered"] += 1

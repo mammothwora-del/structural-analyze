@@ -46,7 +46,7 @@ def test_summary_and_member_sheets_match_the_design(warehouse):
         if s not in by_sec or r["util"] > by_sec[s]["util"]:
             by_sec[s] = r
     for s, r in by_sec.items():
-        assert f"Steel member {s} (AISC 360-16 LRFD)" in h      # one sheet per section
+        assert f"Steel member {s} ({d['code_name']})" in h      # one sheet per section
         assert f"อัตราส่วนสูงสุด {r['util']:.2f}" in h
     col = by_sec["COL"]
     comp = next(c for c in col["checks"] if c["id"] == "compression")

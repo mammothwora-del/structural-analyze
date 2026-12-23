@@ -93,6 +93,7 @@ COMBOS = {
     "ASCE7": [
         ("LRFD1", "1.4D", {"DL": 1.4, "SDL": 1.4}),
         ("LRFD2", "1.2D + 1.6L", {"DL": 1.2, "SDL": 1.2, "LL": 1.6}),
+        ("LRFD3", "1.2D + 1.6Lr + 0.5W", {"DL": 1.2, "SDL": 1.2, "LL": 1.6, "WX": 0.5}),        # models with a roof live load
         ("LRFD4", "1.2D + 1.0W + L", {"DL": 1.2, "SDL": 1.2, "LL": 1.0, "WX": 1.0}),
         ("LRFD5", "1.2D + 1.0E + L", {"DL": 1.2, "SDL": 1.2, "LL": 1.0, "EX": 1.0}),
         ("LRFD6", "0.9D + 1.0W", {"DL": 0.9, "SDL": 0.9, "WX": 1.0}),
@@ -102,9 +103,15 @@ COMBOS = {
 }
 
 
-def default_combinations(standard: str, cases: set[str]):
+def standard_combinations(standard: str, roof_live: bool = True):
+    """(id, name, factors) of a standard. ASCE 7 combination 3 (1.6 Lr + 0.5 W) is for roof live loads: left out for models
+    whose live load is on floors only."""
+    return [c for c in COMBOS.get(standard, COMBOS["EN1990"]) if roof_live or c[0] != "LRFD3"]
+
+
+def default_combinations(standard: str, cases: set[str], roof_live: bool = True):
     out = []
-    for cid, name, factors in COMBOS.get(standard, COMBOS["EN1990"]):
+    for cid, name, factors in standard_combinations(standard, roof_live):
         f = {k: v for k, v in factors.items() if k in cases}
         if any(k not in cases for k in factors if k in ("WX", "EX")):
             continue
@@ -332,7 +339,7 @@ def generate_building(params: dict | None = None) -> dict:
         "supports": supports,
         "load_cases": cases,
         "loads": loads,
-        "combinations": default_combinations(p["standard"], case_ids),
+        "combinations": default_combinations(p["standard"], case_ids, roof_live=False),
         "generator": p,
     }
     return model

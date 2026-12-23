@@ -27,6 +27,7 @@ from reportlab.platypus import (CondPageBreak, Image, KeepTogether, PageBreak, P
                                 TableStyle)
 
 from .analysis import analyze
+from .member_draw import spacing
 from .sections import MATERIALS, section_properties
 from .report_i18n import TH, check_name_th, rebar_th, thai_date
 from .serviceability import DEFAULT_LIMITS as DEFL_DEFAULTS
@@ -165,6 +166,12 @@ def _t(s) -> str:
 
 def _esc(s) -> str:
     return _t(s).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
+
+def _u(v) -> str:
+    """Demand / capacity to two decimals; a ratio just over the limit never prints as the limit itself."""
+    t = _f(v)
+    return ">1.00" if v is not None and float(v) > 1 and t == "1.00" else t
 
 
 def _f(v, dg=2) -> str:
@@ -632,7 +639,7 @@ def _build(model, include, steel_code, rc_options, image_png, stability_load, pr
             p = m.get("params", {})
             g = m.get("governing") or {}
             rows.append([m["id"], Paragraph(_esc(m.get("section", "")), st["cell"]), _f(p.get("L")),
-                         f"{_f(p.get('Ky'))} / {_f(p.get('Kz'))}" if p else "", _f(p.get("Lb")), _f(m.get("util")),
+                         f"{_f(p.get('Ky'))} / {_f(p.get('Kz'))}" if p else "", _f(p.get("Lb")), _u(m.get("util")),
                          Paragraph(_esc(_cname(g["name"]) if g.get("name") else m.get("reason", "")), st["cell"]),
                          Paragraph(_esc(g.get("clause", "")), st["cell"]),
                          g.get("combo", ""), _status(m["status"])])
@@ -660,7 +667,7 @@ def _build(model, include, steel_code, rc_options, image_png, stability_load, pr
                 g = m.get("governing") or {}
                 rows.append([m["id"], Paragraph(_esc(m.get("section", "")), st["cell"]), rb.get("bottom", "–"), rb.get("top", "–"),
                              Paragraph(_esc(_rb(rb.get("stirrups", "–"))), st["cell"]), Paragraph(_esc(_rb(rb.get("side", ""))), st["cell"]),
-                             _f(m.get("util")), Paragraph(_esc(_cname(g["name"]) if g.get("name") else m.get("reason", "")), st["cell"]), _status(m["status"])])
+                             _u(m.get("util")), Paragraph(_esc(_cname(g["name"]) if g.get("name") else m.get("reason", "")), st["cell"]), _status(m["status"])])
             d.add(_table(rows, widths=[13 * mm, 26 * mm, 16 * mm, 16 * mm, 30 * mm, 22 * mm, 11 * mm, 31 * mm, 17 * mm],
                          styles_extra=_status_styles(rows)))
         if cols:
@@ -671,7 +678,7 @@ def _build(model, include, steel_code, rc_options, image_png, stability_load, pr
                 g = m.get("governing") or {}
                 rows.append([m["id"], Paragraph(_esc(m.get("section", "")), st["cell"]), rb.get("bars", "–"), _f(rb.get("rho_percent")),
                              Paragraph(_esc(_rb(rb.get("layout", ""))), st["cell"]), Paragraph(_esc(_rb(rb.get("ties", "–"))), st["cell"]),
-                             _f(m.get("util")), Paragraph(_esc(_cname(g["name"]) if g.get("name") else m.get("reason", "")), st["cell"]), _status(m["status"])])
+                             _u(m.get("util")), Paragraph(_esc(_cname(g["name"]) if g.get("name") else m.get("reason", "")), st["cell"]), _status(m["status"])])
             d.add(_table(rows, widths=[13 * mm, 26 * mm, 16 * mm, 11 * mm, 27 * mm, 24 * mm, 11 * mm, 37 * mm, 17 * mm],
                          styles_extra=_status_styles(rows)))
         _detail_tables(d, rc, st)
@@ -698,7 +705,7 @@ def _build(model, include, steel_code, rc_options, image_png, stability_load, pr
         d.p(tr("Combinations used: {c}.", c=_esc(", ".join(f"{c['id']} ({c['name']})" for c in defl["combinations"]))), "muted")
         s = defl["summary"]
         d.add(_table([[tr(h) for h in ("Checked", "Within the limit", "Over the limit", "Max deflection / limit")],
-                      [str(s["n"]), str(s["ok"]), str(s["fail"]), _f(s.get("max_util"))]],
+                      [str(s["n"]), str(s["ok"]), str(s["fail"]), _u(s.get("max_util"))]],
                      widths=[30 * mm] * 4, align_right_from=0))
         kind = {"beam": "span", "cantilever": "cantilever", "truss": "truss", "drift": "storey drift"}
         rows = [[tr(h) for h in ("Item", "Members", "Type", "L or H (m)", "δ (mm)", "Allowed (mm)", "Limit", "Combo", "Ratio", "Status")]]
@@ -707,7 +714,7 @@ def _build(model, include, steel_code, rc_options, image_png, stability_load, pr
             mem = ", ".join(it["elements"][:3]) + (f" +{len(it['elements']) - 3}" if len(it["elements"]) > 3 else "")
             rows.append([it["id"], Paragraph(_esc(mem), st["cell"]), Paragraph(_esc(f"{it['role']} {tr(kind[it['kind']])}"), st["cell"]),
                          _f(it["L"]), _f(it["delta"] * 1000, 1), _f(it["allow"] * 1000, 1),
-                         Paragraph(_esc(it["limit"]), st["cell"]), it["combo"], _f(it["util"]), _status(it["status"])])
+                         Paragraph(_esc(it["limit"]), st["cell"]), it["combo"], _u(it["util"]), _status(it["status"])])
         d.add(_table(rows, widths=[10 * mm, 30 * mm, 26 * mm, 14 * mm, 13 * mm, 15 * mm, 22 * mm, 14 * mm, 11 * mm, 17 * mm],
                      align_right_from=3, styles_extra=[("ALIGN", (6, 0), (7, -1), "LEFT")] + _status_styles(rows)))
         if len(defl["items"]) > len(shown):
@@ -721,7 +728,7 @@ def _build(model, include, steel_code, rc_options, image_png, stability_load, pr
             qb = quantities(model, boq_opt)
         except (ValueError, KeyError) as exc:
             qb = None
-            errors.append(tr("Quantities could not be calculated: {e}", e=exc))
+            d.p(f'<font color="#b91c1c">{_esc(tr("Quantities could not be calculated: {e}", e=exc))}</font>', "small")
         if qb and qb["rows"]:
             cur = qb["currency"]
             d.story.append(PageBreak())
@@ -854,7 +861,7 @@ def _design_summary(d, r):
     s = r["summary"]
     rows = [[tr(h) for h in ("Checked", "OK", "Over 1.0", "Not covered", "Skipped", "Max utilisation")],
             [str(s.get("n_checked", s["ok"] + s["fail"])), str(s["ok"]), str(s["fail"]), str(s["not_covered"]),
-             str(s.get("skipped", 0)), _f(s.get("max_util"))]]
+             str(s.get("skipped", 0)), _u(s.get("max_util"))]]
     d.add(_table(rows, widths=[26 * mm] * 6, align_right_from=0))
     d.p(tr("Combinations used: {c}.", c=_esc(", ".join(r.get("combinations", [])))), "muted")
 
@@ -917,8 +924,8 @@ def _footings(d, fd, st):
         gv = g.get("governing") or {}
         rows.append([g["name"], str(len(g["members"])), f"{g['B']:.2f} × {g['L']:.2f} × {g['t']:.2f}",
                      Paragraph(_esc(g["column"].get("section", "")), st["cell"]),
-                     f"{rx['n']}-{rx['bar']} @ {rx['s'] / 100:.2f}" if rx else "–", f"{ry['n']}-{ry['bar']} @ {ry['s'] / 100:.2f}" if ry else "–",
-                     _f(g["util"]), Paragraph(_esc(nm(gv) if gv.get("name") else g.get("reason", "")), st["cell"]),
+                     f"{rx['n']}-{rx['bar']} @ {spacing(rx['s'] / 100)}" if rx else "–", f"{ry['n']}-{ry['bar']} @ {spacing(ry['s'] / 100)}" if ry else "–",
+                     _u(g["util"]), Paragraph(_esc(nm(gv) if gv.get("name") else g.get("reason", "")), st["cell"]),
                      _status(g["status"])])
     d.add(_table(rows, widths=[10 * mm, 15 * mm, 25 * mm, 28 * mm, 24 * mm, 24 * mm, 11 * mm, 27 * mm, 18 * mm],
                  styles_extra=_status_styles(rows)))
@@ -983,7 +990,7 @@ def _slabs(d, sd, st):
     for g in sd["groups"]:
         rb = g["rebar"]
         rows.append([g["name"], str(len(g["members"])), f"{g['S']:.2f} × {g['L']:.2f}", f"{g['t'] * 1000:.0f}",
-                     bars(rb["S_bot"]), bars(rb["L_bot"]), bars(rb["S_top"]), bars(rb["L_top"]), _f(g["util"]), _status(g["status"])])
+                     bars(rb["S_bot"]), bars(rb["L_bot"]), bars(rb["S_top"]), bars(rb["L_top"]), _u(g["util"]), _status(g["status"])])
     d.add(_table(rows, widths=[11 * mm, 12 * mm, 20 * mm, 12 * mm, 23 * mm, 23 * mm, 23 * mm, 23 * mm, 11 * mm, 17 * mm],
                  styles_extra=_status_styles(rows)))
     font, fontb = _FN(), _FB()
@@ -1067,7 +1074,7 @@ def _stairs(d, sd, st):
     for g in sd["groups"]:
         rb, G = g["rebar"], g["geometry"]
         rows.append([g["name"], str(len(g["members"])), f"{G['Lf']:.2f} + {G['Ld']:.2f}", f"{g['t'] * 1000:.0f}", bars(rb["bot"]),
-                     Paragraph(_esc(f"{bars(rb['top0'])} / {bars(rb['top1'])}"), st["cell"]), bars(rb["dist"]), _f(g["util"]),
+                     Paragraph(_esc(f"{bars(rb['top0'])} / {bars(rb['top1'])}"), st["cell"]), bars(rb["dist"]), _u(g["util"]),
                      _status(g["status"])])
     d.add(_table(rows, widths=[11 * mm, 13 * mm, 24 * mm, 15 * mm, 24 * mm, 36 * mm, 24 * mm, 11 * mm, 17 * mm],
                  styles_extra=_status_styles(rows)))
@@ -1132,12 +1139,12 @@ def _typical(d, ty, st):
     for c in ty["categories"]:
         for k, i in enumerate(c["items"]):
             rows.append([(c["title_th"] if _th() else c["title"]) if k == 0 else "", i["name"], cell([i["size"]]), cell(i["main"]),
-                         cell(i["secondary"]), str(i["n"]), _f(i["util"]), _status(i["status"])])
+                         cell(i["secondary"]), str(i["n"]), _u(i["util"]), _status(i["status"])])
     if len(rows) > 1:
         d.add(_table(rows, widths=[17 * mm, 15 * mm, 34 * mm, 42 * mm, 34 * mm, 11 * mm, 10 * mm, 16 * mm], styles_extra=_status_styles(rows)))
     if ty["excluded"]:
         d.p("<b>" + _esc(tr("Members without a type: change their section first")) + "</b>", "small")
-        d.bullets([f"{x['id']} ({x['section']}): " + (_cname(x["check"]) + f" {x['util']:.2f}" if x["status"] == "fail" and x["check"]
+        d.bullets([f"{x['id']} ({x['section']}): " + (_cname(x["check"]) + f" {_u(x['util'])}" if x["status"] == "fail" and x["check"]
                                                       else str(x["reason"])) for x in ty["excluded"][:30]], "muted")
         if len(ty["excluded"]) > 30:
             d.p(tr("… and {n} more.", n=len(ty["excluded"]) - 30), "muted")

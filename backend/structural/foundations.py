@@ -70,12 +70,47 @@ def pile_layout(n: int, s: float) -> list[tuple[float, float]]:
     return [(x * s, y * s) for x, y in PATTERNS[n]]
 
 
+def pedestal_at(model: dict, nid: str, density: float) -> tuple[float, float]:
+    """(height m, weight kN) of the concrete pedestal between a steel column's base plate and the footing (the support node
+    is under the plate, on top of the pedestal); (0, 0) without one."""
+    ped = ((model.get("connections") or {}).get("base_plate") or {}).get("pedestal")
+    if not ped:
+        return 0.0, 0.0
+    from .sections import MATERIALS
+    mats = {**MATERIALS, **model.get("materials", {})}
+    for e in model["elements"]:
+        if nid in (e["i"], e["j"]) and "column" in (e.get("type"), e.get("role")):
+            sec = model["sections"].get(e["section"], {})
+            if mats.get(sec.get("material", ""), {}).get("kind") == "steel":
+                h = float(ped.get("h") or 0.0)
+                return h, float(ped["bx"]) * float(ped["by"]) * h * density
+    return 0.0, 0.0
+
+
+def at_footing_top(R, h: float, W: float = 0.0) -> np.ndarray:
+    """Support reaction [Rx, Ry, Rz, Mx, My, Mz] at the top of a pedestal of height h, moved to the top of the footing, with
+    the (factored) pedestal weight W added."""
+    R = np.array(R[:6], dtype=float)
+    R[3] -= h * R[1]
+    R[4] += h * R[0]
+    R[2] += W
+    return R
+
+
+def dead_factor(model: dict, factors: dict, default: float) -> float:
+    """Factor of the dead load in a combination: also the factor of the footing's own weight."""
+    dead = {c["id"] for c in model.get("load_cases", []) if c.get("type") in ("dead", "sdl")}
+    return max((float(factors[c]) for c in factors if c in dead), default=default)
+
+
 def service_combinations(model: dict) -> tuple[list[tuple[str, dict, bool]], list[str]]:
     """Service (allowable-load) combinations: the model's SLS combinations; when it has none, D + L and, for every wind
-    case, D + W, D + 0.75 L + 0.75 W and 0.6 D + W (ASSUMED, ASCE 7 basic ASD form). Returns (id, factors, has_wind)."""
+    case, D + W, D + 0.75 L + 0.75 W and 0.6 D + W; for every seismic case the same with 0.7 E (ASSUMED, ASCE 7 basic ASD
+    form). Returns (id, factors, has_wind)."""
     from .steel_design import SLS_WORDS
     cases = {c["id"]: c for c in model.get("load_cases", [])}
     wind = {k for k, c in cases.items() if c.get("type") == "wind"}
+    quake = {k for k, c in cases.items() if c.get("type") == "seismic"}
     out = []
     for c in model.get("combinations", []):
         text = f"{c['id']} {c.get('name', '')}".lower()
@@ -95,6 +130,13 @@ def service_combinations(model: dict) -> tuple[list[tuple[str, dict, bool]], lis
             out.append((f"0.6D+{wk}", {**{k: 0.6 for k in dead}, wk: 1.0}, True))
         notes.append("Wind service combinations D + W, D + 0.75 (L + W) and 0.6 D + W added for the pile loads (ASSUMED, ASCE 7 basic "
                      "allowable stress form); the model has no service combination with wind.")
+    if quake and not any(k in quake for _, f, _w in out for k in f):
+        for ek in sorted(quake):
+            out.append((f"D+0.7{ek}", {**{k: 1.0 for k in dead}, ek: 0.7}, False))
+            out.append((f"D+0.75(L+0.7{ek})", {**{k: 1.0 for k in dead}, **{k: 0.75 for k in live}, ek: 0.525}, False))
+            out.append((f"0.6D+0.7{ek}", {**{k: 0.6 for k in dead}, ek: 0.7}, False))
+        notes.append("Seismic service combinations D + 0.7 E, D + 0.75 (L + 0.7 E) and 0.6 D + 0.7 E added for the pile loads (ASSUMED, "
+                     "ASCE 7 basic allowable stress form, E at strength level); no increase of the safe load.")
     return out, notes
 
 
@@ -111,6 +153,7 @@ def pile_checks(model: dict, results: dict) -> dict:
             continue
         B, L, t = float(f["B"]), float(f["L"]), float(f["t"])
         W = B * L * t * p["concrete_density"]
+        hp, Wp = pedestal_at(model, s["node"], p["concrete_density"])
         flags = []
         edge = min(B / 2 - max(abs(x) for x, _ in layout), L / 2 - max(abs(y) for _, y in layout))
         if edge < p["size"]:
@@ -118,7 +161,7 @@ def pile_checks(model: dict, results: dict) -> dict:
                           f"{p['size'] * 1000:.0f} mm: enlarge the footing or reduce the spacing"})
         if p["n"] > 1 and p["spacing"] < 2.5 * p["size"] - 1e-9:
             flags.append({"level": "warn", "text": f"pile spacing {p['spacing'] * 1000:.0f} mm < 2.5 x pile size"})
-        rows, worst, least = [], None, None
+        rows, worst, least, loose = [], None, None, None
         for cid, fac, has_w in combos:
             R = None
             for c, k in fac.items():
@@ -127,9 +170,14 @@ def pile_checks(model: dict, results: dict) -> dict:
                     R = k * np.asarray(r, dtype=float) + (0 if R is None else R)
             if R is None:
                 continue
-            N = R[2] + W                                         # downward on the pile cap (kN)
+            fd = dead_factor(model, fac, 1.0)                    # the footing's own weight is dead load too (0.6 D + W)
+            R = at_footing_top(R, hp, fd * Wp)
+            N = R[2] + fd * W                                    # downward on the pile cap (kN)
             Mx = -R[3] + t * R[1]                                # moment on the cap about its base (kN*m), footing.ts
             My = -R[4] - t * R[0]
+            free = math.hypot(Mx if sy2 == math.inf else 0.0, My if sx2 == math.inf else 0.0)     # no pile lever arm
+            if free > 0.01 and (loose is None or free > loose[0]):
+                loose = (free, cid)
             loads = [N / p["n"] + My * x / sx2 - Mx * y / sy2 for x, y in layout]
             allow = p["safe_load"] * (p["wind_increase"] if has_w else 1.0) if p["safe_load"] else None
             row = {"combo": cid, "N": float(N), "Mx": float(Mx), "My": float(My), "loads": [float(v) for v in loads],
@@ -143,19 +191,23 @@ def pile_checks(model: dict, results: dict) -> dict:
         if least and least["min"] < 0:
             flags.append({"level": "warn", "text": f"pile in tension {least['min']:.1f} kN ({least['combo']}): the pile "
                           "tension capacity and its connection to the cap are not checked"})
+        if loose:
+            flags.append({"level": "warn", "text": f"{'one pile' if p['n'] == 1 else 'piles in one row'}: a moment of "
+                          f"{loose[0]:.1f} kN*m ({loose[1]}) is not taken by the piles; tie beams must carry it (not checked)"})
         if p["safe_load"] is None:
             status, util = "not_checked", None
         else:
             util = worst["ratio"] if worst else 0.0
-            status = "ok" if util <= 1.0 + 1e-9 else "fail"
+            status = "fail" if util > 1.0 + 1e-9 else "not_checked" if loose else "ok"
         out.append({"node": s["node"], "label": f.get("label") or s["node"], "footing": {"B": B, "L": L, "t": t},
-                    "footing_weight": W, "status": status, "util": util, "governing": worst, "rows": rows,
+                    "footing_weight": W, "pedestal": {"h": hp, "weight": Wp}, "status": status, "util": util, "governing": worst, "rows": rows,
                     "flags": flags})
     u = [i["util"] for i in out if i["util"] is not None]
     notes += [
         f"Piles: {p['n']} x {p['shape']} {p['size'] * 1000:.0f} mm, length {p['length']:g} m, spacing "
         f"{p['spacing'] * 1000:.0f} mm (INPUT). Rigid pile cap; footing weight B L t x {p['concrete_density']:g} kN/m3 "
-        "added; soil above the footing and the slab are not added.",
+        "added (with the dead load factor of the combination), and the pedestal under a steel column with its height in the "
+        "lever arm of the horizontal reactions; soil above the footing and the slab are not added.",
         ("Safe load per pile " + (f"{p['safe_load']:g} kN (INPUT)" if p["safe_load"] else "NOT GIVEN: pile loads "
          "are shown but not checked") + (f"; increase {p['wind_increase']:g} for wind combinations (INPUT)."
                                           if p["wind_increase"] != 1 else ".")),
@@ -171,4 +223,5 @@ def pile_checks(model: dict, results: dict) -> dict:
             "slab": slab, "details": details}
 
 
-__all__ = ["pile_checks", "pile_inputs", "pile_layout", "service_combinations", "PILE_DEFAULTS", "SLAB_DEFAULTS"]
+__all__ = ["pile_checks", "pile_inputs", "pile_layout", "service_combinations", "pedestal_at", "at_footing_top", "dead_factor",
+           "PILE_DEFAULTS", "SLAB_DEFAULTS"]

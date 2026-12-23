@@ -434,7 +434,11 @@ def _design_type(name, members, opt, fy):
                       "text_th": f"ความหนาท้องบันได {tc:.0f} ซม. น้อยกว่าค่าต่ำสุดตามตาราง ACI {hmin:.1f} ซม. (พื้นทางเดียวช่วงเดียว "
                       f"ช่วงว่าง {ln:.2f} ม.): เพิ่มความหนา หรือคำนวณการแอ่นตัว"})
     h = it0["hand"]
-    fe = it0["fem_env"]
+    fe: dict = {}                                 # largest FEM values of all flights of the type, as used in the design
+    for it in members:
+        for k, v in it["fem_env"].items():
+            if k not in fe or v[0] > fe[k][0]:
+                fe[k] = v
     comp = {"M_hand": h["M"][0], "combo": h["M"][1], "wf": h.get("wf"), "wl": h.get("wl"), "x": (h.get("ss") or {}).get("x"),
             "R0": (h.get("ss") or {}).get("R0"), "R1": (h.get("ss") or {}).get("R1"),
             "M_fem": fe.get("pos", (None,))[0], "neg0_fem": fe.get("neg0", (None,))[0], "neg1_fem": fe.get("neg1", (None,))[0],

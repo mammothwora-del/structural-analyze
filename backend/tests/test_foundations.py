@@ -39,7 +39,8 @@ def test_pile_loads_balance_the_reaction_and_footing_weight():
         for row in f["rows"]:
             fac, _ = combos[row["combo"]]
             R = sum(k * np.asarray(res["cases"][c]["reactions"][f["node"]]) for c, k in fac.items())
-            assert sum(row["loads"]) == pytest.approx(R[2] + W)                  # vertical equilibrium
+            dead = max(k for c, k in fac.items() if c in ("DL", "SDL"))          # 0.6 D + W: 0.6 of the footing weight too
+            assert sum(row["loads"]) == pytest.approx(R[2] + dead * W)           # vertical equilibrium
             assert sum(P * x for P, (x, _) in zip(row["loads"], xy)) == pytest.approx(row["My"])
             assert -sum(P * y for P, (_, y) in zip(row["loads"], xy)) == pytest.approx(row["Mx"])
             assert row["ratio"] == pytest.approx(row["max"] / 150)

@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { combinedResult, factorsFor } from "../lib/combine";
 import { COMP_LABEL, fmt, stressLimit, UNITS } from "../lib/display";
-import { footingPressure } from "../lib/footing";
+import { supportPressure } from "../lib/footing";
 import { computeFlows, elementTransfers, trace } from "../lib/loadpath";
 import { surfaceStress } from "../lib/shells";
 import type { ForceComp, Load, Model, Results, Stations, Support } from "../lib/types";
@@ -313,7 +313,7 @@ function NodePanel({ model, results, id }: { model: Model; results: Results | nu
   const d = res?.displacements[id];
   const r = res?.reactions[id];
   const dlf = factorsFor(model, loadSel)["DL"] ?? 0;
-  const fp = r && sup?.footing ? footingPressure(r, sup.footing, 25 * sup.footing.B * sup.footing.L * sup.footing.t * dlf) : null;
+  const fp = r && sup?.footing ? supportPressure(model, id, r, sup.footing, dlf) : null;
   const [F, setF] = useState([0, 0, -50]);
   const [c, setC] = useState(model.load_cases.find((x) => !x.self_weight)?.id ?? "LL");
   return (

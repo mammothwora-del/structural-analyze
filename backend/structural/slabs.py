@@ -38,7 +38,7 @@ def slab_geometry(slab: dict, xyz: dict):
         raise ValueError(f"Slab {slab['id']}: exactly 4 corner nodes are required in Phase 1")
     lx = np.linalg.norm(c[1] - c[0])
     ly = np.linalg.norm(c[3] - c[0])
-    area = float(np.linalg.norm(np.cross(c[1] - c[0], c[3] - c[0])))
+    area = 0.5 * float(np.linalg.norm(np.cross(c[2] - c[0], c[3] - c[1])))       # any flat quadrilateral
     return c, lx, ly, area
 
 
@@ -47,6 +47,12 @@ def slab_mode(slab: dict, lx: float, ly: float) -> str:
     if m in ("one-way", "two-way"):
         return m
     return "two-way" if max(lx, ly) / min(lx, ly) <= 2.0 else "one-way"
+
+
+def _area_under(dfn, kinks, lo, hi):
+    """Integral of the tributary depth between lo and hi (linear between its kinks)."""
+    ss = [lo, *sorted(s for s in kinks if lo < s < hi), hi]
+    return float(sum(0.5 * (dfn(a) + dfn(b)) * (b - a) for a, b in zip(ss[:-1], ss[1:])))
 
 
 def distribute(model: dict):
@@ -71,12 +77,9 @@ def distribute(model: dict):
         centroid = sum(c) / 4
         edges = []
         covered_area = 0.0
+        depth = []
         for k in range(4):
-            a, b = c[k], c[(k + 1) % 4]
-            Le = float(np.linalg.norm(b - a))
-            t = (b - a) / Le
-            inward = centroid - a - np.dot(centroid - a, t) * t
-            inward /= np.linalg.norm(inward)
+            Le = float(np.linalg.norm(c[(k + 1) % 4] - c[k]))
             # edges 0, 2 have length lx; edges 1, 3 have length ly
             if mode == "one-way":
                 span = slab.get("span_direction")  # 'edge0' -> spans parallel to edge 0
@@ -88,11 +91,27 @@ def distribute(model: dict):
                 is_long = (k % 2 == 0) if lx >= ly else (k % 2 == 1)
                 Ld = Lshort
             dfn, kinks = _depth_fn(Le, Ld, mode, is_long)
+            depth.append((dfn, kinks, Le))
+        # the rule is for rectangles: on any other shape its strips are scaled so that the whole panel load is transferred
+        strips = sum(_area_under(f, kk, 0.0, Le) for f, kk, Le in depth)
+        scale = area / strips
+        if abs(scale - 1) > 1e-3:
+            warnings.append({"level": "warning", "code": "slab_not_rectangular",
+                             "message": f"Slab {slab['id']} is not a rectangle: the tributary strips are those of a rectangle scaled to its "
+                                        "area (total load right, share of each beam approximate). Use the FEM slab model."})
+        depth = [((lambda s, f=f: scale * f(s)), kk) for f, kk, _ in depth]
+        for k in range(4):
+            a, b = c[k], c[(k + 1) % 4]
+            Le = float(np.linalg.norm(b - a))
+            t = (b - a) / Le
+            inward = centroid - a - np.dot(centroid - a, t) * t
+            inward /= np.linalg.norm(inward)
+            dfn, kinks = depth[k]
             # tributary polygon
             ss = sorted({0.0, Le, *[s for s in kinks if 0 < s < Le]})
             inner = [a + s * t + dfn(s) * inward for s in ss]
             polygon = [a.tolist(), b.tolist()] + [p.tolist() for p in reversed(inner)]
-            trib = float(sum(0.5 * (dfn(s0) + dfn(s1)) * (s1 - s0) for s0, s1 in zip(ss[:-1], ss[1:])))
+            trib = _area_under(dfn, kinks, 0.0, Le)
             # find beams lying on this edge
             segs = []
             si_all = (P_i - a) @ t
@@ -118,11 +137,11 @@ def distribute(model: dict):
                 pos = max(pos, g["s1"])
             if pos < Le - 1e-6:
                 gaps.append((pos, Le))
-            lost = sum(sum(0.5 * (dfn(s0) + dfn(s1)) * (s1 - s0) for s0, s1 in [(g0, g1)]) for g0, g1 in gaps)
+            lost = sum(_area_under(dfn, kinks, g0, g1) for g0, g1 in gaps)
             if gaps and lost > 1e-9:
                 warnings.append({"level": "warning", "code": "slab_edge_unsupported",
                                  "message": f"Slab {slab['id']}: part of edge {k + 1} has no supporting beam; "
-                                            f"{lost / area * 100:.1f}% of the slab load on that edge is not transferred "
+                                            f"{lost / area * 100:.1f}% of the load of the slab is not transferred "
                                             f"(it is excluded from the analysis)."})
             # remove overlap double-counting (two collinear elements overlapping) by trimming
             covered_area += trib - lost

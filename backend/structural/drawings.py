@@ -40,14 +40,21 @@ def _design(model, rc_options, steel_code):
             steel = steel_design(model, steel_code, res)
         except (ValueError, KeyError) as exc:
             ds["errors"].append(f"Steel members: {exc}")
-    return ds, steel, member_types(model, ds["rc"]) if ds["rc"] else None
+    defl = None
+    from .serviceability import deflection_checks
+    try:
+        defl = deflection_checks(model, res)
+    except (ValueError, KeyError) as exc:
+        ds["errors"].append(f"Deflection check: {exc}")
+    return ds, steel, member_types(model, ds["rc"]) if ds["rc"] else None, defl
 
 
-def open_points(ctx: Ctx, ds: dict, steel: dict | None) -> list[str]:
+def open_points(ctx: Ctx, ds: dict, steel: dict | None, defl: dict | None = None) -> list[str]:
     """Everything that fails or has no finished design, in words for the first sheet."""
     out = list(ds["errors"])
+    nc = [i for i, r in ((steel or {}).get("members") or {}).items() if r.get("status") == "not_covered"]
     for m in ctx.members:
-        if m.ng:
+        if m.ng and m.id not in nc:
             out.append(f"{m.id} ({m.sid}): {m.note or 'NOT DESIGNED'}")
     for part, label in (("fdn", "Footing"), ("sdn", "Slab"), ("stn", "Stair")):
         for g in (ds.get(part) or {}).get("groups", []):
@@ -57,7 +64,6 @@ def open_points(ctx: Ctx, ds: dict, steel: dict | None) -> list[str]:
                                                       if part == "fdn" else "NOT COVERED by the design"))
         for n in (ds.get(part) or {}).get("not_covered", []) if part != "fdn" else []:
             out.append(f"{n['label']}: NOT DESIGNED, {n['reason']}")
-    nc = [i for i, r in ((steel or {}).get("members") or {}).items() if r.get("status") == "not_covered"]
     if nc:
         out.append(f"{len(nc)} steel members NOT COVERED by the design: {', '.join(nc[:8])}{' ...' if len(nc) > 8 else ''}")
     bare = [s for s in ctx.model.get("slabs", []) if s["id"] not in ctx.slab_mark]
@@ -65,6 +71,12 @@ def open_points(ctx: Ctx, ds: dict, steel: dict | None) -> list[str]:
     bare = [s for s in bare if s.get("label", s["id"]) not in listed]
     if bare:
         out.append(f"{len(bare)} slab panels: NOT DESIGNED")
+    late = sorted((i for i in (defl or {}).get("items", []) if i["status"] == "fail"), key=lambda i: -i["util"])
+    for i in late[:12]:
+        where = ", ".join(i["elements"][:3]) + (" ..." if len(i["elements"]) > 3 else "")
+        out.append(f"Deflection of {where} ({i['kind']}): {i['delta'] * 1000:.1f} mm, limit {i['limit']} = {i['allow'] * 1000:.1f} mm")
+    if len(late) > 12:
+        out.append(f"Deflection: {len(late) - 12} more spans over the limit")
     if ctx.model.get("walls"):
         out.append(f"{len(ctx.model['walls'])} wall panels: NOT DESIGNED (no reinforcement)")
     return out
@@ -330,9 +342,9 @@ def build_drawings(model: dict, rc_options: dict | None = None, steel_code: str 
     _register_thai()
     info = {k: str(v or "").strip() for k, v in (info or {}).items()}
     inc = {**{k: True for k in PARTS}, **(include or {})}
-    ds, steel, types = _design(model, rc_options, steel_code)
+    ds, steel, types, defl = _design(model, rc_options, steel_code)
     ctx = Ctx(model, ds, steel, types)
-    points = open_points(ctx, ds, steel)
+    points = open_points(ctx, ds, steel, defl)
     title = info.get("title") or model.get("name") or "Structural model"
     sheets: list[Sheet] = []
     flat = ctx.flat is not None

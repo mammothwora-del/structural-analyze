@@ -391,8 +391,8 @@ def slab_design(model: dict, options: dict | None = None, results: dict | None =
          "Slab analysis = tributary: no FEM moments; coefficient-method moments (EIT / ACI 318-63 Method 2) used (ASSUMED)."),
         "Hand check shown alongside, not used for the design: EIT / ACI 318-63 Method 2 coefficients M = C w S^2 "
         "(four supported edges; continuity from neighbouring panels) and w L^2 / 2 for cantilevers.",
-        f"Bars {opt['grade']} (fy = {fy:.0f} ksc), clear cover {opt['cover'] * 100:.1f} cm; bars along the short span in the "
-        f"outer layers. Sizes from {', '.join(opt['bars'])}, spacing {opt['s_min'] * 100:.0f} cm to "
+        f"Bars {opt['grade']} (fy = {fy:.0f} ksc), clear cover {opt['cover'] * 100:.1f} cm; bars along the short span (one-way slabs: along "
+        f"the span between the supports) in the outer layers. Sizes from {', '.join(opt['bars'])}, spacing {opt['s_min'] * 100:.0f} cm to "
         f"min({opt['s_max'] * 100:.0f} cm, 2t two-way / 3t one-way, 45 cm).",
         f"Top bars extend {opt['top_ext']:.2f} x clear span beyond the support faces; bottom bars run into the supports "
         "(ACI Fig. 13.4.8 values, practice, ASSUMED). Cantilever top bars anchored into the back span by at least ld.",
@@ -476,16 +476,29 @@ def _design_type(name, members, opt, fy):
     smax_main = min(opt["s_max"] * 100, (2 if kind == "two-way" else 3) * tc, 45.0)
     smax_temp = min(opt["s_max"] * 100, 5 * tc, 45.0)
     checks, rebar, flags = [], {}, []
-    # first pass sizes with the smallest bar to get d
+    # main span: the short one, except where only the two edges across the long span are supported (or one, cantilever)
+    sup_ax = {e["axis"] for e in it0["edges"] if e["supported"]}
+    main_ax = sup_ax.pop() if kind in ("one-way", "cantilever") and len(sup_ax) == 1 else sl(it0)[0]
+    main_tag = "S" if main_ax == sl(it0)[0] else "L"
+    layers = (main_tag, "L" if main_tag == "S" else "S")                       # outer, inner layer on both faces
+
+    def depths(bars):
+        """Effective depth of each layer on each face from its own bars."""
+        out = {}
+        for face in ("bot", "top"):
+            do, di = (bars[f"{tag}_{face}"] for tag in layers)
+            out[f"{layers[0]}_{face}"] = tc - cover - do / 2
+            out[f"{layers[1]}_{face}"] = tc - cover - do - di / 2
+        return out
+    # start with the smallest bar; repeat with the smaller depths until the bars fit the depth they were chosen for
     db0 = BARS[opt["bars"][0]][0]
-    dS = tc - cover - db0 / 2
-    for _ in range(2):
+    d_of = depths({f"{tag}_{face}": db0 for tag in "SL" for face in ("bot", "top")})
+    for _ in range(12):
         rebar = {}
-        for tag, d_ in (("S", dS), ("L", None)):
-            if d_ is None:
-                d_ = dS - (BARS[rebar["S_bot"]["bar"]][0] + db0) / 2
-            main = kind != "one-way" or tag == "S"
+        for tag in ("S", "L"):
+            main = kind != "one-way" or tag == main_tag
             for face, q in (("bot", "pos"), ("top", "neg")):
+                d_ = d_of[f"{tag}_{face}"]
                 Mu = env.get(f"{q}{tag}", (0.0, "", ""))[0]
                 As_req = as_required(Mu * KGF_PER_KN * 100, 100.0, d_, fc, fy) if Mu > 0 else 0.0
                 need_min = face == "bot" or Mu > 0
@@ -496,10 +509,12 @@ def _design_type(name, members, opt, fy):
                 rebar[f"{tag}_{face}"] = {"bar": nm, "s": s, "As": As, "As_req": As_req if math.isfinite(As_req) else None,
                                           "As_min": As_min if need_min else 0.0, "d": d_, "Mu": Mu,
                                           "combo": env.get(f"{q}{tag}", (0, "", ""))[1], "where": env.get(f"{q}{tag}", (0, "", ""))[2]}
-        dS_new = tc - cover - BARS[rebar["S_bot"]["bar"]][0] / 2
-        if abs(dS_new - dS) < 1e-9:
+        true_d = depths({k: BARS[rb["bar"]][0] for k, rb in rebar.items()})
+        for k, rb in rebar.items():
+            rb["d"] = true_d[k]
+        if all(true_d[k] >= d_of[k] - 1e-9 for k in d_of):
             break
-        dS = dS_new
+        d_of = {k: min(true_d[k], d_of[k]) for k in d_of}
     for key, rb in rebar.items():
         tag, face = key.split("_")
         lab = f"{'short' if tag == 'S' else 'long'} span, {'bottom' if face == 'bot' else 'top'}"
@@ -515,11 +530,11 @@ def _design_type(name, members, opt, fy):
         if face == "bot":
             checks.append(_chk(f"as_min_{tag}", f"Min. steel (shrinkage/temp.), {lab}", "7.12 / 13.4.1", As_min, rb["As"], "cm²/m",
                                {"rho_t": rho_t, "t (cm)": tc}, ratio=As_min / rb["As"]))
-        main = kind != "one-way" or tag == "S"
+        main = kind != "one-way" or tag == main_tag
         smax = smax_main if main else smax_temp
         checks.append(_chk(f"spacing_{tag}{face}", f"Bar spacing, {lab}", "13.4.2" if kind == "two-way" and main else "7.6.5 / 7.12",
                            rb["s"], smax, "cm"))
-    if rebar["S_top"]["Mu"] <= 0 and kind != "cantilever":
+    if rebar[f"{main_tag}_top"]["Mu"] <= 0 and kind != "cantilever":
         flags.append({"level": "info", "text": "no negative moment at the supports from the analysis: nominal top bars "
                       "(half the minimum steel) at the supports to control cracking (practice, ASSUMED)",
                       "text_th": "ไม่มีโมเมนต์ลบที่ขอบรองรับจากการวิเคราะห์: ใส่เหล็กบนกันร้าว ½ As,min ที่ขอบ (แนวปฏิบัติ สมมติ)"})
@@ -528,13 +543,13 @@ def _design_type(name, members, opt, fy):
         v = env.get(f"q{tag}")
         if not v:
             continue
-        d_ = rebar[f"{tag}_bot"]["d"]
+        d_ = min(rebar[f"{tag}_bot"]["d"], rebar[f"{tag}_top"]["d"])
         phiVc = PHI_V * 0.53 * math.sqrt(fc) * 100 * d_ / KGF_PER_KN
         checks.append(_chk(f"shear_{tag}", f"One-way shear, {'short' if tag == 'S' else 'long'} span", "11.3.1.1", v[0], phiVc,
                            "kN/m", {"d (cm)": d_, "at": "support face (conservative, not at d)"}, v[1], where=v[2]))
     # minimum thickness
-    ln_s = S - sum(it0["faces"][sl(it0)[0]])
-    cont_ends = sum(1 for e in it0["edges"] if e["axis"] == sl(it0)[0] and e["continuous"])
+    ln_s = (it0["a"], it0["b"])[main_ax] - sum(it0["faces"][main_ax])
+    cont_ends = sum(1 for e in it0["edges"] if e["axis"] == main_ax and e["supported"] and e["continuous"])
     if kind == "cantilever":
         sup = next(e for e in it0["edges"] if e["supported"])
         ln = (it0["a"] if sup["axis"] == 0 else it0["b"]) - sup["bw"] / 2
@@ -586,7 +601,8 @@ def _design_type(name, members, opt, fy):
          "members": [it["id"] for it in members], "labels": [it["label"] for it in members], "governing_panel": it0["id"],
          "status": status, "util": checks[0]["ratio"], "governing": checks[0], "checks": checks, "rebar": rebar,
          "flags": flags, "coef": cf, "comparison": comp, "w": it0["w"], "source": it0["source"],
-         "edges": it0["edges"], "faces": it0["faces"], "short_axis": sl(it0)[0],
+         "edges": it0["edges"], "faces": it0["faces"], "short_axis": sl(it0)[0], "main_axis": main_ax,
+         "outer": layers[0],
          "demands": {k: {"value": v[0], "combo": v[1], "where": v[2]} for k, v in env.items()},
          "top_ext": opt["top_ext"]}
     from .slab_draw import slab_figures

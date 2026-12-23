@@ -29,7 +29,7 @@ def building():
 @pytest.fixture(scope="module")
 def ctx(building):
     _register_thai()
-    m, (ds, steel, types) = building
+    m, (ds, steel, types, _) = building
     return Ctx(m, ds, steel, types)
 
 
@@ -95,7 +95,7 @@ def test_elevation_heights_are_true(ctx):
 
 
 def test_marks_are_those_of_the_typical_page(building, ctx):
-    _, (ds, _, types) = building
+    _, (ds, _, types, _) = building
     want = {i: g["name"] for k in ("beams", "columns") for g in types[k] for i in g["members"]}
     assert want
     for m in ctx.members:
@@ -107,9 +107,9 @@ def test_marks_are_those_of_the_typical_page(building, ctx):
 
 def test_open_point_forces_preliminary(cached, building, monkeypatch):
     """A set with a failing part is never issued for construction, and the part is listed on the first sheet."""
-    m, (ds, steel, types) = building
+    m, (ds, steel, types, _) = building
     bad = {**ds, "fdn": {**ds["fdn"], "groups": [{**g, "status": "fail", "util": 1.27} for g in ds["fdn"]["groups"]]}}
-    monkeypatch.setattr(D, "_design", lambda *a: (bad, steel, types))
+    monkeypatch.setattr(D, "_design", lambda *a: (bad, steel, types, None))
     txt = pages(D.build_drawings(m, lang="en", status="construction", include={"details": False}))
     assert "N.G. 1.27" in txt[0] and "OPEN POINTS" in txt[0]
     assert all("PRELIMINARY - NOT FOR CONSTRUCTION" in t and "ISSUED FOR CONSTRUCTION" not in t for t in txt)

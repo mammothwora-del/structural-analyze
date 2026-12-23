@@ -3,9 +3,11 @@
 Members are grouped into spans, because a beam is often several elements in the analysis model:
   * Beam spans: beam elements (not columns, braces or truss members) joined end to end where they continue in nearly
     the same direction (< 35 deg, so a pitched rafter runs eave to eave) with the same role. A span stops at a support,
-    at a node where a column or a truss member connects, or where the beam does not simply continue. Deflection is
-    measured from the straight line between the span's end points (end displacements subtracted), perpendicular
-    to it. A span with a free end is a cantilever: tip deflection relative to the root, against 2L.
+    at a node with a column below it or a truss member, or where the beam does not simply continue; a post standing on
+    the beam does not end it. Deflection is measured from the straight line between the span's end points (end
+    displacements subtracted), perpendicular to it. An end that nothing holds up is a cantilever: tip deflection relative
+    to the root, against 2L. Held up means: support, column, truss, or another beam that is itself held at two points or
+    more; an edge beam that only joins the tips of cantilevers does not hold them.
   * Trusses: each connected set of truss members that lies in one vertical plane. Vertical deflection of every truss
     node relative to the two supports (nodes shared with a column or a support) on either side of it, over that span.
     Space trusses and lattice shells are not checked.
@@ -114,17 +116,19 @@ def build_spans(model: dict) -> dict:
         return _unit(xyz[other(e, frm)] - xyz[frm])
 
     def stops(n):
-        return n in supported or any(x["type"] in ("column", "truss") for x in at[n])
+        """Held up directly: support, column going down, truss."""
+        return n in supported or any(x["type"] == "truss" or (x["type"] == "column" and xyz[other(x, n)][2] < xyz[n][2] - 1e-6)
+                                     for x in at[n])
 
-    # beam spans
-    spans, used = [], set()
+    # beam chains: elements and nodes in order
+    chains, used = [], set()
     for e in model["elements"]:
         if not is_beam(e) or e["id"] in used:
             continue
-        chain, ends = [e], []
         used.add(e["id"])
+        sides = []
         for start in (e["i"], e["j"]):
-            cur, n = e, start
+            cur, n, els_, nodes_ = e, start, [], [start]
             while True:
                 if stops(n):
                     break
@@ -135,15 +139,53 @@ def build_spans(model: dict) -> dict:
                     break
                 cur = nxt[0]
                 used.add(cur["id"])
-                chain.append(cur)
                 n = other(cur, n)
-            ends.append(n)
-        a, b = ends
-        free = [n for n in (a, b) if len(at[n]) == 1 and n not in supported]
-        roof = any(x.get("role") in ROOF_ROLES for x in chain)
-        spans.append({"kind": "cantilever" if len(free) == 1 else "beam", "roof": roof, "elements": [x["id"] for x in chain],
-                      "ends": [a, b], "free": free[0] if len(free) == 1 else None,
-                      "role": chain[0].get("role") or chain[0]["type"]})
+                els_.append(cur)
+                nodes_.append(n)
+            sides.append((els_, nodes_))
+        (l_el, l_no), (r_el, r_no) = sides
+        chains.append({"els": l_el[::-1] + [e] + r_el, "nodes": l_no[::-1] + r_no})
+
+    # which nodes are held up: directly, or by a chain that is itself held at two nodes; then by cantilevers from one node
+    holders: dict[str, set] = {}
+    for n in at:
+        if stops(n):
+            holders[n] = {-1}
+    left = set(range(len(chains)))
+    need = 2
+    while left:
+        new = [k for k in left if sum(1 for n in set(chains[k]["nodes"]) if n in holders) >= need]
+        if not new:
+            if need == 1:
+                break
+            need = 1
+            continue
+        for k in new:
+            for n in chains[k]["nodes"]:
+                holders.setdefault(n, set()).add(k)
+        for k in new:                                  # held by something other than the chain itself
+            chains[k]["held"] = [j for j, n in enumerate(chains[k]["nodes"]) if holders[n] - {k}]
+            left.discard(k)
+        need = 2
+
+    spans = []
+
+    def add(chain, i, j, free=None):
+        if j <= i:
+            return
+        part = chain["els"][i:j]
+        spans.append({"kind": "cantilever" if free is not None else "beam",
+                      "roof": any(x.get("role") in ROOF_ROLES for x in part), "elements": [x["id"] for x in part],
+                      "ends": [chain["nodes"][i], chain["nodes"][j]], "free": None if free is None else chain["nodes"][free],
+                      "role": part[0].get("role") or part[0]["type"]})
+    for ch in chains:
+        held, last = ch.get("held") or [], len(ch["nodes"]) - 1
+        if not held:
+            add(ch, 0, last)
+            continue
+        add(ch, 0, held[0], free=0)
+        add(ch, held[0], held[-1])
+        add(ch, held[-1], last, free=last)
 
     # trusses: connected sets of truss members (members with a "group" form a truss of their own, e.g. a longitudinal
     # truss that shares nodes with the roof trusses it carries)

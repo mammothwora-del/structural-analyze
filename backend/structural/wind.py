@@ -87,15 +87,73 @@ def _integrate(a: float, b: float, f, cuts: list[float]) -> float:
     return sum(f((p + q) / 2) * (q - p) for p, q in zip(pts[:-1], pts[1:]))
 
 
+def _main_columns(model: dict) -> list[dict]:
+    """Columns that carry walls: not the king posts of a roof."""
+    cols = [e for e in model["elements"] if e["type"] == "column"]
+    return [e for e in cols if e.get("role") in (None, "", "column")] or cols
+
+
+def _wall_strips(cols, xyz, ax: int, side: int, z0: float) -> list[tuple]:
+    """Tributary strips of the facade normal to axis ``ax`` on its low (side -1) or high (+1) side.
+
+    Storey by storey the outermost column line takes the width it spans, the next line behind it the rest (stepped plans and
+    storeys that step back). Returns [(column, z bottom, z top, [(a, b) along the wall, ...])]."""
+    al = 1 - ax
+    zs = sorted({round(float(xyz[e[k]][2]), 6) for e in cols for k in ("i", "j")} | {round(z0, 6)})
+    out = []
+    for za, zb in zip(zs[:-1], zs[1:]):
+        if zb <= z0 + 1e-6 or zb - za < 1e-6:
+            continue
+        here = [e for e in cols if min(xyz[e["i"]][2], xyz[e["j"]][2]) <= za + 1e-5 and max(xyz[e["i"]][2], xyz[e["j"]][2]) >= zb - 1e-5]
+        planes: dict[float, dict[float, dict]] = {}
+        for e in here:
+            planes.setdefault(round(float(xyz[e["i"]][ax]), 4), {})[round(float(xyz[e["i"]][al]), 6)] = e
+        if not planes:
+            continue
+        rest = [(min(min(p) for p in planes.values()), max(max(p) for p in planes.values()))]
+        strips: dict[str, tuple[dict, list]] = {}
+        for u in sorted(planes, reverse=side > 0):
+            line = planes[u]
+            vs = sorted(line)
+            take, left = [], []
+            for a, b in rest:
+                c, d = max(a, vs[0]), min(b, vs[-1])
+                if d - c <= 1e-6:
+                    left.append((a, b))
+                    continue
+                take.append((c, d))
+                left += [(p, q) for p, q in ((a, c), (d, b)) if q - p > 1e-6]
+            rest = left
+            for (ta, tb), v in zip(_intervals(vs, vs[0], vs[-1]), vs):
+                parts = [(max(ta, c), min(tb, d)) for c, d in take if min(tb, d) - max(ta, c) > 1e-6]
+                if parts:
+                    strips[line[v]["id"]] = (line[v], parts)
+            if not rest:
+                break
+        for a, b in rest:                                      # no line spans it: the nearest column
+            if b - a <= 1e-6:
+                continue
+            e = min(here, key=lambda c_: abs(xyz[c_["i"]][al] - (a + b) / 2))
+            strips.setdefault(e["id"], (e, []))[1].append((a, b))
+        out += [(e, za, zb, parts) for e, parts in strips.values()]
+    return out
+
+
 def _geometry(model: dict, ridge: str, roof_slope):
     xyz = {n["id"]: np.array([n["x"], n["y"], n["z"]], dtype=float) for n in model["nodes"]}
     used = {n for e in model["elements"] for n in (e["i"], e["j"])}
     P = np.array([xyz[n] for n in used])
     lo, hi = P.min(axis=0), P.max(axis=0)
-    z0 = float(lo[2])
-    cols = [e for e in model["elements"] if e["type"] == "column"]
+    # ground level: the foot of the columns, or the ground beams of a house (stub columns below them are in the soil)
+    gen = model.get("generator") or {}
+    z0 = float(lo[2]) + float(gen.get("footing_depth") or 0.0)
+    cols = _main_columns(model)
     if not cols:
         raise ValueError("The model has no columns, so the walls and the eave height cannot be found")
+    W = np.array([xyz[e[k]] for e in cols for k in ("i", "j")])
+    wlo, whi = W.min(axis=0), W.max(axis=0)                    # wall planes: roof overhangs do not count
+    if min(whi[0] - wlo[0], whi[1] - wlo[1]) < 1e-3:
+        raise ValueError("All columns stand in one plane: there are no wall areas to load with wind")
     eave = max(max(xyz[e["i"]][2], xyz[e["j"]][2]) for e in cols)
     top = float(hi[2])
     roof_roles = {"purlin"}
@@ -133,7 +191,7 @@ def _geometry(model: dict, ridge: str, roof_slope):
         a, b, c = prof[us[k - 1]], prof[us[k]], prof[us[k + 1]]
         if b >= a - 1e-6 and b >= c - 1e-6 and (b > a + 1e-6 or b > c + 1e-6):
             ridges.append(us[k])
-    return {"xyz": xyz, "lo": lo, "hi": hi, "z0": z0, "eave": eave, "top": top, "ridge": ridge, "ui": ui, "vi": vi,
+    return {"xyz": xyz, "lo": lo, "hi": hi, "wlo": wlo, "whi": whi, "cols": cols, "z0": z0, "eave": eave, "top": top, "ridge": ridge, "ui": ui, "vi": vi,
             "purlins": purl, "profile": prof, "slope": slope, "ridges": ridges}
 
 
@@ -157,8 +215,8 @@ def wind_parameters(model: dict, params: dict | None = None) -> dict:
     Ce = exposure_factor(h, p["exposure"])
     Iw = IW[p["importance"]]
     ui, vi = g["ui"], g["vi"]
-    B_u = float(g["hi"][ui] - g["lo"][ui])              # across the ridge
-    B_v = float(g["hi"][vi] - g["lo"][vi])              # along the ridge
+    B_u = float(g["whi"][ui] - g["wlo"][ui])            # across the ridge, wall to wall
+    B_v = float(g["whi"][vi] - g["wlo"][vi])            # along the ridge
     Ds = min(B_u, B_v)
     z_edge = max(min(0.1 * Ds, 0.4 * H), 0.04 * Ds, 1.0)
     y_end = max(6.0, 2 * z_edge)
@@ -194,7 +252,7 @@ def generate_wind(model: dict, params: dict | None = None) -> dict:
     """Return {"model": model with the wind load cases, loads and combinations, "summary": ...}."""
     import copy
 
-    from .generator import COMBOS
+    from .generator import standard_combinations
 
     w = wind_parameters(model, params)
     if w["scope"]:
@@ -202,7 +260,8 @@ def generate_wind(model: dict, params: dict | None = None) -> dict:
     g = w.pop("_g")
     m = copy.deepcopy(model)
     xyz, ui, vi = g["xyz"], g["ui"], g["vi"]
-    lo, hi = g["lo"], g["hi"]
+    lo, hi = g["wlo"], g["whi"]
+    roof_len = float(g["hi"][vi] - g["lo"][vi])          # with the overhangs
     u0, u1, v0, v1 = float(lo[ui]), float(hi[ui]), float(lo[vi]), float(hi[vi])
     tol = 1e-3
     base = w["Iw"] * w["q"] * w["Ce"]
@@ -218,16 +277,10 @@ def generate_wind(model: dict, params: dict | None = None) -> dict:
         m["combinations"] = [c for c in m.get("combinations", []) if not set(c["factors"]) & old_wind]
     taken = {c["id"] for c in m["load_cases"]}
 
-    cols = [e for e in m["elements"] if e["type"] == "column"]
-    # columns standing in each outer wall plane, grouped by position along the wall
-    walls = {}
-    for name, ax, val, along in (("u0", ui, u0, vi), ("u1", ui, u1, vi), ("v0", vi, v0, ui), ("v1", vi, v1, ui)):
-        lines: dict[float, list[dict]] = {}
-        for e in cols:
-            a, b = xyz[e["i"]], xyz[e["j"]]
-            if abs(a[ax] - val) < tol and abs(b[ax] - val) < tol:
-                lines.setdefault(round(float(a[along]), 6), []).append(e)
-        walls[name] = lines
+    # tributary facade strips of the columns on the four sides
+    walls = {name: _wall_strips(g["cols"], xyz, ax, side, g["z0"])
+             for name, ax, side in (("u0", ui, -1), ("u1", ui, 1), ("v0", vi, -1), ("v1", vi, 1))}
+    wall_area = {k: sum((zb - za) * (b - a) for _, za, zb, parts in w_ for a, b in parts) for k, w_ in walls.items()}
     # roof strips: purlin positions across the ridge
     prof, us = g["profile"], sorted(g["profile"])
     roof_slabs = [s for s in m.get("slabs", []) if not g["purlins"] and _slab_top(s, xyz) >= g["top"] - tol]
@@ -265,25 +318,27 @@ def generate_wind(model: dict, params: dict | None = None) -> dict:
                 return base * val
 
             def wall_load(wall, zone_of_v, inward):
-                """Uniform line load on each column line of a wall: integral of p over its tributary strip."""
-                lines = walls[wall]
-                if not lines:
-                    return 0.0
-                pos = sorted(lines)
-                along = vi if wall in ("u0", "u1") else ui
-                lo_a, hi_a = (v0, v1) if along == vi else (u0, u1)
-                cuts = v_cut if along == vi else [u0 + z_edge, u1 - z_edge]
-                total = 0.0
-                for (a, b), x in zip(_intervals(pos, lo_a, hi_a), pos):
-                    f = _integrate(a, b, lambda t: p_of(zone_of_v(t)), cuts)     # kN/m (per m height)
-                    if abs(f) < 1e-12:
-                        continue
-                    for e in lines[x]:
+                """Uniform line load on the columns of a facade: integral of p over the tributary strip of each."""
+                cuts = v_cut if wall in ("u0", "u1") else [u0 + z_edge, u1 - z_edge]
+                total, per = 0.0, {}
+                for e, za, zb, parts in walls[wall]:
+                    f = sum(_integrate(a, b, lambda t: p_of(zone_of_v(t)), cuts) for a, b in parts)     # kN/m (per m height)
+                    total += f * (zb - za)
+                    segs = per.setdefault(e["id"], (e, []))[1]
+                    if segs and abs(segs[-1][2] - f) < 1e-12 and abs(segs[-1][1] - za) < 1e-6:
+                        segs[-1] = (segs[-1][0], zb, f, segs[-1][3])
+                    else:
+                        segs.append((za, zb, f, sum(b - a for a, b in parts)))
+                for e, segs in per.values():
+                    zi, zj = float(xyz[e["i"]][2]), float(xyz[e["j"]][2])
+                    for za, zb, f, width in segs:
+                        if abs(f) < 1e-12:
+                            continue
+                        r = sorted(min(max((z - zi) / (zj - zi), 0.0), 1.0) for z in (za, zb))
+                        r = [0 if r[0] < 1e-6 else r[0], 1 if r[1] > 1 - 1e-6 else r[1]]
                         loads.append({"case": cid, "kind": "dist", "element": e["id"], "direction": list(inward),
-                                      "points": [[0, f], [1, f]], "relative": True,
-                                      "label": f"Wind wall {wall}: {f:.3f} kN/m over {b - a:.2f} m"})
-                    He_line = max(max(xyz[e["i"]][2], xyz[e["j"]][2]) for e in lines[x]) - g["z0"]
-                    total += f * He_line
+                                      "points": [[r[0], f], [r[1], f]], "relative": True,
+                                      "label": f"Wind wall {wall}: {f:.3f} kN/m over {width:.2f} m"})
                 return total
 
             F_total = np.zeros(3)
@@ -312,8 +367,11 @@ def generate_wind(model: dict, params: dict | None = None) -> dict:
                         key = round(float(xyz[n][ui]), 6)
                         if key not in gn_top or xyz[n][2] > xyz[gn_top[key]][2]:
                             gn_top[key] = n
-                    pos = sorted(gn_top)
+                    # the triangle starts at zero height at the walls
+                    pos = sorted(set(gn_top) | ({round(u0, 6), round(u1, 6)} if gn_top else set()))
                     for (a, b), x in zip(_intervals(pos, u0, u1), pos):
+                        if x not in gn_top:
+                            continue
                         n = gn_top[x]
                         hgt = float(xyz[n][2] - g["eave"])
                         Fn = _integrate(a, b, lambda u, zz=zz: p_of(zz + "E" if abs(u - ref_u) <= z_edge else zz),
@@ -360,7 +418,7 @@ def generate_wind(model: dict, params: dict | None = None) -> dict:
                         halves.append(pos[k + 1])
                     els = lines_at[u]
                     # several purlins at one position (two trusses meeting at a valley) share the strip
-                    n_par = max(1, round(sum(_len_v(e, xyz, vi) for e in els) / max(v1 - v0, 1e-9)))
+                    n_par = max(1, round(sum(_len_v(e, xyz, vi) for e in els) / max(roof_len, 1e-9)))
                     for nb_u in halves:
                         du, dz = nb_u - u, prof[nb_u] - prof[u]
                         seg = math.hypot(du, dz)
@@ -401,14 +459,20 @@ def generate_wind(model: dict, params: dict | None = None) -> dict:
     # combinations: every standard combination with wind, once per wind case
     std = m.get("settings", {}).get("standard", "EN1990")
     present = {c["id"] for c in m["load_cases"]}
-    for tid, tname, fac in COMBOS.get(std, COMBOS["EN1990"]):
+    floors_only = (m.get("generator") or {}).get("type", "") in ("", "building") and bool(m.get("slabs"))
+    for tid, tname, fac in standard_combinations(std, roof_live=not floors_only):
         if "WX" not in fac:
             continue
         for wc in cases_out:
             f = {k: v for k, v in fac.items() if k in present and k != "WX"}
             f[wc["id"]] = fac["WX"]
             m["combinations"].append({"id": f"{tid}-{wc['id']}", "name": f"{tname} [W = {wc['id']}]", "factors": f})
-    notes = [
+    hips = sorted({e.get("role") for e in g["purlins"] if abs(xyz[e["i"]][ui] - xyz[e["j"]][ui]) > tol})
+    warn = []
+    if hips:
+        warn.append("NOT LOADED: roof faces that slope along the ridge (hip ends, cross gables). Their purlins do not run along the "
+                    "ridge, and Figure ข.1 is for gable roofs; add their wind load by hand.")
+    notes = warn + [
         f"DPT 1311-50 simplified procedure, low-rise buildings (Appendix ข.1, Figure ข.1). q = ½·1.25·V² with V = "
         f"{'TF·' if w['tf_used'] != 1 else ''}V50 = {w['V']:.1f} m/s → q = {w['q']:.3f} kN/m².",
         f"Iw = {w['Iw']} (strength). Serviceability uses V50 and Iw = 0.75: the deflection check takes {w['sls_factor']:.3f} × "
@@ -419,6 +483,9 @@ def generate_wind(model: dict, params: dict | None = None) -> dict:
         f"{w['ridge']}. End zones y = {w['y_end']:.2f} m, edge strips z = {w['z_edge']:.2f} m.",
         f"Internal pressure category {w['params']['internal']}: Cpi {cpi_lo:+.2f} and {cpi_hi:+.2f}, Cgi = 2.0; each external "
         "case is made once with each.",
+        f"Wall areas from the column lines (roof overhangs and stub columns below the ground beams not counted): "
+        f"{wall_area['u0']:.1f} / {wall_area['u1']:.1f} m² across the ridge, {wall_area['v0']:.1f} / {wall_area['v1']:.1f} m² at the ends. "
+        "Stepped plans and storeys: each storey's outermost columns take the width they span.",
         "ASSUMED load path: walls span horizontally to the columns in the wall plane (tributary width), roof sheeting "
         "spans to the purlins (half the distance to the neighbours along the slope); the gable triangle above the eave "
         "is lumped at the end-frame roof nodes. Zone values are averaged over each tributary strip.",
@@ -434,6 +501,7 @@ def generate_wind(model: dict, params: dict | None = None) -> dict:
         f"Wind: DPT 1311-50 low-rise method, zone {w['params']['zone']}, exposure {w['params']['exposure']}, "
         f"{len(cases_out)} load cases (see the wind summary)."]
     summary = {k: v for k, v in w.items()}
+    summary["wall_area"] = wall_area
     summary.update({"cases": summary_cases, "notes": notes, "zone_name": ZONE_NAMES[w["params"]["zone"]],
                     "removed_cases": sorted(old_wind) if w["params"]["replace"] else []})
     m["wind"] = {k: summary[k] for k in ("params", "V50", "TF", "tf_used", "V", "q", "Iw", "h", "Ce", "slope", "ridge",

@@ -1,7 +1,7 @@
 """Thai calculation sheet: typical reinforcement details of all RC parts (typical.py), schedule first, then the drawings."""
 from __future__ import annotations
 
-from .calcsheet import bar, esc, mark
+from .calcsheet import bar, esc, mark, ratio
 from .report_i18n import check_name_th
 from .typical import paper_rows, to_thai
 
@@ -41,14 +41,14 @@ def add_typical_pages(S, ty: dict) -> None:
     sched = []
     for c in ty["categories"]:
         sched += [[c["title_th"] if k == 0 else "", f'<span class="nw">{esc(i["name"])}</span>', esc(to_thai(i["size"])), _lines(i["main"]), _lines(i["secondary"]),
-                   str(i["n"]), f"{i['util']:.2f}", mark(i["status"] == "ok")] for k, i in enumerate(c["items"])]
+                   str(i["n"]), ratio(i["util"]), mark(i["status"] == "ok")] for k, i in enumerate(c["items"])]
     fail = ty["summary"]["fail"]
     lead = (f'<p class="lead">รวมแบบเหล็กเสริม {ty["summary"]["n"]} แบบ'
             + (f' ไม่ผ่าน {fail} แบบ (รูปมีเครื่องหมาย N.G. ห้ามนำไปใช้ก่อนแก้ขนาด)' if fail else "") + "</p>")
     after = ""
     if ty["excluded"]:
         def why(x):
-            return f"{check_name_th(x['check'])} {x['util']:.2f}" if x["status"] == "fail" and x["check"] else str(x["reason"])
+            return f"{check_name_th(x['check'])} {ratio(x['util'])}" if x["status"] == "fail" and x["check"] else str(x["reason"])
         shown = ", ".join(f"{x['id']} ({x['section']}: {why(x)})" for x in ty["excluded"][:12])
         more = len(ty["excluded"]) - 12
         after += (f'<p class="small ng">⚠ ชิ้นส่วนที่ยังไม่มีแบบ ต้องแก้ขนาดหน้าตัดก่อน: {esc(shown)}'

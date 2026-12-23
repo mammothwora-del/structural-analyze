@@ -118,7 +118,7 @@ def _footings(fd: dict) -> list[dict]:
         if not rx:
             continue
         out.append(_item(g["name"], f"{g['B']:.2f} × {g['L']:.2f} × {g['t']:.2f} m",
-                         [f"X: {rx['n']}-{rx['bar']} @ {rx['s'] / 100:.2f}", f"Y: {ry['n']}-{ry['bar']} @ {ry['s'] / 100:.2f}"], [],
+                         [f"X: {rx['n']}-{rx['bar']} @ {spacing(rx['s'] / 100)}", f"Y: {ry['n']}-{ry['bar']} @ {spacing(ry['s'] / 100)}"], [],
                          len(g["members"]), g["util"], g["status"],
                          footing_figs(g, fd["options"], (g.get("piles") or {}).get("shape", "hexagon"))))
     return out

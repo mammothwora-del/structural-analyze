@@ -51,10 +51,19 @@ export function Dashboard() {
     const crit = Object.entries(res.elements).map(([id, st]) => ({ id, r: Math.max(...st.sigma_max.map(Math.abs), ...st.sigma_min.map(Math.abs)) / stressLimit(model, results, id) }))
       .sort((a, b) => b.r - a.r).slice(0, 10);
     // storey load accumulation: sum of column axial force at the bottom of each storey
+    const at = new Map(model.nodes.map((n) => [n.id, n]));
     const levels = Math.max(0, ...model.elements.map((e) => e.level ?? 0));
     const storey = Array.from({ length: levels }, (_, k) => k + 1).reverse().map((lv) => {
-      const cols = model.elements.filter((e) => e.type === "column" && e.level === lv);
-      const s = cols.reduce((acc, e) => acc + -(res.elements[e.id]?.N[0] ?? 0), 0);
+      // a column split inside the storey (stair landing) counts once, by its lowest segment
+      const lowest = new Map<string, { z: number; N: number }>();
+      for (const e of model.elements) {
+        const n = res.elements[e.id]?.N, a = at.get(e.i), b = at.get(e.j);
+        if (e.type !== "column" || e.level !== lv || !n || !a || !b) continue;
+        const up = a.z <= b.z, low = up ? a : b, key = `${low.x.toFixed(3)},${low.y.toFixed(3)}`;
+        const known = lowest.get(key);
+        if (!known || low.z < known.z) lowest.set(key, { z: low.z, N: up ? n[0] : n[n.length - 1] });
+      }
+      const s = [...lowest.values()].reduce((acc, c) => acc - c.N, 0);
       return { label: `Storey ${lv}`, value: s };
     });
     const reactions = Object.entries(res.reactions).map(([n, r]) => ({ label: `${n} ${model.nodes.find((x) => x.id === n)?.grid ?? (results.mesh?.nodes[n] ? "wall base" : "")}`, value: r[2] }));

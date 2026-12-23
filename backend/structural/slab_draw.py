@@ -13,7 +13,7 @@ def _axes(g):
         sup = next(e for e in g["edges"] if e["supported"])
         ax = sup["axis"]
     else:
-        ax = sa
+        ax = g.get("main_axis", sa)
     a_b = (g["S"], g["L"]) if sa == 0 else (g["L"], g["S"])      # spans along panel u, v
     return ax, a_b[ax], a_b[1 - ax]
 
@@ -167,8 +167,8 @@ def section(g: dict) -> Fig:
             F.line(xt[end], t - max(e.get("bh") or 0.0, 2.5 * t), xt[end], t, w=0.9)
     faces = g["faces"][ax]
     ln = Dx - faces[0] - faces[1]
-    zb = c + (dbx / 2 if tx == "S" else dby + dbx / 2)
-    zbo = c + (dby / 2 if tx == "S" else dbx + dby / 2)
+    zb = c + (dbx / 2 if tx == g.get("outer", "S") else dby + dbx / 2)
+    zbo = c + (dby / 2 if tx == g.get("outer", "S") else dbx + dby / 2)
     x_in = []
     for end in (0, 1):
         e = _edge(g, ax, end)
@@ -190,7 +190,7 @@ def section(g: dict) -> Fig:
     for x in _xs(Dx, by["s"] / 100, c):
         F.dot(x, zbo, size_pt=2.2)
     # top bars at supported edges
-    zt = t - c - (dbx / 2 if tx == "S" else dby + dbx / 2)
+    zt = t - c - (dbx / 2 if tx == g.get("outer", "S") else dby + dbx / 2)
     for end in (0, 1):
         e = _edge(g, ax, end)
         if not e or not e["supported"]:
@@ -217,7 +217,8 @@ def section(g: dict) -> Fig:
                  color=TOP, anchor="middle")
     F.leader(Dx * 0.5, zb, Dx * 0.5, -0.25, f"BOTTOM {bx['bar']} @ {spacing(bx['s'] / 100)}", size=6, color=BAR, anchor="middle",
              dy_pt=7)
-    F.leader(_xs(Dx, by["s"] / 100, c)[len(_xs(Dx, by["s"] / 100, c)) // 2 + 1], zbo, Dx * 0.68, -0.4,
+    xc = _xs(Dx, by["s"] / 100, c)
+    F.leader(xc[min(len(xc) // 2 + 1, len(xc) - 1)], zbo, Dx * 0.68, -0.4,
              f"{by['bar']} @ {spacing(by['s'] / 100)} (ACROSS)", size=6, color=BAR, anchor="start",
              dy_pt=8 if Dx < 2.0 else -1.5)            # short spans: under the other label
     e1 = _edge(g, ax, 1)

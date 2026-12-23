@@ -2,7 +2,8 @@
 every footing type of footing_design.py, plus a footing schedule."""
 from __future__ import annotations
 
-from .calcsheet import KG, bar, esc, f, grid_table, mark, row, rows
+from .calcsheet import KG, bar, esc, f, grid_table, mark, ratio, row, rows
+from .member_draw import spacing
 from .rc_design import BARS
 
 TYPE_TH = {"piles": "ฐานรากบนเสาเข็ม (Pile cap)", "spread": "ฐานแผ่บนดิน (Spread footing)"}
@@ -173,9 +174,9 @@ def footing_sheet(g: dict, fd: dict) -> tuple[str, str]:
         body += [bar(f"{n}. ดินใต้ฐานราก"), rows(*parts)]
     ok = g["status"] == "ok"
     gv = g.get("governing") or {}
-    body.append(f'<div class="res {"" if ok else "bad"}">{g["name"]}: เหล็กล่างแนว X {rx["n"]}-{rx["bar"]} @ {rx["s"] / 100:.2f} ม., '
-                f'แนว Y {ry["n"]}-{ry["bar"]} @ {ry["s"] / 100:.2f} ม. {"ผ่าน" if ok else "ไม่ผ่าน" if g["status"] == "fail" else "ตรวจไม่ครบ"} '
-                f'อัตราส่วนสูงสุด {g["util"]:.2f} ({esc(name_th(gv))})</div>')
+    body.append(f'<div class="res {"" if ok else "bad"}">{g["name"]}: เหล็กล่างแนว X {rx["n"]}-{rx["bar"]} @ {spacing(rx["s"] / 100)} ม., '
+                f'แนว Y {ry["n"]}-{ry["bar"]} @ {spacing(ry["s"] / 100)} ม. {"ผ่าน" if ok else "ไม่ผ่าน" if g["status"] == "fail" else "ตรวจไม่ครบ"} '
+                f'อัตราส่วนสูงสุด {ratio(g["util"])} ({esc(name_th(gv))})</div>')
     for fl in g["flags"]:
         body.append(f'<p class="small{" ng" if fl["level"] == "error" else ""}">{"⚠" if fl["level"] != "info" else "ℹ"} '
                     f'{esc((fl.get("where") + ": ") if fl.get("where") else "")}{esc(fl["text"])}</p>')
@@ -185,8 +186,8 @@ def footing_sheet(g: dict, fd: dict) -> tuple[str, str]:
 def footing_detail(g: dict) -> str:
     rx, ry = g["rebar"]["x"], g["rebar"]["y"]
     figs = g.get("figures") or {}
-    sched = [["F-X", f"{rx['n']}-{rx['bar']}", f"{rx['s'] / 100:.2f}", "ล่าง แนว X (ชั้นล่างสุด)", "งอฉาก 90° ทั้งสองปลาย" if rx.get("hook") else "ปลายตรง"],
-             ["F-Y", f"{ry['n']}-{ry['bar']}", f"{ry['s'] / 100:.2f}", "ล่าง แนว Y (วางบนเหล็ก X)", "งอฉาก 90° ทั้งสองปลาย" if ry.get("hook") else "ปลายตรง"]]
+    sched = [["F-X", f"{rx['n']}-{rx['bar']}", f"{spacing(rx['s'] / 100)}", "ล่าง แนว X (ชั้นล่างสุด)", "งอฉาก 90° ทั้งสองปลาย" if rx.get("hook") else "ปลายตรง"],
+             ["F-Y", f"{ry['n']}-{ry['bar']}", f"{spacing(ry['s'] / 100)}", "ล่าง แนว Y (วางบนเหล็ก X)", "งอฉาก 90° ทั้งสองปลาย" if ry.get("hook") else "ปลายตรง"]]
     dw = g["rebar"].get("dowels")
     if dw and dw.get("bar"):
         sched.append(["D", f"{dw['n']}-{dw['bar']}", "-", "เหล็กยืนเสาลงถึงตะแกรงล่าง", "งอฉากวางบนตะแกรง 12db"])
@@ -204,9 +205,9 @@ def add_footing_pages(S, fd: dict | None) -> None:
     for g in fd["groups"]:
         rx, ry = g["rebar"].get("x"), g["rebar"].get("y")
         sched.append([esc(g["name"]), f"{g['B']:.2f} × {g['L']:.2f} × {g['t']:.2f}",
-                      f"{rx['n']}-{rx['bar']} @ {rx['s'] / 100:.2f}" if rx else "-", f"{ry['n']}-{ry['bar']} @ {ry['s'] / 100:.2f}" if ry else "-",
-                      str(len(g["members"])), f"{g['util']:.2f}" if g["util"] is not None else "-",
-                      mark(g["status"] == "ok") if g["status"] != "not_covered" else "ตรวจไม่ครบ"])
+                      f"{rx['n']}-{rx['bar']} @ {spacing(rx['s'] / 100)}" if rx else "-", f"{ry['n']}-{ry['bar']} @ {spacing(ry['s'] / 100)}" if ry else "-",
+                      str(len(g["members"])), ratio(g["util"]) if g["util"] is not None else "-",
+                      mark(g["status"] == "ok") if g["status"] != "not_covered" else '<span class="ng">ตรวจไม่ครบ</span>'])
     S.table_pages("ฐานราก", "ตารางฐานราก", "Footing Schedule",
                   f'<p class="lead">{esc(TYPE_TH[fd["type"]])}: {len(fd["footings"])} ฐาน จัดเป็น {len(fd["groups"])} แบบ '
                   'ขนาดฐานตามแบบจำลอง เหล็กเสริมออกแบบโดยโปรแกรม</p>',
@@ -252,8 +253,9 @@ def footing_summary_rows(fd: dict | None) -> list[list[str]]:
     out = []
     for g in (fd or {}).get("groups", []):
         if g["util"] is None:
+            out.append([f"ฐานราก {esc(g['name'])}", f"{g['B']:.2f}×{g['L']:.2f}×{g['t']:.2f} ม.", "", "", "–", '<span class="ng">ตรวจไม่ได้</span>'])
             continue
         gv = g.get("governing") or {}
         out.append([f"ฐานราก {esc(g['name'])} ({esc(name_th(gv))})", f"{g['B']:.2f}×{g['L']:.2f}×{g['t']:.2f} ม.",
-                    "", "", f"{g['util']:.2f}", mark(g["status"] == "ok")])
+                    "", "", ratio(g["util"]), mark(g["status"] == "ok") if g["status"] in ("ok", "fail") else '<span class="ng">ตรวจไม่ครบ</span>'])
     return out

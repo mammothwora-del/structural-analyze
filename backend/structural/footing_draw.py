@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import math
 
+from .member_draw import spacing
 from .rc_design import BARS
 from .rebar_draw import BAR, CONC, DIM, HIDDEN, INK, Fig
 
@@ -54,10 +55,10 @@ def plan(g: dict, opt: dict, shape: str = "hexagon") -> Fig:
     # bar labels
     ylab = _positions(rx["n"], L / 2, c)[-1]
     F.leader(B / 4, ylab, B / 2 + 0.06 * B, L / 2 + 0.10 * L,
-             f"{rx['n']}-{rx['bar']} @ {rx['s'] / 100:.2f} (BOTTOM, ALONG X)", size=6, color=BAR)
+             f"{rx['n']}-{rx['bar']} @ {spacing(rx['s'] / 100)} (BOTTOM, ALONG X)", size=6, color=BAR)
     xlab = _positions(ry["n"], B / 2, c)[0]
     F.leader(xlab, -L / 4, -B / 2 - 0.06 * B, -L / 2 - 0.12 * L,
-             f"{ry['n']}-{ry['bar']} @ {ry['s'] / 100:.2f} (BOTTOM, ALONG Y)", size=6, color=BAR, anchor="start")
+             f"{ry['n']}-{ry['bar']} @ {spacing(ry['s'] / 100)} (BOTTOM, ALONG Y)", size=6, color=BAR, anchor="start")
     F.dim(-B / 2, -L / 2, B / 2, -L / 2, f"{B * 1000:.0f}", off=-0.22 * max(B, L))
     F.dim(-B / 2, L / 2, -B / 2, -L / 2, f"{L * 1000:.0f}", off=-0.20 * max(B, L))
     if g.get("piles") and len(g["piles"]["layout"]) > 1:
@@ -138,9 +139,9 @@ def section(g: dict, opt: dict, shape: str = "hexagon") -> Fig:
         F.leader(c1 / 2 - inset, t + hcol * 0.55, c1 / 2 + 0.12 * B, t + hcol * 0.85, lab, size=5.5, color=BAR)
     # labels and dimensions
     F.leader(B / 2 - 0.2 * B, zx, B / 2 + 0.05 * B, -0.10 - lean,
-             f"{rx['n']}-{rx['bar']} @ {rx['s'] / 100:.2f}" + (" 90° HOOKS" if rx.get("hook") else ""), size=6, color=BAR)
+             f"{rx['n']}-{rx['bar']} @ {spacing(rx['s'] / 100)}" + (" 90° HOOKS" if rx.get("hook") else ""), size=6, color=BAR)
     F.leader(_positions(ry["n"], B / 2, c)[1] if ry["n"] > 1 else 0.0, zy, -B / 2 - 0.02 * B, t + 0.10,
-             f"{ry['n']}-{ry['bar']} @ {ry['s'] / 100:.2f}", size=6, color=BAR, anchor="end")
+             f"{ry['n']}-{ry['bar']} @ {spacing(ry['s'] / 100)}", size=6, color=BAR, anchor="end")
     F.dim(B / 2, 0, B / 2, t, f"{t * 1000:.0f}", off=-0.10 * B)
     F.dim(-B / 2, 0, B / 2, 0, f"{B * 1000:.0f}", off=-(lean + 0.08 + (0.75 if g.get("piles") else 0.0)))
     F.text(-B / 2 + c, zx, f"COVER {g['cover'] * 10:.0f}", size=5, anchor="start", color=DIM, dy_pt=-9)

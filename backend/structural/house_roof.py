@@ -219,6 +219,8 @@ class _Face:
     def band(self, a, low, high):
         """Width of the slope at a between offsets low and high (the overhang included)."""
         lowc, highc = self.limits(a)
+        if (a < -1e-9 and self.e.eps[0] == 0) or (a > self.e.L + 1e-9 and self.e.eps[1] == 0):
+            return 0.0                                     # past a gable end or a wall: no roof there
         bottom = max(lowc, -self.o)
         if max(low, bottom) >= min(high, highc):
             return 0.0

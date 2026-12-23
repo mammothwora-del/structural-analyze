@@ -200,7 +200,7 @@ def test_shear_breakout_parallel_to_a_near_edge():
     r = check_base_plate({"node": "N"}, sec, SS400, [("U", [30.0, 0, 200.0, 0, 0, 0])], b)
     ca1, d, fc = (320 - 220) / 2, 20.0, b["fc"]                       # towards the near Y edge, 17.7.2.1(c): twice, psi_ed = 1
     Vb = min(0.6 * (160 / d) ** 0.2 * math.sqrt(d) * math.sqrt(fc) * ca1 ** 1.5, 3.7 * math.sqrt(fc) * ca1 ** 1.5)
-    AVc = (2 * 1.5 * ca1 + 220) * 1.5 * ca1
+    AVc = (2 * 1.5 * ca1 + min(220, 3 * ca1)) * 1.5 * ca1             # rods further apart than 3 ca1: gap counted to 3 ca1
     assert checks(r)["Concrete breakout, shear"]["demand"] == pytest.approx(30e3 / (2 * 0.70 * AVc / (4.5 * ca1 ** 2) * Vb))
 
 

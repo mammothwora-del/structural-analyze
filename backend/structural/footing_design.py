@@ -25,7 +25,7 @@ import math
 
 import numpy as np
 
-from .foundations import pile_inputs, pile_layout, service_combinations
+from .foundations import at_footing_top, dead_factor, pedestal_at, pile_inputs, pile_layout, service_combinations
 from .rc_design import BARS, GRADES, KGF_PER_KN, KSC_PER_MPA, PHI_B, PHI_V, beta1, rho_balanced
 from .sections import MATERIALS
 from .steel_design import design_combinations
@@ -135,8 +135,25 @@ def _chk(cid, name, clause, demand, capacity, unit, detail=None, combo="", ratio
 
 
 # --------------------------------------------------------------------------------------------- column at the support
+def _outer_xy(sec, R):
+    """Outer dimensions (m) of a column section along global X and Y. b lies along local y and h along local z (R: local axes);
+    for an unrolled column h is along X. Round sections: square of the same area (ACI 15.3). Turned to another angle than
+    0 / 90 degrees: the enclosing rectangle, reduced to the area b h."""
+    if sec.get("shape") == "pipe" or (sec.get("d") and not sec.get("h")):
+        a = math.sqrt(math.pi) / 2 * float(sec["d"])
+        return a, a
+    h = float(sec.get("h") or sec.get("b") or 0.1)
+    b = float(sec.get("b") or sec.get("bf") or h)
+    ey, ez = R[1], R[2]
+    c1, c2 = abs(ey[0]) * b + abs(ez[0]) * h, abs(ey[1]) * b + abs(ez[1]) * h
+    k = math.sqrt(b * h / (c1 * c2))
+    return c1 * k, c2 * k
+
+
 def _column_at(model, nid, mats, conn):
-    """(kind, c1, c2, flex_half_x, flex_half_y, element, fc_ksc). c1, c2 = loaded area along X, Y (m)."""
+    """(kind, c1, c2, flex_half_x, flex_half_y, element, fc_ksc). c1, c2 = loaded area along X, Y (m); fx, fy = half distance
+    between the lines from which bending and shear are taken: the column face, or for a steel base plate halfway between
+    the column face and the plate edge (ACI 15.4.2 (c), 15.5.2)."""
     xyz = {n["id"]: np.array([n["x"], n["y"], n["z"]], dtype=float) for n in model["nodes"]}
     col = next((e for e in model["elements"] if nid in (e["i"], e["j"]) and (e.get("type") == "column" or e.get("role") == "column")), None)
     if col is None:
@@ -145,27 +162,23 @@ def _column_at(model, nid, mats, conn):
     mat = mats.get(sec.get("material", ""), {})
     from .solver import local_axes
     _, R = local_axes(xyz[col["i"]], xyz[col["j"]], float(col.get("roll", 0.0)))
-    ey, ez = R[1], R[2]
     if mat.get("kind") == "concrete" and sec.get("shape", "rect") == "rect":
         b, h = float(sec["b"]), float(sec["h"])
-        c1 = abs(ey[0]) * b + abs(ez[0]) * h
-        c2 = abs(ey[1]) * b + abs(ez[1]) * h
+        c1, c2 = _outer_xy(sec, R)
         return {"kind": "rc", "c1": c1, "c2": c2, "fx": c1 / 2, "fy": c2 / 2, "element": col,
                 "fc": float(mat["fck"]) * KSC_PER_MPA, "section": sec.get("name") or col["section"], "b": b, "h": h}
     if mat.get("kind") == "steel":
         bp = conn["base_plate"]
         ped = bp.get("pedestal")
-        from .connections import _box_dims
-        dims = _box_dims(sec)
         if ped:
             c1, c2 = float(ped["bx"]), float(ped["by"])
             return {"kind": "pedestal", "c1": c1, "c2": c2, "fx": c1 / 2, "fy": c2 / 2, "element": col, "fc": None,
                     "section": f"pedestal {c1 * 100:.0f}x{c2 * 100:.0f} cm under {sec.get('name') or col['section']}"}
-        sb = dims[0] / 1000 if dims else float(sec.get("b") or sec.get("h") or 0.1)
-        sh = dims[1] / 1000 if dims else float(sec.get("h") or sec.get("b") or 0.1)
+        sx, sy = _outer_xy(sec, R)
         c1, c2 = bp["Bx"], bp["By"]
         # ACI 15.4.2 (c): halfway between the column face and the edge of the base plate
-        return {"kind": "steel", "c1": c1, "c2": c2, "fx": (sb / 2 + c1 / 2) / 2, "fy": (sh / 2 + c2 / 2) / 2,
+        return {"kind": "steel", "c1": c1, "c2": c2, "fx": min((sx + c1) / 4, c1 / 2), "fy": min((sy + c2) / 4, c2 / 2),
+                "small_plate": f"{sx * 1000:.0f} x {sy * 1000:.0f} mm" if sx > c1 + 1e-9 or sy > c2 + 1e-9 else None,
                 "element": col, "fc": None, "section": f"{sec.get('name') or col['section']} on base plate "
                 f"{c1 * 1000:.0f}x{c2 * 1000:.0f} mm"}
     return {"kind": "other", "element": col, "section": sec.get("name") or col["section"]}
@@ -278,8 +291,8 @@ def _spread_demands(B, L, t, col, d, R, w_area=0.0):
     if not pr.ok:
         out["overturn"] = True
         return out
-    a1, a2 = col["c1"], col["c2"]
     fx, fy = col["fx"], col["fy"]
+    a1, a2 = 2 * fx, 2 * fy                                 # shear sections start from the same line (15.5.2)
     w = w_area
 
     def mom(axis, sec, half, width):
@@ -318,12 +331,12 @@ def _cap_demands(B, L, t, col, d, R, layout, dp, w_area):
     sy2 = sum(y * y for _, y in layout)
     P = [Ptot / n + (Mby * x / sx2 if sx2 > 0 else 0.0) - (Mbx * y / sy2 if sy2 > 0 else 0.0) for x, y in layout]
     out = {"P": float(R[2]), "Mbx": float(Mbx), "Mby": float(Mby), "piles": [float(v) for v in P], "W": W,
-           "M_unresisted": float(abs(Mbx)) if sy2 == 0 and n > 1 else (float(abs(Mby)) if sx2 == 0 and n > 1 else 0.0)}
+           "M_unresisted": float(math.hypot(Mbx if sy2 == 0 else 0.0, Mby if sx2 == 0 else 0.0))}
     if R[2] <= 0:
         out["uplift"] = True
         return out
-    a1, a2 = col["c1"], col["c2"]
     fx, fy = col["fx"], col["fy"]
+    a1, a2 = 2 * fx, 2 * fy                                 # shear sections start from the same line (15.5.2)
 
     def side(coord, sec, half_len, width, sign):
         """Moment about and force beyond the section ``sec`` on one side (sign) along one axis."""
@@ -402,7 +415,6 @@ def footing_design(model: dict, options: dict | None = None, results: dict | Non
     conn = connection_inputs(model)
     fy = GRADES[opt["grade"]]
     cover = opt["cover"] * 100
-    dead = {c["id"] for c in model.get("load_cases", []) if c.get("type") in ("dead", "sdl")}
     layout = pile_layout(piles["n"], piles["spacing"]) if kind == "piles" else []
     dp = piles["size"]
     gamma = piles["concrete_density"]
@@ -430,12 +442,16 @@ def footing_design(model: dict, options: dict | None = None, results: dict | Non
             it["flags"].append({"level": "error", "text": "the column (or base plate) is larger than the footing"})
             items.append(it)
             continue
+        if col.get("small_plate"):
+            it["flags"].append({"level": "warn", "text": f"the base plate {col['c1'] * 1000:.0f} x {col['c2'] * 1000:.0f} mm (Connections "
+                                f"input) is smaller than the column {col['small_plate']}: enlarge the plate"})
+        hp, Wp = pedestal_at(model, nid, gamma)                   # steel column on a pedestal: its height and weight
         for cid, fac in combos:
             R = _combo_R(res, fac, nid)
             if R is None:
                 continue
-            fd = max([fac[c] for c in fac if c in dead], default=0.0)
-            it["rows"].append((cid, R, fd))
+            fd = dead_factor(model, fac, 0.0)
+            it["rows"].append((cid, at_footing_top(R, hp, fd * Wp), fd))
         # service bearing (spread footings)
         if kind == "spread":
             W = B * L * t * gamma
@@ -444,10 +460,15 @@ def footing_design(model: dict, options: dict | None = None, results: dict | Non
                 R = _combo_R(res, fac, nid)
                 if R is None:
                     continue
-                pr = _Pressure(B, L, float(R[2]) + W, -R[3] + t * R[1], -R[4] - t * R[0])
+                fd = dead_factor(model, fac, 1.0)                  # the footing's own weight is dead load too
+                R = at_footing_top(R, hp, fd * Wp)
+                N = float(R[2]) + fd * W
+                pr = _Pressure(B, L, N, -R[3] + t * R[1], -R[4] - t * R[0])
                 fs = min((B / 2) / abs(pr.ex) if pr.ex else math.inf, (L / 2) / abs(pr.ey) if pr.ey else math.inf) \
-                    if float(R[2]) + W > 0 else 0.0
-                srows.append((cid, pr.qmax if pr.ok else math.inf, pr.qmin, float(R[2]) + W, pr.partial, pr.ok, fs))
+                    if N > 0 else 0.0
+                # with the dead load already reduced (0.6 D + W) the safety is in the combination: 1.0 is enough
+                srows.append((cid, pr.qmax if pr.ok else math.inf, pr.qmin, N, pr.partial, pr.ok, fs,
+                              opt["fs_overturning"] if fd >= 1 - 1e-9 else 1.0))
             it["service"] = srows
         items.append(it)
 
@@ -490,6 +511,9 @@ def footing_design(model: dict, options: dict | None = None, results: dict | Non
         notes.append("Two-way shear: unbalanced column moments transferred by eccentric shear, gamma_v of ACI 11.12.6.2, "
                      "both directions added (conservative).")
         notes += snotes
+        notes.append(f"Overturning: FS = {opt['fs_overturning']:g} for service combinations with the full dead load, 1.0 for those with a "
+                     "reduced dead load (0.6 D + W), where the safety is in the load factors. The footing weight takes the dead "
+                     "load factor of the combination.")
         notes.append(("Service bearing: footing weight added, soil above the footing and the floor slab not added; "
                       f"allowable bearing {qa:g} kN/m2 (INPUT)." if qa else "Service bearing not checked: no allowable "
                       "bearing pressure in the model settings."))
@@ -511,7 +535,12 @@ def _design_group(name, members, kind, opt, fy, cover, layout, dp, gamma, qa, mo
     B, L, t = it0["B"], it0["L"], it0["t"]
     col = it0["column"]
     fc = opt["fc"] or col.get("fc") or FC_DEFAULT
-    flags = [dict(f_, where=it["label"]) for it in members for f_ in it["flags"]]
+    texts: dict = {}                                       # the same remark at several supports is printed once
+    for it in members:
+        for f_ in it["flags"]:
+            texts.setdefault((f_["level"], f_["text"]), []).append(it["label"])
+    flags = [{"level": lv, "text": tx, "where": ", ".join(wh[:3]) + (f" and {len(wh) - 3} more" if len(wh) > 3 else "")}
+             for (lv, tx), wh in texts.items()]
     Bc, Lc, tc = B * 100, L * 100, t * 100
     # effective depths: X bars in the bottom layer; the layer order is decided after the bars are known (start DB16)
     db0 = BARS[opt["bars"][min(1, len(opt["bars"]) - 1)]][0]
@@ -567,7 +596,7 @@ def _design_group(name, members, kind, opt, fy, cover, layout, dp, gamma, qa, mo
                         keep("Pten", -dm["Pmin"], cid, it["label"], dm)
                         keep("Mtop", dm["Mtop"], cid, it["label"], dm)
                     keep("Ppile", dm["Pmax"], cid, it["label"], dm)
-                    if dm.get("M_unresisted", 0) > 1e-6:
+                    if dm.get("M_unresisted", 0) > 0.01:
                         keep("Mun", dm["M_unresisted"], cid, it["label"], dm)
         if not env:
             break
@@ -631,7 +660,7 @@ def _design_group(name, members, kind, opt, fy, cover, layout, dp, gamma, qa, mo
                            ratio=rb["As_min"] / As))
         if rb["band"]:
             bd = rb["band"]
-            in_band = math.floor(bd["band_w"] / rb["s"] + 1e-9) * BARS[rb["bar"]][1]
+            in_band = bd["band_w"] / rb["s"] * BARS[rb["bar"]][1]                   # steel per width x band width
             checks.append(_chk(f"band_{axis}", f"Central band, bars along {lab}", "15.4.4.2", bd["As_band"], in_band, "cm²",
                                {"beta": bd["beta"], "band width (cm)": bd["band_w"]}))
         smax = min(opt["s_max"] * 100, 3 * tc, 45.0)
@@ -645,7 +674,7 @@ def _design_group(name, members, kind, opt, fy, cover, layout, dp, gamma, qa, mo
                            {"b (cm)": width, "d (cm)": d_, "section at d from the column face": True},
                            cmb if Vu > 1e-9 else "", where=wh if Vu > 1e-9 else ""))
     # ---- two-way shear around the column
-    a1, a2 = col["c1"] * 100, col["c2"] * 100
+    a1, a2 = 2 * col["fx"] * 100, 2 * col["fy"] * 100         # = the column (RC, pedestal); reduced plate (15.5.2)
     bc = max(a1, a2) / min(a1, a2)
     b1, b2 = min(a1 + da, Bc), min(a2 + da, Lc)
     b0 = 2 * (b1 + b2)
@@ -683,9 +712,9 @@ def _design_group(name, members, kind, opt, fy, cover, layout, dp, gamma, qa, mo
                           "at d is small by ACI 15.5.4; deep cap action (ACI 11.8, strut-and-tie) is not checked"})
         if "Mun" in env:
             Mu_, cmb, wh, _ = env["Mun"]
-            flags.append({"level": "warn", "where": wh, "text": f"{len(layout)} piles in one row: a column moment of "
-                          f"{Mu_:.1f} kN·m ({cmb}) across the row is not taken by the piles; tie beams must carry it "
-                          "(not checked)"})
+            flags.append({"level": "warn", "where": wh, "text": ("one pile" if len(layout) == 1 else f"{len(layout)} piles in one row")
+                          + f": a moment of {Mu_:.1f} kN·m ({cmb}) " + ("" if len(layout) == 1 else "across the row ")
+                          + "is not taken by the piles; tie beams must carry it (not checked)"})
     # ---- development of the bottom bars beyond the critical section
     for axis, lab in (("x", "X"), ("y", "Y")):
         rb = rebar[axis]
@@ -747,9 +776,9 @@ def _design_group(name, members, kind, opt, fy, cover, layout, dp, gamma, qa, mo
     if kind == "spread":
         rows = [(it["label"], *r_) for it in members for r_ in (it.get("service") or [])]
         if rows:
-            wh, cid, qmax, qmin, N, partial, ok_, _fs = max(rows, key=lambda r_: r_[2])
-            wo = min(rows, key=lambda r_: r_[7])
-            fs_req = opt["fs_overturning"]
+            wh, cid, qmax, qmin, N, partial, ok_, *_ = max(rows, key=lambda r_: r_[2])
+            wo = min(rows, key=lambda r_: r_[7] / r_[8])
+            fs_req = wo[8]
             if math.isfinite(wo[7]):
                 checks.append(_chk("overturning", "Overturning (service), FS = (B/2) / e", "practice (ASSUMED)", fs_req,
                                    wo[7], "", {"FS": wo[7], "FS required": fs_req}, wo[1], ratio=fs_req / max(wo[7], 1e-9),
