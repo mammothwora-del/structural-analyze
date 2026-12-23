@@ -57,6 +57,12 @@ def test_failing_member_is_listed_first():
     assert r["failing"][0]["util"] == pytest.approx(st["summary"]["max_util"]) == r["max_util"]
 
 
+@pytest.mark.parametrize("extra", [{}, {"balconies": [{"floor": 2, "line": "A", "from": "1", "to": "3", "depth": -1.2}]}])
+def test_starting_sizes_of_the_house_pass(extra):
+    out = check_all(generate({"type": "house", "standard": "TH", **extra}))        # {} and the house of the form, which has a balcony
+    assert out["status"] == "ok", [(r["label"], r["failing"]) for r in out["rows"] if r["status"] != "ok"]
+
+
 def test_unstable_model_stops_at_the_analysis():
     m = generate({"type": "truss2d"})
     m["supports"][0]["dofs"] = [0, 1, 1, 0, 0, 0]                       # rollers at both ends: free to slide

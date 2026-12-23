@@ -219,17 +219,17 @@ export function PurlinTool({ onDone }: { onDone: () => void }) {
               </table>
             </div>
             <Notes items={res.notes} />
-            <div className="flex flex-wrap gap-2 mt-2">
-              <button className="btn-primary" onClick={sheet}>รายการคำนวณ (calc sheet)</button>
-              {pur.length > 0 && <button className="btn" onClick={apply}>Use this size for the model&apos;s purlins</button>}
-              <button className="btn" onClick={onDone}>Close</button>
-            </div>
             {pur.length > 0 && (
-              <div className="text-[10px] text-ink-500 mt-1">
+              <div className="text-[10px] text-ink-400 mt-1">
                 Changes {pur.length} purlins (section {ids.join(", ")}) and sets their unbraced length to {u.w("length", sel.strength.Lb)}. Undo takes it back. The 3D model keeps purlins upright,
                 so its own check has no bending parallel to the roof: that part is checked here.
               </div>
             )}
+            <div className="flex flex-wrap gap-2 mt-2 py-2 sticky -bottom-4 z-10 bg-ink-900">
+              <button className="btn-primary" onClick={sheet}>รายการคำนวณ (calc sheet)</button>
+              {pur.length > 0 && <button className="btn" onClick={apply}>Use this size for the model&apos;s purlins</button>}
+              <button className="btn" onClick={onDone}>Close</button>
+            </div>
           </>
         )}
       </div>

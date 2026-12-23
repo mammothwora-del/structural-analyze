@@ -132,7 +132,7 @@ export function BoqDialog({ onDone }: { onDone: () => void }) {
           {!rcOn && <Notes items={res.notes} />}
         </>
       )}
-      <div className="flex gap-2">
+      <div className="flex gap-2 mt-3 py-2 sticky -bottom-4 z-10 bg-ink-900">
         <button className="btn flex-1" onClick={onDone}>Close</button>
         <button className="btn-primary flex-1" disabled={!res || busy || (rcOn && !res.rc && waiting)} onClick={excel}>{busy ? "Preparing…" : "Download Excel (.xlsx)"}</button>
       </div>

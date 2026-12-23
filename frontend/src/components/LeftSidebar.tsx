@@ -615,7 +615,7 @@ function HouseGen() {
   const { p, setP, num, u } = useSI({
     x: [4, 4, 3.5], y: [4, 3, 4], h: [3, 3], footing_depth: 1.5, ground_slab: "suspended",
     roof_type: "hip", lower_roof_type: "shed", roof_pitch: 30, overhang: 1.0, rafter_spacing: 1.0, purlin_spacing: 1.0, ridge: "auto",
-    colB: 0.2, colH: 0.2, bB: 0.2, bH: 0.4, gbB: 0.2, gbH: 0.5, stB: 0.2, stH: 0.5, mat: "TH-fc240", slab: 0.1,
+    colB: 0.2, colH: 0.2, bB: 0.2, bH: 0.4, gbB: 0.2, gbH: 0.55, stB: 0.2, stH: 0.5, mat: "TH-fc240", slab: 0.1,
     rH: 0.1, rB: 0.05, rT: 0.0023, hH: 0.15, hB: 0.05, hT: 0.0032, gH: 0.1, gB: 0.1, gT: 0.0032, pH: 0.1, pB: 0.1, pT: 0.0032, uH: 0.05, uB: 0.05, uT: 0.0023,
     sdl: 100 * KGM2, ll: 150 * KGM2, bll: 150 * KGM2, rsdl: 70 * KGM2, rll: 30 * KGM2, frll: 100 * KGM2, wall: 180 * KGM2, walls_on: "perimeter",
     support: "fixed", fB: 1.2, fT: 0.45, qa: 100, wind: 0.5, cs: 0, standard: defaultStandard() as string, slabModel: "shell", mesh: 0.5, grade: true, floating: "",

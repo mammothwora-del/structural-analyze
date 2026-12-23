@@ -228,7 +228,7 @@ export function SolarTool({ onDone }: { onDone: () => void }) {
           <Notes items={res.notes} />
         </>
       )}
-      <div className="flex gap-2 mt-3">
+      <div className="flex gap-2 mt-3 py-2 sticky -bottom-4 z-10 bg-ink-900">
         <button className="btn flex-1" onClick={onDone}>Close</button>
         <button className="btn flex-1" disabled={!res || !!busy} onClick={sheet}>{busy === "sheet" ? "Preparing…" : "Calculation sheet (รายการคำนวณ)"}</button>
         <button className="btn-primary flex-1" disabled={!res || !!busy} onClick={apply}>Add the PV load case to the model</button>

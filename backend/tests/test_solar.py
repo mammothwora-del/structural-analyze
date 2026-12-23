@@ -167,7 +167,7 @@ def test_flat_rc_roof():
 
 
 def test_already_over_members_do_not_hide_the_rest():
-    m = generate({"type": "truss2d", "truss_type": "howe", "standard": "TH"})
+    m = generate({"type": "truss2d", "truss_type": "howe", "standard": "TH", "web": {"shape": "pipe", "d": 0.0889, "t": 0.005}})      # webs too small as they stand
     r = run_solar(m, {"load": 15})
     a = r["allowable"]
     assert r["summary"]["n_over_before"] > 0 and a["value"] == 0 and a["governs"] == "strength" and "over_before" in {g["status"] for g in r["groups"]}

@@ -31,8 +31,8 @@ Integrated from end i: u' = N/EA, θz' = Mz/EIz, v' = θz, θy' = My/EIy, w' = �
 The integrated values at end j are checked against the FE nodal solution (`end_check`).
 
 ## Default house sizes
-Sizes of the default house were changed on 2026-12-23 so that every check of the program passes with the default loads: footings 0.45 m
-thick, stair waist 0.20 m, ground beams and the beams under stair landings 0.20 × 0.50 m. They are starting values, not a design for a site.
+Sizes of the default house were changed on 2026-12-23 so that every check of the program passes with the default loads, also with the balcony of the form (`tests/test_check_all.py`): footings 0.45 m
+thick, stair waist 0.20 m, ground beams 0.20 × 0.55 m, beams under stair landings 0.20 × 0.50 m. They are starting values, not a design for a site.
 
 ## Load path quantities (`frontend/src/lib/loadpath.ts`)
 * d: load-path direction (default gravity −Z when vertical load exists, otherwise the applied resultant).

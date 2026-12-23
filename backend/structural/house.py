@@ -89,7 +89,7 @@ HOUSE_DEFAULTS = {
     "column": {"shape": "rect", "b": 0.2, "h": 0.2, "material": "TH-fc240"},
     "beam": {"shape": "rect", "b": 0.2, "h": 0.4, "material": "TH-fc240"},
     "secondary_beam": {"shape": "rect", "b": 0.2, "h": 0.3, "material": "TH-fc240"},
-    "ground_beam": {"shape": "rect", "b": 0.2, "h": 0.5, "material": "TH-fc240"},
+    "ground_beam": {"shape": "rect", "b": 0.2, "h": 0.55, "material": "TH-fc240"},
     "stair_beam": {"shape": "rect", "b": 0.2, "h": 0.5, "material": "TH-fc240"},   # landing beams
     "rafter": {"shape": "box", "b": 0.05, "h": 0.1, "t": 0.0023},
     "hip": {"shape": "box", "b": 0.05, "h": 0.15, "t": 0.0032},

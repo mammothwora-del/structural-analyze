@@ -165,7 +165,7 @@ export function WallTool({ onDone }: { onDone: () => void }) {
             {units !== "MKS" && <div className="text-ink-400">This tool works in tonnes, metres and ksc whatever unit system the model uses.</div>}
           </>
         )}
-        <div className="flex gap-2 mt-3 py-2 sticky -bottom-4 bg-ink-900">
+        <div className="flex gap-2 mt-3 py-2 sticky -bottom-4 z-10 bg-ink-900">
           <button className="btn flex-1" onClick={onDone}>Close</button>
           <button className="btn-primary flex-1" disabled={!res || busy} onClick={sheet}>Thai calculation sheet (รายการคำนวณ)</button>
         </div>

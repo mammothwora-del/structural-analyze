@@ -116,7 +116,7 @@ export function SeismicDialog({ onDone }: { onDone: () => void }) {
           <Notes items={w.notes} />
         </>
       )}
-      <div className="flex gap-2">
+      <div className="flex gap-2 mt-3 py-2 sticky -bottom-4 z-10 bg-ink-900">
         <button className="btn flex-1" onClick={onDone}>Cancel</button>
         <button className="btn-primary flex-1" disabled={!res || busy} onClick={apply}>Add {w ? `${w.cases.length} seismic cases, ${w.n_combinations} combinations` : "seismic load cases"}</button>
       </div>

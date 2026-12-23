@@ -63,7 +63,7 @@ export function ColumnLoadsDialog({ onDone }: { onDone: () => void }) {
         </div>
       )}
       {res && <Notes items={res.notes} />}
-      <div className="flex gap-2 mt-3">
+      <div className="flex gap-2 mt-3 py-2 sticky -bottom-4 z-10 bg-ink-900">
         <button className="btn flex-1" onClick={onDone}>Close</button>
         <button className="btn-primary flex-1" disabled={busy || !res} onClick={xlsx}>Download Excel, Thai, kg (ตารางน้ำหนักลงฐานราก)</button>
       </div>
