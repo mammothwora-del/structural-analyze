@@ -174,13 +174,14 @@ export interface WindSummary {
 }
 
 /** Bill of quantities (backend boq.py). Lengths m, mass kg, volume m³, prices per kg / per m³ in the chosen currency. */
-export interface BoqOptions { allowance: number; currency: string; prices: Record<string, number>; concrete_price: number | null }
+export interface BoqOptions { allowance: number; currency: string; prices: Record<string, number>; concrete_price: number | null; rc?: import("./boqTypes").RcBoqOptions }
 export interface BoqRow { section: string; description: string; family: string; material: string; kind: string; A: number; kg_per_m: number;
   mass_source: string; n: number; length: number; roles: string[]; mass?: number; mass_total?: number; volume?: number; unit_price?: number | null; cost: number | null }
 export interface BoqResult {
   currency: string; allowance: number; rows: BoqRow[]; families: { family: string; mass: number; mass_total: number; length: number; cost: number | null }[];
   by_type: { role: string; length: number; mass: number }[];
   totals: { steel_mass: number; steel_mass_total: number; steel_length: number; concrete_volume: number; cost: number | null; complete: boolean }; notes: string[];
+  rc: import("./boqTypes").RcBoqResult | null;
 }
 
 /** Report title block, kept in the project file. style: the standard PDF or the Thai calculation sheet. */

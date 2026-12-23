@@ -135,7 +135,8 @@ def run_wind(req: dict):
 @app.post("/api/boq")
 def run_boq(req: dict):
     """{"model": {...}, "options": {"allowance": 0, "currency": "THB", "prices": {"steel" | family: price per kg},
-    "concrete_price": price per m3}} -> quantities by section, family and member type"""
+    "concrete_price": price per m3, "rc": {options of rc_quantities.py}}} -> quantities by section, family and member type,
+    with "rc" also concrete, formwork and reinforcement by category"""
     from .boq import quantities
     try:
         return _r(quantities(req["model"], req.get("options") or {}))
