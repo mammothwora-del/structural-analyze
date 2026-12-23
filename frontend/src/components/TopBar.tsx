@@ -46,13 +46,14 @@ export function TopBar() {
   const file = useRef<HTMLInputElement>(null);
   const menus: Record<string, [string, () => void, boolean?][]> = {
     File: [
-      ["New building (default)", () => s.generate({})],
+      ["Start screen (หน้าเริ่มงาน)…", () => set({ dialog: "start" })],
       ["Open project or model (.sproj, .json)…", () => file.current?.click()],
       ["Save project (.sproj)  Ctrl+S", () => s.saveProject(), !model],
       ["Import DXF wireframe…", () => set({ dialog: "dxf" })],
     ],
     Edit: [
       ["Undo  (Ctrl+Z)", () => s.undo(), !s.history.length],
+      ["Redo  (Ctrl+Y)", () => s.redo(), !s.future.length],
       ["Clear selection  (Esc)", () => set({ selection: null, multi: [] })],
       ["Show all (end isolation)", () => set({ isolated: null, maxLevel: null })],
     ],
@@ -63,10 +64,11 @@ export function TopBar() {
     Loads: [
       ["Load visualisation", () => set({ mode: "loads", view: "3d" })],
       ["Wind loads, Thai DPT 1311-50…", () => set({ dialog: "wind" }), !model],
+      ["Seismic loads, Thai DPT 1301/1302-61…", () => set({ dialog: "seismic" }), !model],
       ["Load cases", () => set({ bottomTab: "cases" })],
       ["Combinations", () => set({ bottomTab: "combos" })],
     ],
-    Analyze: [["Run linear static analysis  (F5)", () => analyze(), !model], ["Stability: buckling and P-Delta  (8)", () => set({ mode: "stability", view: "3d" }), !model],
+    Analyze: [["Check everything in the model  (F6)", () => s.runCheckAll(), !model], ["Run linear static analysis  (F5)", () => analyze(), !model], ["Stability: buckling and P-Delta  (8)", () => set({ mode: "stability", view: "3d" }), !model],
       ["Steel member design  (9)", () => set({ mode: "design", designTab: "steel", view: "3d" }), !model],
       ["RC beam and column design (Thai EIT)", () => set({ mode: "design", designTab: "rc", view: "3d" }), !model],
       ["Connections: base plates and truss joints…", () => set({ dialog: "connections" }), !model],
@@ -74,10 +76,17 @@ export function TopBar() {
       ["Typical reinforcement details, all parts (แบบขยายรวม)", () => set({ view: "typical" }), !model]],
     Results: [...MODES.filter((m) => m.needs).map((m) => [m.label, () => set({ mode: m.id, view: "3d" }), !results] as [string, () => void, boolean]),
       ["Dashboard", () => set({ view: "dashboard" }), !results], ["Reactions table", () => set({ bottomTab: "reactions" }), !results], ["Member results table", () => set({ bottomTab: "members" }), !results]],
+    Tools: [
+      ["Purlin design, lip channel (แปเหล็กตัวซี)…", () => set({ dialog: "purlin" })],
+      ["RC retaining wall (กำแพงกันดิน)…", () => set({ dialog: "wall" })],
+      ["Overhead crane runway and column loads (เครนโรงงาน)…", () => set({ dialog: "crane" })],
+      ["Solar panels on this roof, before / after (ติดโซลาร์)…", () => set({ dialog: "solar" }), !model],
+    ],
     Export: [
       ["PDF calculation report…", () => set({ dialog: "report" }), !model],
       ["Structural drawings, A3 (PDF)…", () => set({ dialog: "drawings" }), !model],
       ["Quantities and cost (BOQ, Excel)…", () => set({ dialog: "boq" }), !model],
+      ["Foundation loads table (ตารางน้ำหนักลงฐานราก, Excel)…", () => set({ dialog: "columnloads" }), !model],
       ["Results (.csv)", exportCsv, !results],
       ["Viewport image (.png)", () => { const c = document.querySelector("canvas"); if (c) c.toBlob((b) => b && download("viewport.png", b)); }],
       ["Model only (.json)", () => model && download(`${safeName(model.name)}.json`, JSON.stringify(model, null, 1)), !model],
@@ -124,7 +133,7 @@ export function TopBar() {
           </select>
           <div className="ml-2 flex shrink-0 rounded border border-ink-700 overflow-hidden">
             {(["3d", "dashboard", "typical"] as const).map((v) => (
-              <button key={v} onClick={() => set({ view: v })} className={`px-2.5 py-1 text-xs ${view === v ? "bg-ink-700 text-ink-200" : "text-ink-400 hover:bg-ink-800"}`}>{v === "3d" ? "3D View" : v === "dashboard" ? "Dashboard" : "Typical"}</button>
+              <button key={v} onClick={() => set({ view: v })} className={`px-2.5 py-1 text-xs whitespace-nowrap ${view === v ? "bg-ink-700 text-ink-200" : "text-ink-400 hover:bg-ink-800"}`}>{v === "3d" ? "3D View" : v === "dashboard" ? "Dashboard" : "Typical"}</button>
             ))}
           </div>
         </>
@@ -133,6 +142,9 @@ export function TopBar() {
       <button className="btn-primary shrink-0 ml-2 flex items-center gap-1.5" disabled={!model || busy} onClick={() => analyze()}>
         {busy ? <span className="inline-block h-3 w-3 animate-spin rounded-full border-2 border-ink-950 border-t-transparent" /> : <span>▶</span>}
         ANALYZE
+      </button>
+      <button className="btn shrink-0 ml-1 !py-1.5 font-semibold" disabled={!model || busy || s.checkBusy} title="Analysis, steel, RC, footings, slabs, stairs and deflection in one run (F6)" onClick={() => s.runCheckAll()}>
+        {s.checkBusy ? "CHECKING…" : "CHECK ALL"}
       </button>
       {results && (
         <span className={`ml-1 shrink-0 tag ${resultsStale ? "bg-amber-500/15 text-amber-300" : results.ok ? "bg-emerald-500/15 text-emerald-300" : "bg-red-500/15 text-red-300"}`}>

@@ -8,6 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 
+from . import check_all, column_loads, crane, purlin, retaining_wall, seismic, solar
 from .analysis import _r, analyze
 from .generator import DEFAULTS, generate as generate_structure
 from .structures import LATTICE_DEFAULTS, SPACE_DEFAULTS, TRUSS_DEFAULTS, WAREHOUSE_DEFAULTS
@@ -16,6 +17,8 @@ from .solver import ModelError
 
 app = FastAPI(title="Structural Analyze API", version="0.1.0")
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
+for _tool in (check_all, column_loads, purlin, retaining_wall, solar, crane, seismic):      # each tool module has its own routes
+    app.include_router(_tool.router)
 
 
 @app.get("/api/health")
@@ -132,7 +135,8 @@ def run_wind(req: dict):
 @app.post("/api/boq")
 def run_boq(req: dict):
     """{"model": {...}, "options": {"allowance": 0, "currency": "THB", "prices": {"steel" | family: price per kg},
-    "concrete_price": price per m3}} -> quantities by section, family and member type"""
+    "concrete_price": price per m3, "rc": {options of rc_quantities.py}}} -> quantities by section, family and member type,
+    with "rc" also concrete, formwork and reinforcement by category"""
     from .boq import quantities
     try:
         return _r(quantities(req["model"], req.get("options") or {}))

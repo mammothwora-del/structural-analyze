@@ -302,7 +302,7 @@ def _dedupe(M):
 TRUSS_DEFAULTS = {
     "type": "truss2d", "truss_type": "pratt", "span": 18.0, "height": 2.0, "panels": 6, "eave_depth": 0.0,
     "spacing": 6.0, "sdl": 0.5, "live_load": 0.5, "standard": "EN1990",
-    "chord": {"shape": "box", "b": 0.15, "h": 0.15, "t": 0.008}, "web": {"shape": "pipe", "d": 0.0889, "t": 0.005},
+    "chord": {"shape": "box", "b": 0.15, "h": 0.15, "t": 0.008}, "web": {"shape": "pipe", "d": 0.1016, "t": 0.005},
 }
 
 

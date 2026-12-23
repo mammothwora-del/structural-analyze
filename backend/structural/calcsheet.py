@@ -46,7 +46,7 @@ TH_TERMS = [
     ("Axial + bending interaction", "ปฏิสัมพันธ์แรงตามแกน-โมเมนต์ H1"), ("Major-axis bending", "โมเมนต์แกนหลัก"),
     ("Minor-axis bending", "โมเมนต์แกนรอง"), ("Compression", "แรงอัด"), ("Tension", "แรงดึง"), ("Shear", "แรงเฉือน"),
     ("Flexure", "โมเมนต์ดัด"), ("Bending", "โมเมนต์ดัด"), ("Torsion", "แรงบิด"), ("ties, 2 legs", "เหล็กปลอก 2 ขา"),
-    ("stirrups", "เหล็กปลอก"), ("Slenderness", "ความชะลูด"),
+    ("stirrups", "เหล็กปลอก"), ("Slenderness", "ความชะลูด"), ("distortional buckling", "การโก่งเดาะบิดเบี้ยวของปีก"),
 ]
 
 
@@ -220,6 +220,9 @@ class Sheet:
         e = self.els[r["id"]]
         sec = self.m["sections"][e["section"]]
         mat = self.mats.get(sec.get("material", ""), {})
+        if sec.get("shape") == "lipchannel":
+            from .calcsheet_coldformed import lipchannel_sheet
+            return lipchannel_sheet(self, r, e, sec, mat)
         E_ksc, fy_ksc = float(mat.get("E", 200000)) * 1000 * KSC, float(mat.get("fy", 0)) * 1000 * KSC
         g = geometry(sec)
         prm = r["params"]
@@ -580,6 +583,20 @@ def build_calcsheet(model: dict, info: dict | None = None, steel_code: str | Non
             row("ค่าประกอบสภาพภูมิประเทศที่ความสูง h", "Ce", f(wd.get("Ce"), 3), "", note=f"h = {f(wd.get('h'))} ม."),
             row("หน่วยแรงลมอ้างอิง q = ½ ρ V²", "q", f(q(wd.get("q") or 0), 1), "กก./ตร.ม."),
             row("ความชันหลังคา", "θ", f(wd.get("slope"), 1), "องศา", "fem"))
+    sd = model.get("seismic")
+    if sd:
+        dx, dy = sd["dirs"]
+        sp = sd["params"]
+        haz = ([row("Ss / S1 ของพื้นที่ (ผู้ใช้กำหนด)", "Ss / S1", f"{f(sp['Ss'], 3)} / {f(sp['S1'], 3)}", "g", "in"),
+                row(f"ค่าสัมประสิทธิ์ชั้นดินประเภท {esc(sp['site_class'])}", "Fa / Fv", f"{f(sd['Fa'], 3)} / {f(sd['Fv'], 3)}", "")]
+               if sp["mode"] == "spectral" else [row("สเปกตรัมการออกแบบ (ผู้ใช้กำหนด)", "", f"{len(sp['spectrum'])} จุด", "", "in")])
+        body += bar("แรงแผ่นดินไหว มยผ. 1301/1302-61 (วิธีแรงสถิตเทียบเท่า)") + rows(
+            *haz, row("ความเร่งตอบสนองสำหรับออกแบบ", "SDS / SD1", f"{f(sd['SDS'], 3)} / {f(sd['SD1'], 3)}", "g"),
+            row("ตัวประกอบความสำคัญ / ปรับผลตอบสนอง", "I / R", f"{f(sp['I'])} / {f(sp['R'], 1)}", "", "in"),
+            row("คาบการสั่นพื้นฐาน แกน X / Y", "T", f"{f(dx['T'])} / {f(dy['T'])}", "วินาที"),
+            row("สัมประสิทธิ์แรงแผ่นดินไหว Cs = Sa·I/R ≥ 0.01 แกน X / Y", "Cs", f"{f(dx['Cs'], 4)} / {f(dy['Cs'], 4)}", ""),
+            row("น้ำหนักประสิทธิผลของอาคาร", "W", f(sd["W"] * KG, 0), "กก.", "fem"),
+            row("แรงเฉือนที่ฐาน V = Cs·W แกน X / Y", "V", f"{f(dx['V'] * KG, 0)} / {f(dy['V'] * KG, 0)}", "กก."))
     body += bar("กรณีน้ำหนักบรรทุก (ผลรวมแรงจากการวิเคราะห์)") + grid_table(
         ["กรณี", "ชื่อ", "ประเภท", "น้ำหนักตัวเอง", "แรงดิ่งรวม (กก.)", "แรงราบรวม (กก.)"], lc_rows, ["c", "l", "c", "c", "r", "r"])
     S.page("น้ำหนักบรรทุก", "รายการน้ำหนักบรรทุกสำหรับออกแบบ", "List of Load Design", body)
@@ -629,8 +646,10 @@ def build_calcsheet(model: dict, info: dict | None = None, steel_code: str | Non
         for s, r in sorted(g_steel.items(), key=lambda kv: (S.els[kv[1]["id"]]["type"] != "column", -kv[1]["util"])):
             nm = f"{member_name(S.els[r['id']])} {s}"
             a, b = S.steel_sheet(r)
-            S.page(nm, f"รายการคำนวณออกแบบ{nm}", f"Steel member {s} (AISC 360-16 LRFD)", a)
-            S.page(nm + " (ต่อ)", f"รายการคำนวณออกแบบ{nm} (ต่อ)", f"Steel member {s} (AISC 360-16 LRFD)", b, toc=False)
+            cold = model["sections"][S.els[r["id"]]["section"]].get("shape") == "lipchannel"
+            en = f"Steel member {s} ({'AISI S100-16' if cold else 'AISC 360-16'} LRFD)"
+            S.page(nm, f"รายการคำนวณออกแบบ{nm}", en, a)
+            S.page(nm + " (ต่อ)", f"รายการคำนวณออกแบบ{nm} (ต่อ)", en, b, toc=False)
         for s, r in sorted(g_rc.items(), key=lambda kv: -kv[1]["util"]):
             nm = f"{member_name(S.els[r['id']])} คสล. {s}"
             S.page(nm, f"รายการคำนวณออกแบบ{nm}", f"RC member {s} ({esc(rc.get('code_name') or '')})", S.rc_sheet(r))

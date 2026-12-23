@@ -43,10 +43,13 @@ python -m uvicorn structural.api:app --port 8000
 ```
 
 ### 4. Use it
-1. A sample 4-storey building is generated automatically (change it in the **Building** tab on the left, then **Generate building**).
-2. Click **ANALYZE** (top right) or press F5. The status turns **SOLVED**.
-3. The view switches to **Load Path**. Pick a case or combination in the **Load** dropdown (e.g. `ULS2`).
-4. Click a member to inspect it, then **Trace down** / **Trace up**. Keys 1–7 switch modes; **Dashboard** is at the top.
+1. The start screen opens: pick what to model (house, warehouse, building, truss…), open a project, go back to the work saved
+   automatically in this browser, or open a tool that needs no model.
+2. Change the sizes in the panel on the left and generate the model.
+3. Click **CHECK ALL** (or press F6). It analyses the model once, runs every design the model has and lists what passes, what fails
+   and what is not covered. Click a line to go to the part.
+4. **ANALYZE** (F5) runs the analysis alone and shows the **Load Path**. Pick a case or combination in the **Load** dropdown.
+5. Click a member to inspect it, then **Trace down** / **Trace up**. Keys 1–7 switch modes; **Dashboard** is at the top.
 
 ### Troubleshooting
 - `python` not found on Windows: reinstall Python with "Add to PATH" ticked, or use `py` instead of `python`.
@@ -60,6 +63,22 @@ cd frontend && npm install && npm run dev      # http://localhost:5173 (proxies 
 ```
 
 Run the solver tests: `cd backend && python -m pytest -q`
+
+## Daily work and tools for Thai practice
+
+| Where | What it does | Details |
+|---|---|---|
+| Start screen | New model by type, open, recover the autosaved work. Undo / redo: Ctrl+Z, Ctrl+Y | `components/StartDialog.tsx`, `lib/workflow.ts` |
+| **CHECK ALL** (F6) | One run of analysis, steel, RC beams and columns, footings, slabs, stairs, deflection and drift. A part without a design is shown as not covered, never as passed | `check_all.py` |
+| Tools → Purlin design (แปเหล็กตัวซี) | Lightest C-lip purlin for dead, live and wind load with sag rods, AISI S100-16 | [purlin.md](docs/tools/purlin.md) |
+| Tools → RC retaining wall (กำแพงกันดิน) | Cantilever wall: stability, soil pressure, stem, heel, toe and key with bars and drawing | [retaining-wall.md](docs/tools/retaining-wall.md) |
+| Tools → Overhead crane (เครนโรงงาน) | Runway beam, column loads, and crane load cases written to a warehouse model | [crane.md](docs/tools/crane.md) |
+| Tools → Solar panels on this roof (ติดโซลาร์) | Every member before and after the panels, and the largest panel load the roof takes | [solar.md](docs/tools/solar.md) |
+| Loads → Seismic loads (แรงแผ่นดินไหว) | DPT 1301/1302-61 equivalent static method with the user's hazard values | [seismic.md](docs/tools/seismic.md) |
+| Export → Foundation loads table (ตารางน้ำหนักลงฐานราก) | Service and factored loads per column, number of piles from your safe load, Excel | `column_loads.py` |
+| Export → Quantities and cost | Concrete, formwork and bars of the RC work in a Thai BOQ | [rc-boq.md](docs/tools/rc-boq.md) |
+
+Each tool prints a Thai calculation sheet or an Excel file, and lists what it assumes and what it does not check.
 
 ## What Phase 1 contains
 
@@ -277,13 +296,15 @@ The sections a generator gives are **starting sizes, not designed sizes**. You c
 
 - **Steel:** mass per section = total centre-line length × kg/m. The kg/m is the supplier table's value for a
   standard size, otherwise area × density. Also shown by size family and by member type (columns, rafters, purlins…).
-- **Concrete members:** volume = area × length (reinforcement and formwork not included).
+- **Reinforced concrete work** (on by default for models with concrete): concrete, formwork and bars by size of footings, beams, columns,
+  slabs and stairs, see [docs/tools/rc-boq.md](docs/tools/rc-boq.md). Switched off, only concrete members are counted: area × length.
 - **Allowance (%)** for connections, plates, bolts and waste, and **unit prices** (per kg, optionally per family,
   and per m³ of concrete) are your own figures. Nothing is assumed: without prices the cost columns stay empty.
-- **Excel:** sheets BOQ, By member type and Members. Mass, allowance and cost are live formulas, so you can change
+- **Excel, steel part:** sheets BOQ, By member type and Members. Mass, allowance and cost are live formulas, so you can change
   the allowance or a price in Excel.
 - The PDF report has a quantities section (on by default) with the same figures.
-- Not included: slabs, walls, foundations, sheeting, girts that are not in the model, painting, transport, erection.
+- Not included: sheeting, girts that are not in the model, painting, transport, erection; without the reinforced concrete part also slabs,
+  walls and foundations.
 - The Excel export needs `openpyxl` (added to `backend/requirements.txt`; `run.bat` / `run.sh` install it).
 - **Tests:** `tests/test_boq.py` (table and area-based kg/m, allowance and prices, concrete volume, the Excel formulas,
   the API and the report).
@@ -419,12 +440,14 @@ follows ACI 318-95 strength design; the equations use kgf, cm and ksc as in Thai
 ```
 backend/structural/   solver.py (FEM) · shell.py (MITC4 shell) · mesh.py (slab/wall meshing) · slabs.py (tributary) · generator.py · analysis.py · api.py
                       stability.py · steel_design.py · rc_design.py · dxf_import.py · report.py (PDF)
+                      check_all.py · column_loads.py · seismic.py · purlin.py · coldformed.py · retaining_wall.py · crane.py · solar.py · rc_quantities.py
 backend/tests/        benchmark + integration tests
 frontend/src/         React + TypeScript + React Three Fiber
   lib/loadpath.ts     load path from element forces (flows, transfers, tracing)
   three/              merged member mesh, particles, diagrams, overlays
   components/         toolbar, sidebars, inspector, legend, dashboard
 docs/conventions.md   units, axes, sign conventions, calculated vs. assumed
+docs/tools/           method, assumptions and limits of each tool
 ```
 
 This is an analysis and visualisation tool. It does not verify that a structure is safe or code-compliant.

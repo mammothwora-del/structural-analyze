@@ -81,7 +81,7 @@ HOUSE_DEFAULTS = {
     "secondary_beams": [],           # ["x=6.0 A-B@2"]: extra beams (house_details.py)
     "inner_walls": [],               # ["x=2.0 A-C@2"]: walls off the grid get a beam under them
     "stairs": "auto",                # 'auto' (one per floor opening) | 'none' | [{"floor", "bay", "run", "landing"}]
-    "stair_thickness": 0.15,         # m, waist slab
+    "stair_thickness": 0.20,         # m, waist slab
     "stair_live_load": 300 * KG,     # starting value
     "canopies": [],                  # [{"floor": 1, "line": "A", "from": "1", "to": "3", "depth": -1.0, "height": 2.2}]
     "canopy_sdl": 50 * KG,           # starting value
@@ -89,7 +89,8 @@ HOUSE_DEFAULTS = {
     "column": {"shape": "rect", "b": 0.2, "h": 0.2, "material": "TH-fc240"},
     "beam": {"shape": "rect", "b": 0.2, "h": 0.4, "material": "TH-fc240"},
     "secondary_beam": {"shape": "rect", "b": 0.2, "h": 0.3, "material": "TH-fc240"},
-    "ground_beam": {"shape": "rect", "b": 0.2, "h": 0.4, "material": "TH-fc240"},
+    "ground_beam": {"shape": "rect", "b": 0.2, "h": 0.55, "material": "TH-fc240"},
+    "stair_beam": {"shape": "rect", "b": 0.2, "h": 0.5, "material": "TH-fc240"},   # landing beams
     "rafter": {"shape": "box", "b": 0.05, "h": 0.1, "t": 0.0023},
     "hip": {"shape": "box", "b": 0.05, "h": 0.15, "t": 0.0032},
     "ridge_beam": {"shape": "box", "b": 0.1, "h": 0.1, "t": 0.0032},
@@ -105,7 +106,7 @@ HOUSE_DEFAULTS = {
     "wall_load": 180 * KG,           # half-brick wall, plastered, per m2 of wall
     "walls_on": "perimeter",         # 'perimeter' | 'all' | 'none'
     "support": "fixed",
-    "footing": {"B": 1.2, "L": 1.2, "t": 0.4},
+    "footing": {"B": 1.2, "L": 1.2, "t": 0.45},
     "allowable_bearing": 100.0,
     "wind_pressure": 0.5,
     "seismic_cs": 0.0,
@@ -498,6 +499,7 @@ def generate_house(params: dict | None = None) -> dict:
         _balcony(M, p, bk, xs, ys, xg, yg, zs, bot, ns, slab, pt, edges)
     for st in hd.stair_specs(C):
         hd.add_stair(C, st)
+        sections["STB"] = {**p["stair_beam"], "name": "STB " + _sec_name(p["stair_beam"])}
     for ck in p.get("canopies") or []:
         hd.add_canopy(C, ck)
     if C.used_sb:

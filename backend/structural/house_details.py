@@ -265,14 +265,14 @@ def add_stair(c, spec):
     if start_edge not in es:
         c.M.add("B", P(0, 0, zb, lb), P(0, W, zb, lb), "B", "beam", "main", lb, f"{name} base beam", mass_levels=(lb,))
     # landing beam between the columns at the far end, half-way up
-    c.M.add("B", P(Lr, 0, zm, lt), P(Lr, W, zm, lt), "B", "beam", "main", lt, f"{name} landing beam",
+    c.M.add("B", P(Lr, 0, zm, lt), P(Lr, W, zm, lt), "STB", "beam", "main", lt, f"{name} landing beam",
             mass_levels=(lb, lt))
     # nodes at mid-width on the beams (flight edges)
     mids = [P(0, W / 2, zb, lb), P(0, W / 2, zt, lt), P(Lr, W / 2, zm, lt)]
 
     p = c.p
     g = c.density
-    t = float(p.get("stair_thickness") or 0.15)
+    t = float(p.get("stair_thickness") or 0.20)
     sdl, ll = float(p.get("sdl") or 0.0), float(p.get("stair_live_load") or 0.0)
     steps = g * riser / 2                          # kN/m² of plan
     cos = math.cos(theta)

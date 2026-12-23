@@ -47,15 +47,16 @@ FAMILIES = {
     "I": "I-beams (TIS 1227 / JIS G 3192)",
     "C": "Channels (TIS 1227 / JIS G 3192)",
     "L": "Equal angles (TIS 1227 / JIS G 3192)",
-    "LC": "Lip channels, cold-formed (analysis only)",
+    "LC": "Lip channels, cold-formed",
     "SHS": "Square hollow sections",
     "RHS": "Rectangular hollow sections",
     "CHS": "Circular hollow sections (pipe)",
 }
 # the families a section of a given shape may change to when "keep the shape" is asked
-SHAPE_FAMILIES = {"I": ("H", "I"), "channel": ("C",), "angle": ("L",), "box": ("SHS", "RHS"), "pipe": ("CHS",)}
-# families with no design checks here (cold-formed): offered in the editor, never picked by "Suggest sizes"
-ANALYSIS_ONLY = {"LC"}
+SHAPE_FAMILIES = {"I": ("H", "I"), "channel": ("C",), "angle": ("L",), "box": ("SHS", "RHS"), "pipe": ("CHS",),
+                  "lipchannel": ("LC",)}
+# families without design checks in a code: offered in the editor, not picked by "Suggest sizes" with that code
+NOT_IN_CODE = {"EC3": {"LC"}}
 
 
 def _g(v):
@@ -109,4 +110,4 @@ def as_section(entry: dict, material: str) -> dict:
             "catalog": entry["name"]}
 
 
-__all__ = ["CATALOG", "FAMILIES", "SHAPE_FAMILIES", "ANALYSIS_ONLY", "family", "as_section"]
+__all__ = ["CATALOG", "FAMILIES", "SHAPE_FAMILIES", "NOT_IN_CODE", "family", "as_section"]
