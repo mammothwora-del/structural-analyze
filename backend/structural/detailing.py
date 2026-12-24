@@ -156,8 +156,9 @@ def _line(ms, d, p0, at) -> Line:
             x0, x1 = sorted((float(m.a @ d), float(m.b @ d)))
             if parts and parts[-1]["m"].label == m.label and parts[-1]["m"].depth == m.depth:
                 parts[-1]["b"] = x1
+                parts[-1]["ms"].append(m)
             else:
-                parts.append({"a": x0, "b": x1, "m": m})
+                parts.append({"a": x0, "b": x1, "m": m, "ms": [m]})
         if parts:
             parts[0]["a"], parts[-1]["b"] = a + wa / 2, b - wb / 2
         ln.spans.append({"a": a + wa / 2, "b": b - wb / 2, "ca": a, "cb": b, "parts": parts})

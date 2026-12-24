@@ -31,6 +31,7 @@ import math
 
 import numpy as np
 
+from .ductile_wall import PHI_VS, alpha_c, demands as special_demands, mark_boundaries, type_state
 from .footing_design import _chk, ld_compression, ld_hook, ld_straight
 from .rc_design import BARS, EPS_CU, ES, GRADES, KGF_PER_KN, KSC_PER_MPA, PHI_B, PHI_C, PHI_V, as_required, beta1
 from .sections import MATERIALS
@@ -457,7 +458,9 @@ def _bar_fits(opt, t, bar, nl) -> bool:
 
 def _layer_options(opt, t):
     """Numbers of layers to try; empty when the cover leaves no room for the thinnest bars."""
-    if opt["layers"] != "auto":
+    if opt.get("two"):                                                              # special walls with a large shear (DPT 1301/1302-61 5.2.11.2.2)
+        want = [2]
+    elif opt["layers"] != "auto":
         want = [opt["layers"]]
     else:
         want = [2] if t >= 0.20 - 1e-9 else [1, 2] if t >= 0.15 - 1e-9 else [1]
@@ -528,6 +531,13 @@ def _design_type(name, members, opt, fy):
     hl = min(min(P.hw / P.lw for P, _ in members), 2.5)
     rho_hs = max(float(rho_s.max()), 0.0025) if shear else 0.0
     rho_n = min(max(0.0025 + 0.5 * (2.5 - hl) * (rho_hs - 0.0025), 0.0025), max(rho_hs, 0.0025)) if shear else 0.0          # 11.10.9.4
+    squat = False
+    if opt.get("special"):                                                       # DPT 1301/1302-61 5.2.11: special walls, see ductile_wall.py
+        q = max(P.hw / P.lw for P, _ in members)
+        rho_s = np.maximum(rho_s, np.maximum(Vu / PHI_VS / Ag - alpha_c(q) * r, 0.0) / fy)
+        if Vu.max() > 0.265 * Ag * r:
+            rho_v0, rho_h0 = max(rho_v0, 0.0025), max(rho_h0, 0.0025)
+        opt["two"], squat = bool(Vu.max() > 0.53 * Ag * r and _bar_fits(opt, P0.t, opt["bars"][0], 2)), q <= 2.0
     # ---- shear friction at the joint under the wall (11.7): permanent compression 0.9 D helps, net tension is taken off
     mu = opt["joint_mu"]
     Vj = np.hypot(Vu, Vo)[base]
@@ -568,7 +578,7 @@ def _design_type(name, members, opt, fy):
                 if s > smax_v + 1e-9 or s < opt["s_min"] * 100 - 1e-9:
                     continue
                 As = BARS[bar][1] * 100 / s * nl
-                if As < rho_v0 * 100 * t - 1e-9 or As < rho_n * 100 * t - 1e-9 or As > 0.01 * 100 * t:               # 14.3.6: <= 1 % without ties
+                if As < max(rho_v0, rho_n) * 100 * t - 1e-9 or (squat and As < h["As"] - 1e-9) or As > 0.01 * 100 * t:               # 14.3.6: <= 1 % without ties
                     continue
                 for e in ends:
                     tot = As * lw / 100 + (2 * e[0] * BARS[e[1]][1] if e else 0)
@@ -736,8 +746,12 @@ def wall_design(model: dict, options: dict | None = None, results: dict | None =
     xyz = {n["id"]: np.array([n["x"], n["y"], n["z"]], dtype=float) for n in model["nodes"]}
     for k_, v in ((res.get("mesh") or {}).get("nodes") or {}).items():
         xyz[k_] = np.asarray(v, dtype=float)
+    from .ductile import levels
+    special = levels(model)["wall"] == "special"
+    quake = {c["id"] for c in model.get("load_cases", []) if c.get("type") == "seismic"}
     piers, bad = wall_piers(model, res)
     groups, items = {}, []
+    ready = []
     for P in piers:
         it = {"ids": P.ids, "label": P.label, "lw": P.lw, "H": P.H, "t": P.t, "z0": P.z0, "z1": P.z1, "type": None}
         items.append(it)
@@ -752,11 +766,19 @@ def wall_design(model: dict, options: dict | None = None, results: dict | None =
             bad += [{"id": i, "label": p["label"], "reason": P.reason} for i, p in zip(P.ids, P.panels)]
             it["reason"] = P.reason
             continue
-        key = (round(P.lw, 3), round(P.lu, 3), P.k, round(P.t, 4), round(P.fc, 1), "free" in P.ends)
+        if special:
+            P.sp = special_demands(P, D, res, model, combos, quake)
+        ready.append((P, D, it))
+    if special:
+        mark_boundaries([P for P, *_ in ready])
+    for P, D, it in ready:
+        key = (round(P.lw, 3), round(P.lu, 3), P.k, round(P.t, 4), round(P.fc, 1), "free" in P.ends, *((P.sp["need"], tuple(P.ends)) if special else ()))
         groups.setdefault(key, []).append((P, D, it))
     out = []
     for i, (_, ms) in enumerate(sorted(groups.items(), key=lambda kv: (-kv[0][3], -kv[0][0], kv[0][1:]))):
-        g = _design_type(f"WL{i + 1}", [(P, D) for P, D, _ in ms], opt, fy)
+        g = _design_type(f"WL{i + 1}", [(P, D) for P, D, _ in ms], {**opt, "special": special}, fy)
+        if special:
+            g["special"] = type_state([(P, D) for P, D, _ in ms], g)
         out.append(g)
         for *_, it in ms:
             it["type"] = g["name"]
@@ -785,10 +807,14 @@ def wall_design(model: dict, options: dict | None = None, results: dict | None =
         "crack widths.",
     ]
     sm = model.get("seismic") or {}
-    if any(c.get("type") == "seismic" for c in model.get("load_cases", [])) or sm:
-        notes.insert(1, "Earthquake: the walls carry the seismic forces of the load combinations with ordinary details. Special (ductile) walls of DPT 1301/1302 need boundary "
-                        "elements and details that are NOT designed here: use an R value for ordinary walls.")
-    return {"code": "EIT1008", "code_name": "EIT 1008-38 (strength design, ACI 318-95 based)", "options": opt, "groups": out, "walls": items, "not_covered": bad,
+    if special:
+        notes[-1] = "Not designed: lintels, coupling beams and deep beams, bearing under single beams, openings that are not in the model, crack widths."
+        notes.insert(1, "Earthquake: special (ductile) walls of DPT 1301/1302-61 5.2.11. The bars of this page follow its rules for the web of the wall: steel ratios, layers and the shear "
+                        "strength (5.2-18) with phi = 0.60. The boundary elements are on the page for seismic details.")
+    elif quake or sm:
+        notes.insert(1, "Earthquake: the walls carry the seismic forces of the load combinations with ordinary details. For special (ductile) walls of DPT 1301/1302-61 choose "
+                        "a system with special walls in the seismic loads, or the level of the walls on the page for seismic details.")
+    return {"code": "EIT1008", "code_name": "EIT 1008-38 (strength design, ACI 318-95 based)", "options": opt, "special": special, "groups": out, "walls": items, "not_covered": bad,
             "summary": {**counts, "n": len(out), "n_walls": len(items), "n_not_covered": len(bad), "max_util": max(utils) if utils else None}, "notes": notes}
 
 

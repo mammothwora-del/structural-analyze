@@ -340,6 +340,7 @@ class Interaction:
         cb = 6120 * dt / (6120 + fy)
         Pb, _, _ = section_forces(cb, width, depth, self.layers, fc, fy)
         self.Pswitch = min(0.1 * fc * Ag, PHI_C * Pb)
+        self._cp = None
 
     def phi(self, Pn):
         """9.3.2.2: 0.70 for tied columns, increased linearly to 0.90 as phi Pn falls from min(0.1 fc' Ag, phi Pb) to 0.
@@ -360,10 +361,41 @@ class Interaction:
         lo, hi = 1e-4 * self.h, 20 * self.h
         if self.point(lo)[0] > Pu:
             return self.point(lo)[1] * max(0.0, (Pu + self.Pt_tension) / (self.point(lo)[0] + self.Pt_tension))
-        for _ in range(80):
+        below, above = self._bracket(Pu)
+        jumps = self._cp[2]                                                # P steps down where the stress block reaches a row of bars
+        for i in range(80):                                                # halving; the known parts of the curve need no evaluation
             c = 0.5 * (lo + hi)
-            lo, hi = (c, hi) if self.point(c)[0] < Pu else (lo, c)
+            lo, hi = (c, hi) if c <= below or (c < above and self.point(c)[0] < Pu) else (lo, c)
+            if hi - lo <= 1e-13 * self.h or (i > 5 and not any(lo <= j <= hi for j in jumps)):
+                break
+        flo, fhi = self.point(lo)[0] - Pu, self.point(hi)[0] - Pu
+        for i in range(60):                                                # one smooth rising branch left: secant and halving steps
+            c = 0.5 * (lo + hi)
+            if i % 3 and flo < 0 < fhi:
+                c = min(max(lo - flo * (hi - lo) / (fhi - flo), lo), hi)
+            P, M = self.point(c)
+            if abs(P - Pu) <= 1e-10 * self.P0 or hi - lo <= 1e-13 * self.h:
+                return M
+            if P < Pu:
+                lo, flo = c, P - Pu
+            else:
+                hi, fhi = c, P - Pu
         return self.point(c)[1]
+
+    def _bracket(self, Pu):
+        """(c1, c2): phi Pn is below Pu up to c1 and not below it from c2 on, from a coarse curve made once per section."""
+        if self._cp is None:
+            b1 = beta1(self.fc)
+            c = np.geomspace(1e-4 * self.h, 20 * self.h, 60)
+            a = np.minimum(b1 * c, self.h)
+            d, As = (np.array(v, dtype=float) for v in zip(*self.layers))
+            fs = np.clip(ES * EPS_CU * (c[:, None] - d) / c[:, None], -self.fy, self.fy) - np.where(d < a[:, None], 0.85 * self.fc, 0.0)
+            P = 0.85 * self.fc * a * self.w + fs @ As
+            P = np.maximum.accumulate(np.array([self.phi(v) * v for v in P.tolist()]))
+            self._cp = c, P, sorted({float(v) / b1 for v in d}), 0.85 * self.fc * float(As.sum())
+        c, P, _, drop = self._cp
+        i, j = int(np.searchsorted(P, Pu - drop)) - 1, int(np.searchsorted(P, Pu + drop))
+        return (float(c[i]) if i >= 0 else 0.0), (float(c[j]) if j < len(c) else math.inf)
 
 
 def magnifier(Pu, M1, M2, Lu, r, k, EI, kind="nonsway"):
@@ -408,7 +440,7 @@ def design_column(b, h, forces, fc, fy, fyt, opt, Lu):
     best = None
     for name in opt["column_bars"]:
         db, ab = BARS[name]
-        tie = "RB9" if db <= 2.8 else "DB12"
+        tie = opt.get("column_tie") or ("RB9" if db <= 2.8 else "DB12")
         dt = BARS[tie][0]
         edge = cover + dt + db / 2
         for nb, nh in opt.get("column_layouts") or column_layouts():      # a given layout: check of existing bars
@@ -521,6 +553,48 @@ def _c(cid, name, clause, demand, capacity, unit, extra=None, ratio=None, combo=
             "ratio": float(r), "detail": extra or {}, "combo": combo or "", "x": 0.0}
 
 
+def member_combinations(res: dict, combos: list, eid: str, dead: set) -> list[tuple]:
+    """[(combination, {"x", "N", "Vy", "Vz", "T", "My", "Mz"} in kN and m, beta_d)] of one member."""
+    per = []
+    for cid, fac in combos:
+        st = None
+        acc = {}
+        bd_num = bd_den = 0.0
+        for case, f in fac.items():
+            s_ = res["cases"].get(case, {}).get("elements", {}).get(eid)
+            if s_ is None:
+                continue
+            st = s_
+            acc["x"] = s_["x"]
+            for k_ in ("N", "Vy", "Vz", "T", "My", "Mz"):
+                acc[k_] = acc.get(k_, 0) + f * np.asarray(s_[k_], dtype=float)
+            n_ = -float(np.mean(s_["N"])) * f
+            bd_den += n_
+            if case in dead:
+                bd_num += n_
+        if st is None:
+            continue
+        per.append((cid, acc, min(max(bd_num / bd_den, 0.0), 1.0) if bd_den > 1e-9 else 0.6))
+    return per
+
+
+def column_forces(per: list, e: dict) -> tuple[list, float]:
+    """(forces for design_column, K of the member) from ``member_combinations``."""
+    K = KGF_PER_KN
+    forces = [(cid, P * K,   # largest and smallest axial compression of the combination
+               *(m_ * K * 100 for k_ in ("My", "Mz") for m_ in end_moments(a["x"], a[k_])),
+               float(np.max(np.abs(a["Vy"]))) * K, float(np.max(np.abs(a["Vz"]))) * K, bd)
+              for cid, a, bd in per for P in sorted({float(np.max(-a["N"])), float(np.min(-a["N"]))})]
+    # K above 1 on the member: a part of a longer column (split at a bracket) or a value of the user. The unbraced length is
+    # then K·L, and the largest moment counts with Cm = 1.0 because the diagram of the whole column is not known here.
+    dsg = e.get("design") or {}
+    kl = max(1.0, float(dsg.get("Ky") or 1.0), float(dsg.get("Kz") or 1.0))
+    if kl > 1.0 + 1e-6:
+        forces = [(c_, P_, *(max(abs(m1), abs(m2)) for m1, m2 in ((yi, yj), (zi, zj)) for _ in (0, 1)), *rest_)
+                  for c_, P_, yi, yj, zi, zj, *rest_ in forces]
+    return forces, kl
+
+
 def rc_design(model: dict, options: dict | None = None, results: dict | None = None) -> dict:
     from .analysis import analyze
     opt = {**DEFAULTS, **(options or {})}
@@ -550,26 +624,7 @@ def rc_design(model: dict, options: dict | None = None, results: dict | None = N
             if e["type"] not in ("column", "beam"):
                 raise NotCovered(f"{e['type']} members in concrete are not designed")
             b, h = float(sec["b"]) * 100, float(sec["h"]) * 100
-            per = []
-            for cid, fac in combos:
-                st = None
-                acc = {}
-                bd_num = bd_den = 0.0
-                for case, f in fac.items():
-                    s_ = res["cases"].get(case, {}).get("elements", {}).get(e["id"])
-                    if s_ is None:
-                        continue
-                    st = s_
-                    acc["x"] = s_["x"]
-                    for k_ in ("N", "Vy", "Vz", "T", "My", "Mz"):
-                        acc[k_] = acc.get(k_, 0) + f * np.asarray(s_[k_], dtype=float)
-                    n_ = -float(np.mean(s_["N"])) * f
-                    bd_den += n_
-                    if case in dead:
-                        bd_num += n_
-                if st is None:
-                    continue
-                per.append((cid, acc, min(max(bd_num / bd_den, 0.0), 1.0) if bd_den > 1e-9 else 0.6))
+            per = member_combinations(res, combos, e["id"], dead)
             if not per:
                 raise NotCovered("no results for this member")
             K = KGF_PER_KN
@@ -588,17 +643,7 @@ def rc_design(model: dict, options: dict | None = None, results: dict | None = N
                     gov = _governing_combo(per, c_["id"])
                     c_["combo"] = gov
             else:
-                forces = [(cid, P * K,   # largest and smallest axial compression of the combination
-                           *(m_ * K * 100 for k_ in ("My", "Mz") for m_ in end_moments(a["x"], a[k_])),
-                           float(np.max(np.abs(a["Vy"]))) * K, float(np.max(np.abs(a["Vz"]))) * K, bd)
-                          for cid, a, bd in per for P in sorted({float(np.max(-a["N"])), float(np.min(-a["N"]))})]
-                # K above 1 on the member: a part of a longer column (split at a bracket) or a value of the user. The unbraced length is
-                # then K·L, and the largest moment counts with Cm = 1.0 because the diagram of the whole column is not known here.
-                dsg = e.get("design") or {}
-                kl = max(1.0, float(dsg.get("Ky") or 1.0), float(dsg.get("Kz") or 1.0))
-                if kl > 1.0 + 1e-6:
-                    forces = [(c_, P_, *(max(abs(m1), abs(m2)) for m1, m2 in ((yi, yj), (zi, zj)) for _ in (0, 1)), *rest_)
-                              for c_, P_, yi, yj, zi, zj, *rest_ in forces]
+                forces, kl = column_forces(per, e)
                 checks, rebar, notes = design_column(b, h, forces, fc, fy, fyt, opt, L * kl)
                 if kl > 1.0 + 1e-6:
                     notes.insert(0, f"Unbraced length {L * kl / 100:.2f} m = K × member length (K = {kl:.2f} set on the member), Cm = 1.0.")
