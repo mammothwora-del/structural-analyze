@@ -1,22 +1,27 @@
 import { useEffect } from "react";
 import { BottomPanel } from "./components/BottomPanel";
-import { FileDialogs } from "./components/FileDialogs";
+import { CommandSearch } from "./components/CommandSearch";
 import { Dashboard } from "./components/Dashboard";
+import { FileDialogs } from "./components/FileDialogs";
+import { Icon } from "./components/icons";
 import { Inspector } from "./components/Inspector";
-import { LeftSidebar } from "./components/LeftSidebar";
+import { LeftPanel } from "./components/LeftPanel";
+import { Ribbon } from "./components/Ribbon";
 import { TopBar } from "./components/TopBar";
 import { TypicalView } from "./components/TypicalView";
-import { MODES, Viewport } from "./components/Viewport";
+import { Notices } from "./components/ui";
+import { MODES } from "./components/ViewOverlays";
+import { Viewport } from "./components/Viewport";
 import { api } from "./lib/api";
+import { command, deleteSelected, runCommand } from "./lib/commands";
+import { tr } from "./lib/lang";
+import { visibleMembers } from "./lib/select";
 import { autosave, startHidden } from "./lib/workflow";
 import { projectSettings, useStore } from "./store";
-import { removeMembers } from "./lib/draw";
-import { removePanels } from "./lib/panels";
-import { visibleMembers } from "./lib/select";
 import { elementColorKey } from "./three/Members";
 
 export default function App() {
-  const { view, error, set } = useStore();
+  const { view, error, set, searchOpen } = useStore();
   useEffect(() => {
     api.health().then((ok) => {
       set({ backendOk: ok });
@@ -25,40 +30,33 @@ export default function App() {
       if (!startHidden() && !st.dialog) set({ dialog: "start" });
     });
     const onKey = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") { e.preventDefault(); useStore.getState().saveProject(); return; }
-      if (useStore.getState().dialog) { if (e.key === "Escape") set({ dialog: null }); return; }
+      const st = useStore.getState(), ctrl = e.ctrlKey || e.metaKey, k = e.key.toLowerCase();
+      if (ctrl && k === "s") { e.preventDefault(); st.saveProject(); return; }
+      if (ctrl && k === "k") { e.preventDefault(); if (!st.dialog) set({ searchOpen: !st.searchOpen }); return; }
+      // F5 never reloads the page (that would lose the results); in a field the value typed is taken first
+      if (e.key === "F5" || e.key === "F6") {
+        e.preventDefault();
+        if (st.dialog || st.searchOpen) return;
+        (document.activeElement as HTMLElement | null)?.blur();
+        setTimeout(() => { const now = useStore.getState(); if (e.key === "F5") now.analyze(); else now.runCheckAll(); });
+        return;
+      }
+      if (st.searchOpen) return;
+      if (ctrl && k === "o") { e.preventDefault(); if (!st.dialog) runCommand(command("open")); return; }
+      if (st.dialog) { if (e.key === "Escape") set({ dialog: null }); return; }
       const tag = (e.target as HTMLElement).tagName;
       if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA") return;
-      const st = useStore.getState();
       const m = MODES.find((x) => x.key === e.key);
-      if (m && !e.ctrlKey && !e.metaKey) st.set({ mode: m.id, view: "3d" });
-      if (e.key === "F5") { e.preventDefault(); st.analyze(); }
-      if (e.key === "F6") { e.preventDefault(); st.runCheckAll(); }
+      if (m && !ctrl) st.goMode(m.id);
       if (e.key === "Escape") st.set({ selection: null, multi: [], trace: null, boxSelect: false });
-      if ((e.key === "b" || e.key === "B") && !e.ctrlKey && !e.metaKey && st.view === "3d") st.set({ boxSelect: !st.boxSelect });
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "a" && st.model && st.view === "3d") {
+      if (k === "b" && !ctrl && st.view === "3d") st.set({ boxSelect: !st.boxSelect });
+      if (ctrl && k === "a" && st.model && st.view === "3d") {
         e.preventDefault();
         st.selectMembers(visibleMembers(st.model, st.hiddenTypes, st.maxLevel, st.isolated, elementColorKey).map((x) => x.id));
       }
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") { e.preventDefault(); if (e.shiftKey) st.redo(); else st.undo(); }
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "y") { e.preventDefault(); st.redo(); }
-      if (e.key === "Delete" && st.multi.length > 1 && !st.selection) {
-        const ids = new Set(st.multi);
-        if (st.model?.elements.some((x) => ids.has(x.id))) {
-          st.editModel((md) => removeMembers(md, ids));
-          st.set({ multi: [] });
-        }
-      }
-      if (e.key === "Delete" && (st.selection?.kind === "slab" || st.selection?.kind === "wall")) {
-        const id = st.selection.id;
-        st.editModel((md) => removePanels(md, [id]));
-        st.set({ selection: null });
-      }
-      if (e.key === "Delete" && st.selection?.kind === "element") {
-        const id = st.selection.id;
-        st.editModel((md) => removeMembers(md, [id]));
-        st.set({ selection: null });
-      }
+      if (ctrl && k === "z") { e.preventDefault(); if (e.shiftKey) st.redo(); else st.undo(); }
+      if (ctrl && k === "y") { e.preventDefault(); st.redo(); }
+      if (e.key === "Delete") deleteSelected();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -84,22 +82,33 @@ export default function App() {
     return () => { off(); clearTimeout(timer); window.removeEventListener("pagehide", flush); };
   }, []);
   return (
-    <div className="h-full flex flex-col">
+    <div className="flex h-full flex-col">
       <TopBar />
+      <Ribbon />
       {error && (
-        <div className="bg-red-500/15 border-b border-red-500/40 text-red-200 text-xs px-3 py-1.5 flex justify-between">
-          <span>{error}</span><button onClick={() => set({ error: null })}>✕</button>
+        <div role="alert" className="flex items-center gap-2 border-b border-red-500/40 bg-red-500/15 px-3 py-1.5 text-[12.5px] text-red-200">
+          <Icon name="alert" size={17} /><span className="flex-1">{error}</span>
+          <button aria-label={tr("ปิดข้อความ", "Dismiss")} onClick={() => set({ error: null })}><Icon name="close" size={14} /></button>
         </div>
       )}
-      <div className="flex-1 flex min-h-0">
-        <LeftSidebar />
-        <main className="flex-1 flex flex-col min-w-0">
+      <div className="flex min-h-0 flex-1">
+        <LeftPanel />
+        <main className="relative flex min-w-0 flex-1 flex-col">
           {view === "3d" ? <Viewport /> : view === "dashboard" ? <Dashboard /> : <TypicalView />}
-          <BottomPanel />
+          <Notices />
         </main>
         <Inspector />
       </div>
+      <BottomPanel />
       <FileDialogs />
+      {searchOpen && <CommandSearch />}
+      <input id="open-project" type="file" accept=".sproj,.json" className="hidden" onChange={async (e) => {
+        const f = e.target.files?.[0];
+        e.target.value = "";                                // the same file can be opened again
+        if (!f) return;
+        useStore.getState().openProject(await f.text(), f.name);
+        if (useStore.getState().dialog === "start") set({ dialog: null });
+      }} />
     </div>
   );
 }

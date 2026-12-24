@@ -5,6 +5,9 @@ import type { Model, Section } from "../../lib/types";
 import type { UnitsApi } from "../../lib/units";
 import { useStore, useU } from "../../store";
 import { CheckTable, ErrorBox, Field, Head, Notes, Num, openSheet, Select, sheetInfo, type ToolCheck } from "./kit";
+import { tr } from "../../lib/lang";
+import { Spinner } from "../ui";
+import { checkName } from "../../lib/checks";
 
 type Grade = "SSCS330" | "SSCS400" | "SSCS490" | "SSCS540";
 /** Request of POST /api/tools/purlin (SI: m, kN/m², MPa). */
@@ -19,8 +22,8 @@ interface Result {
   candidates: { name: string; mass: number; util: number | null; ok: boolean; governing: string }[];
 }
 
-const GRADES: [Grade | "own", string][] = [["SSCS400", "SSCS400, Fy 245 MPa (2500 ksc)"], ["SSCS330", "SSCS330, Fy 205 MPa (2090 ksc)"],
-  ["SSCS490", "SSCS490, Fy 285 MPa (2905 ksc)"], ["SSCS540", "SSCS540, Fy 400 MPa (4080 ksc)"], ["own", "Other: type Fy"]];
+const grades = (): [Grade | "own", string][] => [["SSCS400", "SSCS400, Fy 245 MPa (2500 ksc)"], ["SSCS330", "SSCS330, Fy 205 MPa (2090 ksc)"],
+  ["SSCS490", "SSCS490, Fy 285 MPa (2905 ksc)"], ["SSCS540", "SSCS540, Fy 400 MPa (4080 ksc)"], ["own", tr("อื่น ๆ: ใส่ Fy เอง", "Other: type Fy")]];
 const KG = 1000 / 9.80665;
 
 const isPurlin = (e: { role?: string }) => e.role === "purlin";
@@ -121,7 +124,7 @@ export function PurlinTool({ onDone }: { onDone: () => void }) {
       m.sections[target] = { ...section, material: mat, name: `${name} ${mat}` };
       for (const e of m.elements) if (isPurlin(e)) { e.section = target; e.design = { ...e.design, Lb: +strength.Lb.toFixed(4) }; }
     });
-    set({ log: [...useStore.getState().log, `Purlins: section ${target} is now ${name} ${mat} on ${pur.length} members, unbraced length Lb = ${strength.Lb.toFixed(2)} m. Run the analysis and the steel design again.`] });
+    set({ log: [...useStore.getState().log, tr(`แป: หน้าตัด ${target} เปลี่ยนเป็น ${name} ${mat} รวม ${pur.length} ตัว ระยะค้ำยัน Lb = ${strength.Lb.toFixed(2)} ม. ให้วิเคราะห์และออกแบบเหล็กใหม่`, `Purlins: section ${target} is now ${name} ${mat} on ${pur.length} members, unbraced length Lb = ${strength.Lb.toFixed(2)} m. Run the analysis and the steel design again.`)] });
     onDone();
   };
 
@@ -129,51 +132,51 @@ export function PurlinTool({ onDone }: { onDone: () => void }) {
   const force = (v: number) => (u.sys === "MKS" ? `${(v * KG).toFixed(0)} kg` : u.w("force", v));
   const moment = (v: number) => (u.sys === "MKS" ? `${(v * KG).toFixed(0)} kg·m` : u.w("moment", v));
   return (
-    <div className="grid grid-cols-[250px_1fr] gap-4">
+    <div className="grid grid-cols-[300px_1fr] gap-6">
       <div>
-        {start && <div className="text-ink-400">Span, spacing, slope{start.dead != null ? " and roof loads" : ""} are read from the purlins of the open model.</div>}
-        <Head tag="INPUT">Layout</Head>
-        <div className="grid grid-cols-2 gap-2">
-          <Field label={`Span, rafter to rafter (${u.u("length")})`}>{len("span")}</Field>
-          <Field label={`Spacing on the slope (${u.u("length")})`}>{len("spacing")}</Field>
-          <Field label="Roof slope (degrees)"><Num value={p.slope} min={0} max={60} step={1} onChange={put("slope")} /></Field>
-          <Field label="Continuity" hint="With 4 or more spans the moment over the inner rafters is up to 7 % larger than with 3"><Select value={String(p.spans)} onChange={(v) => put("spans")(+v)} options={[["1", "Simple span"], ["2", "2 spans"], ["3", "3 spans"]]} /></Field>
-          <Field label="Sag rods per span" hint="Rods that hold the purlin sideways and stop it twisting"><Select value={String(p.sag_rods)} onChange={(v) => put("sag_rods")(+v)} options={[["0", "None"], ["1", "1"], ["2", "2"], ["3", "3"]]} /></Field>
-          <Field label="Least thickness (mm)"><Num value={p.t_min} allowNull min={0} step={0.1} placeholder="any" onChange={put("t_min")} /></Field>
+        {start && <div className="mb-2 text-ink-400">{start.dead != null ? tr("ช่วง ระยะห่าง ความชัน และน้ำหนักหลังคา อ่านจากแปในโมเดลที่เปิดอยู่", "Span, spacing, slope and roof loads are read from the purlins of the open model.") : tr("ช่วง ระยะห่าง และความชัน อ่านจากแปในโมเดลที่เปิดอยู่", "Span, spacing and slope are read from the purlins of the open model.")}</div>}
+        <Head tag="INPUT">{tr("รูปแบบแป", "Layout")}</Head>
+        <div className="grid grid-cols-2 items-end gap-2">
+          <Field label={`${tr("ช่วงแป จันทันถึงจันทัน", "Span, rafter to rafter")} (${u.u("length")})`}>{len("span")}</Field>
+          <Field label={`${tr("ระยะห่างตามแนวเอียง", "Spacing on the slope")} (${u.u("length")})`}>{len("spacing")}</Field>
+          <Field label={tr("ความชันหลังคา (องศา)", "Roof slope (degrees)")}><Num value={p.slope} min={0} max={60} step={1} onChange={put("slope")} /></Field>
+          <Field label={tr("ความต่อเนื่อง", "Continuity")} hint={tr("แปต่อเนื่อง 4 ช่วงขึ้นไป โมเมนต์เหนือจันทันตัวในมากกว่ากรณี 3 ช่วงได้ถึง 7 %", "With 4 or more spans the moment over the inner rafters is up to 7 % larger than with 3")}><Select value={String(p.spans)} onChange={(v) => put("spans")(+v)} options={[["1", tr("ช่วงเดี่ยว", "Simple span")], ["2", tr("ต่อเนื่อง 2 ช่วง", "2 spans")], ["3", tr("ต่อเนื่อง 3 ช่วง", "3 spans")]]} /></Field>
+          <Field label={tr("เหล็กยึดแป (sag rod) ต่อช่วง", "Sag rods per span")} hint={tr("เหล็กเส้นที่ยึดแปทางข้างและกันแปบิด", "Rods that hold the purlin sideways and stop it twisting")}><Select value={String(p.sag_rods)} onChange={(v) => put("sag_rods")(+v)} options={[["0", "None"], ["1", "1"], ["2", "2"], ["3", "3"]]} /></Field>
+          <Field label={tr("ความหนาน้อยสุด (มม.)", "Least thickness (mm)")}><Num value={p.t_min} allowNull min={0} step={0.1} placeholder={tr("ไม่กำหนด", "any")} onChange={put("t_min")} /></Field>
         </div>
-        <Head tag="INPUT">Loads ({u.u("areaLoad")})</Head>
-        <div className="grid grid-cols-2 gap-2">
-          <Field label="Dead, without the purlin" hint="Roofing, insulation, ceiling, services, per m² of roof slope">{load("dead")}</Field>
-          <Field label="Roof live load (plan)" hint="Per m² of horizontal area">{load("live")}</Field>
-          <Field label="Wind uplift (ลมยก)" hint="Net strength-level pressure of the wind dialog (external and internal), positive upwards">{load("wind_up")}</Field>
-          <Field label="Wind down (ลมกด)" hint="Net strength-level pressure of the wind dialog, positive downwards">{load("wind_down")}</Field>
+        <Head tag="INPUT">{tr("น้ำหนักบรรทุก", "Loads")} ({u.u("areaLoad")})</Head>
+        <div className="grid grid-cols-2 items-end gap-2">
+          <Field label={tr("น้ำหนักคงที่ ไม่รวมแป", "Dead, without the purlin")} hint={tr("แผ่นหลังคา ฉนวน ฝ้า งานระบบ ต่อ ม² ตามแนวเอียง", "Roofing, insulation, ceiling, services, per m² of roof slope")}>{load("dead")}</Field>
+          <Field label={tr("น้ำหนักจรหลังคา (ตามแนวราบ)", "Roof live load (plan)")} hint={tr("ต่อ ม² ของพื้นที่ราบ", "Per m² of horizontal area")}>{load("live")}</Field>
+          <Field label={tr("ลมยก", "Wind uplift")} hint={tr("แรงดันสุทธิระดับกำลังจากหน้าต่างแรงลม (ภายนอกและภายใน) ค่าบวกคือยกขึ้น", "Net strength-level pressure of the wind dialog (external and internal), positive upwards")}>{load("wind_up")}</Field>
+          <Field label={tr("ลมกด", "Wind down")} hint={tr("แรงดันสุทธิระดับกำลังจากหน้าต่างแรงลม ค่าบวกคือกดลง", "Net strength-level pressure of the wind dialog, positive downwards")}>{load("wind_down")}</Field>
         </div>
-        <div className="text-[10px] text-ink-500 mt-1">Wind: the strength-level net pressure of Loads &gt; Wind loads (DPT 1311-50). Deflection uses 0.75 of it.</div>
-        <Head tag="INPUT">Steel and size</Head>
-        <Field label="Steel grade (TIS 1228)">
-          <Select value={p.fy != null ? "own" : p.grade} options={GRADES}
+        <div className="text-[11px] text-ink-400 mt-1">{tr("แรงลม: ใช้แรงดันสุทธิระดับกำลังจากขั้นน้ำหนัก > แรงลม (มยผ. 1311-50) การแอ่นตัวใช้ 0.75 เท่า", "Wind: the strength-level net pressure of the Loads step > Wind (DPT 1311-50). Deflection uses 0.75 of it.")}</div>
+        <Head tag="INPUT">{tr("เหล็กและขนาด", "Steel and size")}</Head>
+        <Field label={tr("ชั้นคุณภาพเหล็ก (มอก. 1228)", "Steel grade (TIS 1228)")}>
+          <Select value={p.fy != null ? "own" : p.grade} options={grades()}
             onChange={(v) => setP((q) => (v === "own" ? { ...q, fy: res?.inputs.fy ?? 245 } : { ...q, grade: v, fy: null }))} />
         </Field>
         {p.fy != null && <div className="mt-2"><Field label={`Fy (${u.u("stress")})`}><Num value={+u.c("stress", p.fy).toFixed(1)} min={0} step={5} onChange={(v) => put("fy")(u.si("stress", v ?? 0))} /></Field></div>}
         <div className="mt-2">
-          <Field label="Size">
-            <Select value={p.section} onChange={put("section")} options={[["auto", "Auto: lightest size that passes"], ...(res?.candidates ?? []).map((c): [string, string] => [c.name, `${c.name}, ${c.mass.toFixed(2)} kg/m`]),
+          <Field label={tr("ขนาด", "Size")}>
+            <Select value={p.section} onChange={put("section")} options={[["auto", tr("อัตโนมัติ: ขนาดเบาสุดที่ผ่าน", "Auto: lightest size that passes")], ...(res?.candidates ?? []).map((c): [string, string] => [c.name, `${c.name}, ${c.mass.toFixed(2)} kg/m`]),
               ...(p.section !== "auto" && !res?.candidates.some((c) => c.name === p.section) ? [[p.section, p.section] as [string, string]] : [])]} />
           </Field>
         </div>
-        <Head tag="ASSUMED">Bracing and limits</Head>
+        <Head tag="ASSUMED">{tr("การค้ำยันและเกณฑ์แอ่นตัว", "Bracing and limits")}</Head>
         <label className="flex items-start gap-1.5 text-ink-300 cursor-pointer">
-          <input type="checkbox" className="accent-sky-400 mt-0.5" checked={p.sheeting} onChange={(e) => put("sheeting")(e.target.checked)} /> Roof sheet screwed to the top flange (braces it)
+          <input type="checkbox" className="accent-sky-400 mt-0.5" checked={p.sheeting} onChange={(e) => put("sheeting")(e.target.checked)} /> {tr("แผ่นหลังคายึดสกรูกับปีกบน (ช่วยค้ำปีกบน)", "Roof sheet screwed to the top flange (braces it)")}
         </label>
-        <div className="grid grid-cols-3 gap-2 mt-2">
-          <Field label="Live, L /"><Num value={p.defl_live} min={1} step={10} onChange={(v) => put("defl_live")(v ?? 240)} /></Field>
-          <Field label="D + L, L /"><Num value={p.defl_total} min={1} step={10} onChange={(v) => put("defl_total")(v ?? 180)} /></Field>
-          <Field label="Wind, L /"><Num value={p.defl_wind} min={1} step={10} onChange={(v) => put("defl_wind")(v ?? 240)} /></Field>
+        <div className="grid grid-cols-3 items-end gap-2 mt-2">
+          <Field label={tr("จร L /", "Live, L /")}><Num value={p.defl_live} min={1} step={10} onChange={(v) => put("defl_live")(v ?? 240)} /></Field>
+          <Field label={tr(tr("D + L, L /", "D + L, L /"), "D + L, L /")}><Num value={p.defl_total} min={1} step={10} onChange={(v) => put("defl_total")(v ?? 180)} /></Field>
+          <Field label={tr("ลม L /", "Wind, L /")}><Num value={p.defl_wind} min={1} step={10} onChange={(v) => put("defl_wind")(v ?? 240)} /></Field>
         </div>
         {p.sheeting && (
           <div className="mt-2">
-            <Field label="Uplift factor R, S100 I6.2.1 (optional)" hint="Only for through-fastened sheeting that meets the conditions of I6.2.1. Empty: lateral-torsional buckling between sag rods is checked instead.">
-              <Num value={p.R} allowNull min={0} max={1} step={0.05} placeholder="not used" onChange={put("R")} />
+            <Field label={tr("ค่า R กรณีลมยก, S100 I6.2.1 (ไม่บังคับ)", "Uplift factor R, S100 I6.2.1 (optional)")} hint={tr("ใช้ได้เฉพาะแผ่นหลังคาแบบยึดสกรูทะลุที่เข้าเงื่อนไข I6.2.1 ถ้าเว้นว่างจะตรวจการโก่งด้านข้างระหว่าง sag rod แทน", "Only for through-fastened sheeting that meets the conditions of I6.2.1. Empty: lateral-torsional buckling between sag rods is checked instead.")}>
+              <Num value={p.R} allowNull min={0} max={1} step={0.05} placeholder={tr("ไม่ใช้", "not used")} onChange={put("R")} />
             </Field>
           </div>
         )}
@@ -181,39 +184,39 @@ export function PurlinTool({ onDone }: { onDone: () => void }) {
 
       <div className={`min-w-0 ${busy && res ? "opacity-60" : ""}`}>
         {err && <ErrorBox>{err}</ErrorBox>}
-        {!res && !err && <div className="text-ink-400">Calculating…</div>}
+        {!res && !err && <div className="text-ink-400"><span className="flex items-center gap-2"><Spinner />{tr("กำลังคำนวณ", "Calculating")}</span></div>}
         {res && sel && (
           <>
-            {!res.auto && <ErrorBox>No size in the table passes. Add sag rods, reduce the spacing or the span, or use continuous purlins. The size closest to passing is shown.</ErrorBox>}
+            {!res.auto && <ErrorBox>{tr("ไม่มีขนาดใดในตารางที่ผ่าน ลองเพิ่ม sag rod ลดระยะห่างหรือช่วง หรือใช้แปต่อเนื่อง ด้านล่างคือขนาดที่ใกล้ผ่านที่สุด", "No size in the table passes. Add sag rods, reduce the spacing or the span, or use continuous purlins. The size closest to passing is shown.")}</ErrorBox>}
             <div className="flex items-baseline justify-between gap-2">
               <div>
                 <span className="text-base font-semibold text-ink-100">{sel.name}</span>
-                <span className="text-ink-400"> · {sel.mass.toFixed(2)} kg/m · {(sel.mass / res.inputs.spacing).toFixed(2)} kg/m² of roof</span>
+                <span className="text-ink-400"> · {sel.mass.toFixed(2)} kg/m · {(sel.mass / res.inputs.spacing).toFixed(2)} {tr("กก./ม² ของหลังคา", "kg/m² of roof")}</span>
               </div>
-              <span className={`tag ${sel.ok ? "bg-emerald-500/15 text-emerald-300" : "bg-red-500/15 text-red-300"}`}>{sel.ok ? "PASS" : "FAIL"} {(sel.util * 100).toFixed(0)}%</span>
+              <span className={`tag ${sel.ok ? "bg-emerald-500/15 text-emerald-300" : "bg-red-500/15 text-red-300"}`}>{sel.ok ? tr("ผ่าน", "PASS") : tr("ไม่ผ่าน", "FAIL")} {sel.util.toFixed(2)}</span>
             </div>
             <div className="text-ink-400 mb-1.5">
-              {sel.name === res.auto ? "Lightest size that passes" : res.auto ? `Your choice. The lightest size that passes is ${res.auto}` : "Closest to passing"}. Governed by: {sel.governing}.
+              {sel.name === res.auto ? tr("ขนาดเบาสุดที่ผ่าน", "Lightest size that passes.") : res.auto ? tr(`ขนาดที่คุณเลือก (ขนาดเบาสุดที่ผ่านคือ ${res.auto})`, `Your choice. The lightest size that passes is ${res.auto}.`) : tr("ใกล้ผ่านที่สุด", "Closest to passing.")} {tr("ตัวกำหนด", "Governed by")}: {checkName(sel.governing)}
             </div>
             <div className="rounded bg-white p-1 grid place-items-center" dangerouslySetInnerHTML={{ __html: res.figure }} />
-            <Head tag="CALCULATED">Checks, demand / capacity</Head>
+            <Head tag="CALCULATED">{tr("ผลตรวจ แรง / กำลัง", "Checks, demand / capacity")}</Head>
             <div className="[&_.num]:whitespace-nowrap [&_.num]:pl-2"><CheckTable checks={sel.checks.map((c) => shown(c, u))} /></div>
             <div className="text-ink-400">
-              Section strength: φMnx {moment(sel.strength.phiMnx)}, φMny {moment(sel.strength.phiMny)}, φVn {force(sel.strength.phiVn)}. Bottom flange unbraced over {u.w("length", sel.strength.Lb)}.
-              Force on a rafter (factored): {force(sel.reactions.down)} down{sel.reactions.up > 0 ? `, ${force(sel.reactions.up)} uplift on the cleat and its bolts` : ""}
-              {sel.reactions.parallel > 0 ? `, ${force(sel.reactions.parallel)} down the slope${res?.inputs.sag_rods ? " (the sag rods carry the rest)" : ""}` : ""}.
+              <div>{tr("กำลังหน้าตัด", "Section strength")}: φMnx {moment(sel.strength.phiMnx)}, φMny {moment(sel.strength.phiMny)}, φVn {force(sel.strength.phiVn)}. {tr("ปีกล่างไม่มีค้ำยันยาว", "Bottom flange unbraced over")} {u.w("length", sel.strength.Lb)}</div>
+              <div>{tr("แรงลงจันทัน (คูณตัวคูณแล้ว)", "Force on a rafter (factored)")}: {tr("กดลง", "down")} {force(sel.reactions.down)}{sel.reactions.up > 0 ? `, ${tr("ยกขึ้นที่แผ่นรองแปและสลัก", "uplift on the cleat and its bolts")} ${force(sel.reactions.up)}` : ""}
+              {sel.reactions.parallel > 0 ? `, ${tr("ตามแนวเอียง", "down the slope")} ${force(sel.reactions.parallel)}${res?.inputs.sag_rods ? ` (${tr("ที่เหลือ sag rod รับ", "the sag rods carry the rest")})` : ""}` : ""}</div>
             </div>
-            <Head tag="CALCULATED">All sizes, lightest first (click to select)</Head>
+            <Head tag="CALCULATED">{tr("ทุกขนาด เรียงจากเบาสุด (คลิกเพื่อเลือก)", "All sizes, lightest first (click to select)")}</Head>
             <div ref={list} className="relative max-h-52 overflow-y-auto rounded border border-ink-700">
               <table className="w-full">
                 <tbody>
                   {res.candidates.map((c) => (
                     <tr key={c.name} data-sel={c.name === sel.name || undefined} onClick={() => c.util != null && put("section")(c.name)}
                       className={`border-t border-ink-800 cursor-pointer hover:bg-ink-800 ${c.name === sel.name ? "bg-accent/20" : ""}`}>
-                      <td className="px-1.5 py-0.5 text-ink-200 whitespace-nowrap">{c.name}{c.name === res.auto && <span className="tag bg-sky-500/15 text-sky-300 ml-1.5">lightest</span>}</td>
+                      <td className="px-1.5 py-0.5 text-ink-200 whitespace-nowrap">{c.name}{c.name === res.auto && <span className="tag bg-sky-500/15 text-sky-300 ml-1.5">{tr("เบาสุด", "lightest")}</span>}</td>
                       <td className="num text-right text-ink-300 whitespace-nowrap">{c.mass.toFixed(2)} kg/m</td>
-                      <td className="px-2 text-ink-400 truncate max-w-0 w-full">{c.governing}</td>
-                      <td className={`num text-right px-1.5 ${c.ok ? "text-emerald-300" : "text-red-300"}`}>{c.util == null ? "–" : `${(c.util * 100).toFixed(0)}%`}</td>
+                      <td className="px-2 text-ink-400 truncate max-w-0 w-full">{checkName(c.governing)}</td>
+                      <td className={`num text-right px-1.5 ${c.ok ? "text-emerald-300" : "text-red-300"}`}>{c.util == null ? "–" : c.util.toFixed(2)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -221,15 +224,15 @@ export function PurlinTool({ onDone }: { onDone: () => void }) {
             </div>
             <Notes items={res.notes} />
             {pur.length > 0 && (
-              <div className="text-[10px] text-ink-400 mt-1">
-                Changes {pur.length} purlins (section {ids.join(", ")}) and sets their unbraced length to {u.w("length", sel.strength.Lb)}. Undo takes it back. The 3D model keeps purlins upright,
-                so its own check has no bending parallel to the roof: that part is checked here.
+              <div className="text-[11px] text-ink-400 mt-1">
+                {tr(`เปลี่ยนแป ${pur.length} ตัว (หน้าตัด ${ids.join(", ")}) และตั้งระยะค้ำยันเป็น ${u.w("length", sel.strength.Lb)} กดเลิกทำเพื่อย้อนกลับได้ โมเดล 3 มิติวางแปตั้งตรง การตรวจในโมเดลจึงไม่มีโมเมนต์ขนานหลังคา ส่วนนั้นตรวจที่นี่`,
+                  `Changes ${pur.length} purlins (section ${ids.join(", ")}) and sets their unbraced length to ${u.w("length", sel.strength.Lb)}. Undo takes it back. The 3D model keeps purlins upright, so its own check has no bending parallel to the roof: that part is checked here.`)}
               </div>
             )}
-            <div className="flex flex-wrap gap-2 mt-2 py-2 sticky -bottom-4 z-10 bg-ink-900">
-              <button className="btn-primary" onClick={sheet}>รายการคำนวณ (calc sheet)</button>
-              {pur.length > 0 && <button className="btn" onClick={apply}>Use this size for the model&apos;s purlins</button>}
-              <button className="btn" onClick={onDone}>Close</button>
+            <div className="dialog-foot flex-wrap">
+              <button className="btn-primary" onClick={sheet}>{tr("เปิดรายการคำนวณ", "Open the calculation sheet")}</button>
+              {pur.length > 0 && <button className="btn" onClick={apply}>{tr("ใช้ขนาดนี้กับแปในโมเดล", "Use this size for the model's purlins")}</button>}
+              <button className="btn" onClick={onDone}>{tr("ปิด", "Close")}</button>
             </div>
           </>
         )}

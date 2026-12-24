@@ -12,7 +12,7 @@ const DARK = {
   // grid lines and dimensions
   grid: "#3d5168", gridName: "#9fc3e6", dim: "#7fa6c9", dimText: "#d8e8f7", dimOverall: "#c7d6e6", dimOverallText: "#ffffff",
   // members and panels without a result colour
-  selected: "#3fb6ff", neutral: "#5b6b7e", untraced: "#2a3442", noValue: "#3a4656",
+  selected: "#3fb6ff", neutral: "#5b6b7e", untraced: "#2a3442", noValue: "#586a80",
   slab: "#8fa3b8", wall: "#a7b4c2", masonry: "#d08a6a", footing: "#6b7a8c", node: "#c8d3df", hinge: "#ffffff",
   support: "#29d17a", supportGlow: "#0c4d2b", meshEdge: "#0b0f14", diagramLine: "#ffffff", fade: "#1b2430",
   // drawing: lines that are not members yet, member ends that nothing holds, joints that touch a member without being joined

@@ -1,6 +1,6 @@
 # Solar panels on an existing roof (ติดโซลาร์บนหลังคาเดิม)
 
-Tools > Solar panels on this roof. Backend `backend/structural/solar.py`, dialog `frontend/src/components/tools/SolarTool.tsx`,
+Loads → Solar panels (โซลาร์บนหลังคา). Backend `backend/structural/solar.py`, dialog `frontend/src/components/tools/SolarTool.tsx`,
 tests `backend/tests/test_solar.py`.
 
 The model must be the building as it stands today. The tool adds the panels, checks every member without and with them, and

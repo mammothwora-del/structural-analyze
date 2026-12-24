@@ -3,6 +3,7 @@ import { visibleMembers } from "../lib/select";
 import * as THREE from "three";
 import { colorAt, normalize } from "../lib/colormap";
 import type { Display } from "../lib/display";
+import { tp, type Pair } from "../lib/lang";
 import { elementAxes, sectionDims } from "../lib/geometry";
 import type { Element, Model, Results, Vec3 } from "../lib/types";
 import { useScene, useStore } from "../store";
@@ -10,11 +11,12 @@ import { allPositions } from "../lib/shells";
 import { useDeformAnimation } from "./Shells";
 
 /** Member types; their colours are scene().type[key] (lib/theme.ts). */
-export const TYPE_LABELS: Record<string, string> = {
-  column: "Columns", main: "Main beams", secondary: "Secondary beams", brace: "Bracing & ties",
-  chord: "Truss chords", web: "Truss webs", purlin: "Purlins & eave struts", rafter: "Rafters",
-  rib: "Ribs & arches", ring: "Rings & longitudinals", lattice: "Lattice diagonals",
+export const TYPE_LABELS: Record<string, Pair> = {
+  column: ["เสา", "Columns"], main: ["คานหลัก", "Main beams"], secondary: ["คานรอง", "Secondary beams"], brace: ["ค้ำยัน", "Bracing & ties"],
+  chord: ["คอร์ดโครงถัก", "Truss chords"], web: ["ตัวแทรกโครงถัก", "Truss webs"], purlin: ["แปและอะเส", "Purlins & eave struts"], rafter: ["จันทัน", "Rafters"],
+  rib: ["ซี่โค้ง", "Ribs & arches"], ring: ["วงแหวนและเส้นตามยาว", "Rings & longitudinals"], lattice: ["เส้นทแยง", "Lattice diagonals"],
 };
+export const typeLabel = (k: string) => (TYPE_LABELS[k] ? tp(TYPE_LABELS[k]) : k);
 
 export function elementColorKey(e: Element) {
   if (e.type === "column") return "column";

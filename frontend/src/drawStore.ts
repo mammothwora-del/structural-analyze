@@ -9,15 +9,16 @@ import { addMasonry, addSlabs, addWalls, KG, MASONRY, rectOn, startPanel, wallOn
 import type { Rect } from "./lib/panels";
 import type { Model, Vec3 } from "./lib/types";
 import { U } from "./lib/units";
+import { tp, tr, type Pair } from "./lib/lang";
 import { useStore } from "./store";
 import { elementColorKey } from "./three/Members";
 
 export type ViewName = "iso" | "top" | "front" | "right";
 
-export const KIND_TH: Record<MemberKind, string> = { column: "เสา", beam: "คาน", brace: "ค้ำยัน", truss: "โครงถัก" };
-export const ROLES: Partial<Record<MemberKind, [string, string][]>> = {
-  beam: [["main", "คานหลัก"], ["secondary", "คานรอง / ตง"], ["rafter", "จันทัน / อะเส"], ["purlin", "แป"]],
-  truss: [["chord", "คอร์ด (บน-ล่าง)"], ["web", "ตัวแทรก (web)"]],
+export const KIND: Record<MemberKind, Pair> = { column: ["เสา", "column"], beam: ["คาน", "beam"], brace: ["ค้ำยัน", "brace"], truss: ["โครงถัก", "truss member"] };
+export const ROLES: Partial<Record<MemberKind, [string, Pair][]>> = {
+  beam: [["main", ["คานหลัก", "main beam"]], ["secondary", ["คานรอง / ตง", "secondary beam"]], ["rafter", ["จันทัน / อะเส", "rafter"]], ["purlin", ["แป", "purlin"]]],
+  truss: [["chord", ["คอร์ด (บน-ล่าง)", "chord"]], ["web", ["ตัวแทรก (web)", "web"]]],
 };
 
 export interface Message { text: string; tone: "ok" | "info" | "warn" }
@@ -152,19 +153,17 @@ export function resetDrawing(m: Model | null) {
   if (useDraw.getState().tool) lookAt(useDraw.getState().plane);
 }
 
-const count = (n: number, one: string) => `${n} ${one}`;
-
 /** What was done, in words. `skipped` = lines left out because of their slope. */
 function report(kind: MemberKind, role: string, r: AddReport, skipped: number): Message {
-  if (!r.added.length) return { text: "มีชิ้นส่วนอยู่แล้วทุกช่วง จึงลบเฉพาะเส้นร่างที่ซ้ำ", tone: "info" };
-  const name = kind === "beam" ? { secondary: "คานรอง", rafter: "จันทัน", purlin: "แป" }[role] ?? "คาน" : KIND_TH[kind];
-  const parts = [r.added.length === 1 ? `เพิ่ม${name} ${r.added[0]}` : `เพิ่ม${name} ${r.added.length} ท่อน`];
-  if (r.divided.length) parts.push(`แบ่งชิ้นเดิม ${count(r.divided.length, "ชิ้น")}ที่จุดต่อ`);
-  if (r.supports.length) parts.push(`ใส่ฐานรองรับ ${count(r.supports.length, "จุด")}`);
-  if (r.duplicates) parts.push(`ข้าม ${count(r.duplicates, "ช่วง")}ที่มีชิ้นส่วนอยู่แล้ว`);
-  if (r.passed) parts.push(`ผ่านชิ้นอื่น ${count(r.passed, "จุด")}โดยไม่ต่อกัน`);
-  if (skipped) parts.push(`ไม่ได้แปลง ${count(skipped, "เส้น")} เพราะ${kind === "column" ? "ไม่ใช่เส้นตั้ง" : "เป็นเส้นตั้ง"}`);
-  return { text: parts.join(" · "), tone: skipped || r.passed ? "warn" : "ok" };
+  if (!r.added.length) return { text: tr("มีชิ้นส่วนอยู่แล้วทุกช่วง จึงลบเฉพาะเส้นร่างที่ซ้ำ", "There are members on every line already: only the sketch lines were removed"), tone: "info" };
+  const name = tp((kind === "beam" ? ({ secondary: ["คานรอง", "secondary beam"], rafter: ["จันทัน", "rafter"], purlin: ["แป", "purlin"] } as Record<string, Pair>)[role] : null) ?? KIND[kind]);
+  const parts = [r.added.length === 1 ? tr(`เพิ่ม${name} ${r.added[0]}`, `Added ${name} ${r.added[0]}`) : tr(`เพิ่ม${name} ${r.added.length} ท่อน`, `Added ${r.added.length} × ${name}`)];
+  if (r.divided.length) parts.push(tr(`แบ่งชิ้นเดิม ${r.divided.length} ชิ้นที่จุดต่อ`, `divided ${r.divided.length} at the joints`));
+  if (r.supports.length) parts.push(tr(`ใส่ฐานรองรับ ${r.supports.length} จุด`, `${r.supports.length} support${r.supports.length > 1 ? "s" : ""} added`));
+  if (r.duplicates) parts.push(tr(`ข้าม ${r.duplicates} ช่วงที่มีชิ้นส่วนอยู่แล้ว`, `skipped ${r.duplicates} where a member is already`));
+  if (r.passed) parts.push(tr(`ผ่านชิ้นอื่น ${r.passed} จุดโดยไม่ต่อกัน`, `passes ${r.passed} member${r.passed > 1 ? "s" : ""} without a joint`));
+  if (skipped) parts.push(kind === "column" ? tr(`ไม่ได้แปลง ${skipped} เส้น เพราะไม่ใช่เส้นตั้ง`, `${skipped} line${skipped > 1 ? "s" : ""} left out: not vertical`) : tr(`ไม่ได้แปลง ${skipped} เส้น เพราะเป็นเส้นตั้ง`, `${skipped} line${skipped > 1 ? "s" : ""} left out: vertical`));
+  return { text: parts.join(", "), tone: skipped || r.passed ? "warn" : "ok" };
 }
 
 /** Make members from lines, in one step that undo takes back. Returns the ids of the new members. */
@@ -174,13 +173,13 @@ export function makeMembers(lines: { id?: string; a: Vec3; b: Vec3 }[], kind: Me
   const { id: section, section: size, isNew } = sectionFor(s.model, d, kind), role = roleOf(d, kind);
   const good = lines.filter((l) => fits(kind, l.a, l.b));
   const say = (text: string, tone: Message["tone"] = "warn") => { useDraw.setState({ msg: { text, tone } }); return []; };
-  if (!section || !size) return say("โมเดลนี้ยังไม่มีหน้าตัด เพิ่มที่ปุ่ม “วัสดุ/ขนาด” ก่อน");
-  if (!good.length) return say(kind === "column" ? "เส้นนี้เอียงเกินไปสำหรับเสา ใช้ค้ำยันหรือโครงถักแทน" : "เส้นตั้งใช้เครื่องมือเสา ไม่ใช่คาน");
+  if (!section || !size) return say(tr("โมเดลนี้ยังไม่มีหน้าตัด เพิ่มที่ปุ่ม “ขนาด” ก่อน", "The model has no section yet: add one with the Size button"));
+  if (!good.length) return say(kind === "column" ? tr("เส้นนี้เอียงเกินไปสำหรับเสา ใช้ค้ำยันหรือโครงถักแทน", "Too inclined for a column: use a brace or a truss member") : tr("เส้นตั้งใช้เครื่องมือเสา ไม่ใช่คาน", "A vertical line is a column, not a beam"));
   const next: Model = JSON.parse(JSON.stringify(s.model));
   if (isNew) next.sections[section] = size;
   const r = addMembers(next, good.map((l) => [l.a, l.b]), { kind, role, section, connect: d.connect[kind], pinned: kind === "beam" && !!d.pinned[role], base: d.base });
   const used = good.flatMap((l) => (l.id ? [l.id] : []));
-  if (!r.added.length && !used.length) return say(r.duplicates ? "มีชิ้นส่วนอยู่แล้วตรงนี้ ไม่ได้เพิ่มซ้ำ" : "เส้นสั้นเกินไป", "info");
+  if (!r.added.length && !used.length) return say(r.duplicates ? tr("มีชิ้นส่วนอยู่แล้วตรงนี้ ไม่ได้เพิ่มซ้ำ", "There is a member here already") : tr("เส้นสั้นเกินไป", "The line is too short"), "info");
   dropSketch(next, used);
   s.commitModel(next);
   const key = r.added.length ? elementColorKey(next.elements.find((e) => e.id === r.added[0])!) : "";
@@ -203,47 +202,47 @@ function makePanel(a: Vec3, b: Vec3): boolean {
   const say = (text: string, tone: Message["tone"] = "warn", done = false) => { useDraw.setState({ msg: { text, tone } }); return done; };
   const len = (v: number) => `${u.f("length", v, 2)} ${u.u("length")}`, m2 = (v: number) => `${(v * u.c("length", 1) ** 2).toFixed(1)} ${u.u("length")}²`;
   const r = panelRect(m, d, a, b);
-  if (!r) return say(d.tool === "wall" && d.plane.kind === "level" ? (wallTo(m, d.plane.at, d) === null ? "โมเดลมีระดับเดียว เลือกแนวตั้งแล้วลากสี่เหลี่ยมแทน" : "ผนังต้องขนานกับแกน x หรือ y") : "สี่เหลี่ยมเล็กเกินไป ด้านต้องยาวอย่างน้อย 0.10 ม.");
+  if (!r) return say(d.tool === "wall" && d.plane.kind === "level" ? (wallTo(m, d.plane.at, d) === null ? tr("โมเดลมีระดับเดียว เลือกแนวตั้งแล้วลากสี่เหลี่ยมแทน", "The model has one level only: choose an elevation and drag a rectangle") : tr("ผนังต้องขนานกับแกน x หรือ y", "A wall must be parallel to the x or y axis")) : tr("สี่เหลี่ยมเล็กเกินไป ด้านต้องยาวอย่างน้อย 0.10 ม.", "Too small: each side needs at least 0.10 m"));
   const next: Model = JSON.parse(JSON.stringify(m));
   const show = (key: string) => { if (s.hiddenTypes[key]) s.set({ hiddenTypes: { ...s.hiddenTypes, [key]: false } }); };
   if (d.tool === "slab") {
     const { t, material } = panelFor(m, d, "slab");
     const loads = ([["sdl", d.slabLoads.sdl, "Floor finishes"], ["live", d.slabLoads.live, "Floor live load"]] as const).flatMap(([type, q, label]) => { const c = caseOf(m, type); return q && c ? [{ case: c, q, label }] : []; });
     const rep = addSlabs(next, r, { t, material, loads });
-    if (rep.blocked.length) return say(`ทับแผ่นพื้น ${rep.blocked.join(", ")} ที่ไม่ใช่สี่เหลี่ยมมุมฉาก จึงไม่ได้เพิ่ม`, "warn", true);
-    if (!rep.added.length) return say("มีแผ่นพื้นอยู่แล้วตรงนี้ ไม่ได้เพิ่มซ้ำ", "info", true);
+    if (rep.blocked.length) return say(tr(`ทับแผ่นพื้น ${rep.blocked.join(", ")} ที่ไม่ใช่สี่เหลี่ยมมุมฉาก จึงไม่ได้เพิ่ม`, `Not added: it overlaps ${rep.blocked.join(", ")}, which is not a rectangle`), "warn", true);
+    if (!rep.added.length) return say(tr("มีแผ่นพื้นอยู่แล้วตรงนี้ ไม่ได้เพิ่มซ้ำ", "There is a slab here already"), "info", true);
     s.commitModel(next);
     show("slab");
     if (!s.showSlabs) s.set({ showSlabs: true });
-    const parts = [rep.added.length === 1 ? `เพิ่มพื้น ${rep.added[0]}` : `เพิ่มพื้น ${rep.added.length} แผ่น แบ่งตามแนวคาน`];
-    if (rep.already > 0.01) parts.push(`ข้าม ${m2(rep.already)} ที่มีพื้นอยู่แล้ว`);
-    if (!loads.length) parts.push("มีแค่น้ำหนักตัวเอง");
-    if (rep.open) parts.push(`ขอบ ${rep.open} ด้านไม่มีคานหรือผนังรับ`);
-    if (r.at <= baseLevel(m) + TOL) parts.push("พื้นชั้นล่างสุดคิดเป็นพื้นยก ไม่ได้วางบนดิน");
-    return say(parts.join(" · "), rep.open || r.at <= baseLevel(m) + TOL ? "warn" : "ok", true);
+    const parts = [rep.added.length === 1 ? tr(`เพิ่มพื้น ${rep.added[0]}`, `Added slab ${rep.added[0]}`) : tr(`เพิ่มพื้น ${rep.added.length} แผ่น แบ่งตามแนวคาน`, `Added ${rep.added.length} slab panels, divided at the beams`)];
+    if (rep.already > 0.01) parts.push(tr(`ข้าม ${m2(rep.already)} ที่มีพื้นอยู่แล้ว`, `skipped ${m2(rep.already)} with a slab already`));
+    if (!loads.length) parts.push(tr("มีแค่น้ำหนักตัวเอง", "self-weight only"));
+    if (rep.open) parts.push(tr(`ขอบ ${rep.open} ด้านไม่มีคานหรือผนังรับ`, `${rep.open} edge${rep.open > 1 ? "s" : ""} without a beam or wall under it`));
+    if (r.at <= baseLevel(m) + TOL) parts.push(tr("พื้นชั้นล่างสุดคิดเป็นพื้นยก ไม่ได้วางบนดิน", "a slab on the lowest level is taken as suspended, not on the ground"));
+    return say(parts.join(", "), rep.open || r.at <= baseLevel(m) + TOL ? "warn" : "ok", true);
   }
   const brick = masonryFor(d);
   if (brick) {
     const c = caseOf(m, "sdl");
-    if (!brick.kg) return say("ใส่น้ำหนักผนังต่อตารางเมตรก่อน");
-    if (!c) return say("โมเดลนี้ไม่มีกรณีน้ำหนักบรรทุกคงที่");
+    if (!brick.kg) return say(tr("ใส่น้ำหนักผนังต่อตารางเมตรก่อน", "Give the weight of the wall per area first"));
+    if (!c) return say(tr("โมเดลนี้ไม่มีกรณีน้ำหนักบรรทุกคงที่", "The model has no dead load case"));
     const rep = addMasonry(next, r, { w: brick.kg * KG, t: brick.t, name: brick.name, case: c });
-    const none = [rep.missing > TOL ? `ยาว ${len(rep.missing)} ไม่มีคานรับ วาดคานก่อน` : "", rep.ground > TOL ? `ยาว ${len(rep.ground)} ตั้งบนดิน ไม่ลงโครงสร้าง` : "", rep.already > 0.01 ? `ข้าม ${m2(rep.already)} ที่มีผนังหรือน้ำหนักผนังอยู่แล้ว` : ""].filter(Boolean);
-    if (!rep.beams.length) return say(`ไม่ได้เพิ่มผนัง · ${none.join(" · ")}`, "warn", true);
+    const none = [rep.missing > TOL ? tr(`ยาว ${len(rep.missing)} ไม่มีคานรับ วาดคานก่อน`, `${len(rep.missing)} without a beam under it: draw the beam first`) : "", rep.ground > TOL ? tr(`ยาว ${len(rep.ground)} ตั้งบนดิน ไม่ลงโครงสร้าง`, `${len(rep.ground)} stands on the ground: no load on the structure`) : "", rep.already > 0.01 ? tr(`ข้าม ${m2(rep.already)} ที่มีผนังหรือน้ำหนักผนังอยู่แล้ว`, `skipped ${m2(rep.already)} with a wall or its load already`) : ""].filter(Boolean);
+    if (!rep.beams.length) return say(`${tr("ไม่ได้เพิ่มผนัง", "No wall added")}: ${none.join(", ")}`, "warn", true);
     s.commitModel(next);
     show("masonry");
-    return say([`ผนังก่อหนัก ${u.w("force", rep.total, 1)} ลงคาน ${rep.beams.length > 3 ? `${rep.beams.length} ท่อน` : rep.beams.join(", ")} (กรณี ${c}) ไม่ช่วยรับแรง`, ...none].join(" · "), rep.missing > TOL ? "warn" : "ok", true);
+    return say([tr(`ผนังก่อหนัก ${u.w("force", rep.total, 1)} ลงคาน ${rep.beams.length > 3 ? `${rep.beams.length} ท่อน` : rep.beams.join(", ")} (กรณี ${c}) ไม่ช่วยรับแรง`, `Masonry of ${u.w("force", rep.total, 1)} on ${rep.beams.length > 3 ? `${rep.beams.length} beams` : rep.beams.join(", ")} (case ${c}); it carries no load itself`), ...none].join(", "), rep.missing > TOL ? "warn" : "ok", true);
   }
   const { t, material } = panelFor(m, d, "wall");
   const rep = addWalls(next, r, { t, material, base: d.base });
-  if (rep.blocked.length) return say(`ทับผนัง ${rep.blocked.join(", ")} ที่ไม่ใช่สี่เหลี่ยมมุมฉาก จึงไม่ได้เพิ่ม`, "warn", true);
-  if (!rep.added.length) return say("มีผนังอยู่แล้วตรงนี้ ไม่ได้เพิ่มซ้ำ", "info", true);
+  if (rep.blocked.length) return say(tr(`ทับผนัง ${rep.blocked.join(", ")} ที่ไม่ใช่สี่เหลี่ยมมุมฉาก จึงไม่ได้เพิ่ม`, `Not added: it overlaps wall ${rep.blocked.join(", ")}, which is not a rectangle`), "warn", true);
+  if (!rep.added.length) return say(tr("มีผนังอยู่แล้วตรงนี้ ไม่ได้เพิ่มซ้ำ", "There is a wall here already"), "info", true);
   s.commitModel(next);
   show("wall");
-  const parts = [rep.added.length === 1 ? `เพิ่มผนัง คสล. ${rep.added[0]}` : `เพิ่มผนัง คสล. ${rep.added.length} แผ่น แบ่งตามชั้นและแนวเสา`];
-  if (rep.already > 0.01) parts.push(`ข้าม ${m2(rep.already)} ที่มีผนังอยู่แล้ว`);
-  parts.push(rep.ground ? "ยังไม่ออกแบบเหล็กผนังและฐานรากใต้ผนัง" : "ยังไม่ออกแบบเหล็กผนัง");
-  return say(parts.join(" · "), "ok", true);
+  const parts = [rep.added.length === 1 ? tr(`เพิ่มผนัง คสล. ${rep.added[0]}`, `Added RC wall ${rep.added[0]}`) : tr(`เพิ่มผนัง คสล. ${rep.added.length} แผ่น แบ่งตามชั้นและแนวเสา`, `Added ${rep.added.length} RC wall panels, divided at floors and columns`)];
+  if (rep.already > 0.01) parts.push(tr(`ข้าม ${m2(rep.already)} ที่มีผนังอยู่แล้ว`, `skipped ${m2(rep.already)} with a wall already`));
+  parts.push(rep.ground ? tr("ยังไม่ออกแบบเหล็กผนังและฐานรากใต้ผนัง", "its bars and the footing under it are not designed yet") : tr("ยังไม่ออกแบบเหล็กผนัง", "its bars are not designed yet"));
+  return say(parts.join(", "), "ok", true);
 }
 
 /** End of a line that is being drawn: make the sketch line or the member. False = refused, the start point is kept. */
@@ -254,8 +253,8 @@ export function finishLine(a: Vec3, b: Vec3): boolean {
   if (isPanel(tool)) return makePanel(a, b);
   if (tool !== "sketch") { makeMembers([{ a, b }], tool); return fits(tool, a, b); }
   const next: Model = JSON.parse(JSON.stringify(s.model));
-  if (!addSketch(next, a, b)) { useDraw.setState({ msg: { text: "มีเส้นร่างนี้อยู่แล้ว", tone: "info" } }); return true; }
+  if (!addSketch(next, a, b)) { useDraw.setState({ msg: { text: tr("มีเส้นร่างนี้อยู่แล้ว", "This sketch line is there already"), tone: "info" } }); return true; }
   s.commitModel(next);
-  useDraw.setState({ msg: { text: `เส้นร่าง ${next.sketch!.length} เส้น ยังไม่นำไปคำนวณจนกว่าจะแปลงเป็นชิ้นส่วน`, tone: "info" } });
+  useDraw.setState({ msg: { text: tr(`เส้นร่าง ${next.sketch!.length} เส้น ยังไม่นำไปคำนวณจนกว่าจะแปลงเป็นชิ้นส่วน`, `${next.sketch!.length} sketch line${next.sketch!.length > 1 ? "s" : ""}: not analysed until turned into members`), tone: "info" } });
   return true;
 }

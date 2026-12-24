@@ -19,7 +19,7 @@ export function Label({ p, children, color, bg, size = 10.5, side }: { p: THREE.
   const pos = p instanceof THREE.Vector3 ? p : V(p);
   return (
     <Html position={pos} center zIndexRange={[10, 0]} style={{ pointerEvents: "none" }}>
-      <div style={{ color: color ?? c.label, background: bg ?? c.labelBg, padding: `${size / 10}px ${size / 2}px`, borderRadius: 3, fontSize: size, fontFamily: "JetBrains Mono, monospace", whiteSpace: "nowrap", border: `1px solid ${c.labelBorder}`,
+      <div style={{ color: color ?? c.label, background: bg ?? c.labelBg, padding: `${size / 10}px ${size / 2}px`, borderRadius: 3, fontSize: size, fontFamily: "'IBM Plex Sans Thai', 'IBM Plex Sans', system-ui, sans-serif", fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap", border: `1px solid ${c.labelBorder}`,
         transform: side ? `translateX(calc(${side === "right" ? "" : "-"}50% ${side === "right" ? "+" : "-"} 4px))` : undefined }}>{children}</div>
     </Html>
   );

@@ -1,6 +1,6 @@
 # Seismic details of concrete frames and walls (เหล็กเสริมเหนียวต้านแผ่นดินไหว, มยผ. 1301/1302-61 ข้อ 5.2)
 
-**RC reinforcement and details → Seismic details (เหล็กต้านแผ่นดินไหว)** (`backend/structural/ductile.py`, `ductile_wall.py`; `POST /api/design/ductile`).
+**Design → Seismic bars (เหล็กแผ่นดินไหว)** (`backend/structural/ductile.py`, `ductile_wall.py`; `POST /api/design/ductile`).
 Designs and checks the hoops of beams and columns, the beam-column joints, the strong column and the special walls. The same bars go to the drawings,
 the bar schedules, the quantities, the PDF report, the Thai calculation sheet and CHECK ALL.
 

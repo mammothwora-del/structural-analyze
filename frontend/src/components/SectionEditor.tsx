@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
 import { api } from "../lib/api";
 import type { CatalogEntry, Model, Section, SteelCatalog } from "../lib/types";
+import { tp, tr, type Pair } from "../lib/lang";
 import { useU } from "../store";
+import { Segments } from "./ui";
 
 let catalogPromise: Promise<SteelCatalog> | null = null;
 
@@ -25,8 +27,9 @@ const DIMS: Record<string, [keyof Section, string][]> = {
   rect: [["b", "b"], ["h", "h"]],
   circle: [["d", "d"]],
 };
-const SHAPE_LABEL: Record<string, string> = { I: "I / H section", box: "Box (SHS / RHS)", pipe: "Tube (CHS)", channel: "Channel (C)",
-  angle: "Equal angle (L)", lipchannel: "Lip channel (LC, cold-formed)", rect: "Rectangle (solid)", circle: "Circle (solid)" };
+const SHAPE_LABEL: Record<string, Pair> = { I: ["รูปตัว I / H", "I / H section"], box: ["กล่อง (SHS / RHS)", "Box (SHS / RHS)"], pipe: ["ท่อกลม (CHS)", "Tube (CHS)"], channel: ["รางน้ำ (C)", "Channel (C)"],
+  angle: ["ฉากขาเท่า (L)", "Equal angle (L)"], lipchannel: ["ตัว C มีขอบ (LC รีดเย็น)", "Lip channel (LC, cold-formed)"], rect: ["สี่เหลี่ยมตัน", "Rectangle (solid)"], circle: ["กลมตัน", "Circle (solid)"] };
+const DIM_LABEL: Record<string, Pair> = { "leg b": ["ขา b", "leg b"], "lip c": ["ขอบ c", "lip c"] };
 const DEFAULT_FAMILY: Record<string, string> = { I: "H", box: "SHS", pipe: "CHS", channel: "C", angle: "L", lipchannel: "LC" };
 const DEFAULTS: Record<string, Partial<Section>> = {
   I: { h: 0.3, bf: 0.15, tw: 0.0065, tf: 0.009 }, box: { h: 0.15, b: 0.15, t: 0.006 }, pipe: { d: 0.1143, t: 0.0045 },
@@ -51,7 +54,7 @@ export function sectionName(s: Section, unit: (si: number) => string): string {
 }
 
 /** Shape, size and material of one section: a standard size from the tables, or your own dimensions. */
-export function SectionEditor({ model, value, onSave, onCancel, saveLabel = "Save", onSaveRedesign }: {
+export function SectionEditor({ model, value, onSave, onCancel, saveLabel = tr("บันทึก", "Save"), onSaveRedesign }: {
   model: Model; value: Section; onSave: (s: Section) => void; onCancel?: () => void; saveLabel?: string;
   /** second action: save, then analyse and re-run the steel design */
   onSaveRedesign?: (s: Section) => void;
@@ -78,13 +81,8 @@ export function SectionEditor({ model, value, onSave, onCancel, saveLabel = "Sav
     && !(s.shape === "angle" && (s.t ?? 0) >= (s.b ?? 0))
     && !(s.shape === "lipchannel" && (2 * (s.t ?? 0) >= Math.min(s.b ?? 0, s.c ?? 0) || 2 * (s.c ?? 0) >= (s.h ?? 0)));
   return (
-    <div className="rounded border border-ink-700 bg-ink-950/60 p-2 my-1">
-      <div className="flex rounded border border-ink-700 overflow-hidden text-[11px] mb-1.5">
-        {([["std", "Standard size"], ["custom", "Own dimensions"]] as const).map(([k, l]) => (
-          <button key={k} type="button" disabled={k === "std" && !steel} onClick={() => setMode(k)}
-            className={`flex-1 py-0.5 ${mode === k ? "bg-accent text-ink-950 font-semibold" : "text-ink-300 hover:bg-ink-800"} disabled:opacity-40`}>{l}</button>
-        ))}
-      </div>
+    <div className="my-1 rounded-md bg-ink-800/60 p-2">
+      {steel && <div className="mb-2"><Segments small label={tr("ที่มาของขนาด", "Where the size comes from")} value={mode} onChange={setMode} options={[["std", tr("ขนาดมาตรฐาน", "Standard size")], ["custom", tr("กำหนดเอง", "Own dimensions")]]} /></div>}
       {mode === "std" && steel ? (
         <>
           <select className="input mb-1" value={fam} onChange={(e) => setFam(e.target.value)}>
@@ -92,15 +90,15 @@ export function SectionEditor({ model, value, onSave, onCancel, saveLabel = "Sav
           </select>
           <select className="input mb-1" value={s.catalog && list.some((c) => c.name === s.catalog) ? s.catalog : ""}
             onChange={(e) => { const c = list.find((x) => x.name === e.target.value); if (c) pick(c); }}>
-            <option value="" disabled>{cat ? "Pick a size…" : "Loading sizes…"}</option>
+            <option value="" disabled>{cat ? tr("เลือกขนาด", "Pick a size") : tr("กำลังโหลดตาราง", "Loading sizes")}</option>
             {list.map((c) => <option key={c.name} value={c.name}>{c.name} — {c.mass.toFixed(1)} kg/m</option>)}
           </select>
-          <div className="text-[10px] text-ink-500 mb-1">
+          <div className="mb-1.5 text-[11.5px] leading-snug text-ink-400">
             {fromCat?.source === "nominal"
-              ? "Nominal size: properties calculated from the dimensions without root radii (slightly below the supplier's table)."
-              : "Sizes from the supplier's tables use the table's area, inertia and section moduli."}
-            {fam === "LC" && <span className="text-amber-400"> Lip channels are cold-formed: checked to AISI S100-16 with the AISC and Thai EIT codes, not covered with EN 1993.</span>}
-            {fam === "L" && " Angles are analysed and checked about their principal axes (local y = major axis)."}
+              ? tr("ขนาดระบุ: คำนวณคุณสมบัติจากขนาด ไม่รวมมุมโค้ง จึงน้อยกว่าตารางผู้ผลิตเล็กน้อย", "Nominal size: properties calculated from the dimensions without root radii (slightly below the supplier's table).")
+              : tr("ใช้พื้นที่ โมเมนต์ความเฉื่อย และโมดูลัสหน้าตัดจากตารางผู้ผลิต", "Sizes from the supplier's tables use the table's area, inertia and section moduli.")}
+            {fam === "LC" && <span className="text-amber-300"> {tr("เหล็กรีดเย็น: ตรวจตาม AISI S100-16 เมื่อใช้ AISC หรือ วสท. ถ้าใช้ EN 1993 ยังไม่ครอบคลุม", "Lip channels are cold-formed: checked to AISI S100-16 with the AISC and Thai EIT codes, not covered with EN 1993.")}</span>}
+            {fam === "L" && tr(" เหล็กฉากวิเคราะห์และตรวจรอบแกนหลักของหน้าตัด (y = แกนที่แข็งกว่า)", " Angles are analysed and checked about their principal axes (local y = major axis).")}
           </div>
         </>
       ) : (
@@ -109,11 +107,11 @@ export function SectionEditor({ model, value, onSave, onCancel, saveLabel = "Sav
             const shape = e.target.value as Section["shape"];
             setS({ material: s.material, shape, ...DEFAULTS[shape] });
           }}>
-            {Object.entries(SHAPE_LABEL).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+            {Object.entries(SHAPE_LABEL).map(([k, l]) => <option key={k} value={k}>{tp(l)}</option>)}
           </select>
-          <div className="grid grid-cols-2 gap-1 mb-1">
+          <div className="mb-1.5 grid grid-cols-2 gap-1.5">
             {(DIMS[s.shape] ?? []).map(([k, l]) => (
-              <label key={k} className="text-[10px] text-ink-400">{l} ({D})
+              <label key={k} className="text-[12px] text-ink-300">{DIM_LABEL[l] ? tp(DIM_LABEL[l]) : l} ({D})
                 <input className="input" type="number" min="0" step="any" value={s[k] != null ? +u.c("dim", s[k] as number).toFixed(3) : ""}
                   onChange={(e) => setS({ ...s, catalog: undefined, [k]: u.si("dim", +e.target.value) })} />
               </label>
@@ -124,13 +122,13 @@ export function SectionEditor({ model, value, onSave, onCancel, saveLabel = "Sav
       <select className="input mb-1.5" value={s.material} onChange={(e) => setS({ ...s, material: e.target.value })}>
         {Object.entries(model.materials).map(([k, m]) => <option key={k} value={k}>{m.name}</option>)}
       </select>
-      <div className="text-[10px] text-ink-300 mb-1.5 font-mono">{valid ? sectionName(s, fmtDim) : "Check the dimensions"}</div>
+      <div className={`mb-1.5 text-[12px] font-semibold ${valid ? "text-ink-200" : "text-amber-300"}`}>{valid ? sectionName(s, fmtDim) : tr("ขนาดไม่ถูกต้อง ตรวจความหนาเทียบกับความกว้างและความสูง", "The dimensions do not fit: check the thickness against width and height")}</div>
       <div className="flex gap-1">
-        {onCancel && <button className="btn flex-1" onClick={onCancel}>Cancel</button>}
+        {onCancel && <button className="btn flex-1" onClick={onCancel}>{tr("ยกเลิก", "Cancel")}</button>}
         <button className="btn-primary flex-1" disabled={!valid} onClick={() => onSave({ ...s, name: sectionName(s, fmtDim) })}>{saveLabel}</button>
       </div>
       {onSaveRedesign && (
-        <button className="btn w-full mt-1" disabled={!valid} onClick={() => onSaveRedesign({ ...s, name: sectionName(s, fmtDim) })}>Save, analyse and re-design</button>
+        <button className="btn w-full mt-1" disabled={!valid} onClick={() => onSaveRedesign({ ...s, name: sectionName(s, fmtDim) })}>{tr("บันทึก วิเคราะห์ และออกแบบใหม่", "Save, analyse and re-design")}</button>
       )}
     </div>
   );

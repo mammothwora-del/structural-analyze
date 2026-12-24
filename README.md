@@ -1,8 +1,11 @@
 # Structural Analyze — 3D Structural Analysis & Load Path Visualization
 
-A browser-based 3D structural engineering tool: build a multi-storey frame, apply loads, click **ANALYZE**, then switch to **Load Path** mode to watch the computed forces travel from slabs and beams through columns into the footings and soil.
+A browser-based 3D structural engineering tool: build a multi-storey frame, apply loads, click **วิเคราะห์** (Analyze, F5), then open **เส้นทางแรง** (Load path) to watch the computed forces travel from slabs and beams through columns into the footings and soil.
 
 Every result shown is computed by a real 3D finite element solver (frame elements for beams and columns, shell elements for slabs and walls). Anything that is an assumption (for example the optional slab-to-beam tributary distribution) is labelled as such in the interface and in [docs/conventions.md](docs/conventions.md).
+
+![Start screen: pick a house, a building, a warehouse, a truss, a roof or an empty grid](docs/pictures/start-light.webp)
+![Load path of a four-storey building, with the results on the left and the next step on the right](docs/pictures/load-path.webp)
 
 ## How to run (step by step)
 
@@ -43,18 +46,25 @@ python -m uvicorn structural.api:app --port 8000 --timeout-keep-alive 300
 ```
 
 ### 4. Use it
-1. The start screen opens: pick what to model (house, warehouse, building, truss…), open a project, go back to the work saved
+The five steps at the top are the order of the work: **โมเดล** (Model) > **น้ำหนักและแรง** (Loads) > **วิเคราะห์** (Analysis) >
+**ออกแบบและตรวจ** (Design) > **เอกสาร** (Documents). Each step has its own buttons in the bar under it, and says how far it is.
+The screen is in Thai; **ไทย / EN** at the top right changes it to English.
+
+1. The start screen opens: pick what to model (house, building, warehouse, truss…), open a project, go back to the work saved
    automatically in this browser, or open a tool that needs no model.
-2. Change the sizes in the panel on the left and generate the model, or draw it: pick เสา, คาน, ค้ำยัน or โครงถัก in the toolbar
-   above the 3D view, choose the material and size, then drag a line or click point to point. พื้น and ผนัง are drawn as rectangles.
-3. Click **CHECK ALL** (or press F6). It analyses the model once, runs every design the model has and lists what passes, what fails
-   and what is not covered. Click a line to go to the part.
-4. **ANALYZE** (F5) runs the analysis alone and shows the **Load Path**. Pick a case or combination in the **Load** dropdown.
-5. Click a member to inspect it, then **Trace down** / **Trace up**. Keys 1–7 switch modes; **Dashboard** is at the top.
+2. **Model**: change the sizes in the panel on the left and generate the model, or draw it: pick เสา, คาน, ค้ำยัน or โครงถัก, choose
+   the material and size above the 3D view, then drag a line or click point to point. พื้น and ผนัง are drawn as rectangles.
+3. **Loads**: add wind (DPT 1311-50), seismic (DPT 1301/1302-61), crane or solar loads, and loads of your own on the members selected.
+4. **ตรวจทั้งหมด** (Check all, F6) analyses the model once, runs every design the model has and lists what passes, what fails and
+   what is not covered. Click a line to go to the part. **วิเคราะห์** (Analyze, F5) runs the analysis alone and shows the load path.
+5. Click a member to see its size, forces and checks in the panel on the right, then trace its load up or down.
+6. **Documents**: calculation report, A3 drawings, quantities and cost, foundation loads.
+
+`Ctrl+K` finds any command by its name in Thai or English. Keys 1 to 9 change what the 3D view shows.
 
 ### Troubleshooting
 - `python` not found on Windows: reinstall Python with "Add to PATH" ticked, or use `py` instead of `python`.
-- Red dot at the top right / "Solver backend not reachable": the terminal running the server was closed or failed — re-run the script and read the error.
+- Red dot at the bottom right / "Solver backend not reachable": the terminal running the server was closed or failed — re-run the script and read the error.
 - Port 8000 busy: change `--port 8000` to e.g. `--port 8010` and open that address.
 
 ### Development (hot reload)
@@ -69,17 +79,17 @@ Run the solver tests: `cd backend && python -m pytest -q`. Run the drawing tests
 
 | Where | What it does | Details |
 |---|---|---|
-| Start screen | New model by type, open, recover the autosaved work. Undo / redo: Ctrl+Z, Ctrl+Y | `components/StartDialog.tsx`, `lib/workflow.ts` |
-| Drawing toolbar above the 3D view (แถบเครื่องมือวาด) | Lines become columns, beams, braces or truss members of the chosen material and size, joined to what they meet; or sketch lines first and convert them later. Rectangles become slabs, concrete walls (with design of bars and footings), or masonry walls (a load on the beam below). "วาดเอง" on the start screen gives an empty grid | [conventions.md](docs/conventions.md#drawing-members-frontendsrclibdrawts-drawstorets-threedrawlayertsx-componentsdrawbartsx) |
-| **CHECK ALL** (F6) | One run of analysis, steel, RC beams and columns, footings, slabs, stairs, RC walls and the footings under them, deflection and drift, seismic rules and seismic details, and base plates, truss joints and piles once their data are entered. A part without a design is shown as not covered, never as passed | `check_all.py` |
-| Tools → Purlin design (แปเหล็กตัวซี) | Lightest C-lip purlin for dead, live and wind load with sag rods, AISI S100-16 | [purlin.md](docs/tools/purlin.md) |
-| Tools → RC retaining wall (กำแพงกันดิน) | Cantilever wall: stability, soil pressure, stem, heel, toe and key with bars and drawing | [retaining-wall.md](docs/tools/retaining-wall.md) |
-| Tools → Overhead crane (เครนโรงงาน) | Runway beam, column loads, and crane load cases written to a warehouse model | [crane.md](docs/tools/crane.md) |
-| Tools → Solar panels on this roof (ติดโซลาร์) | Every member before and after the panels, and the largest panel load the roof takes | [solar.md](docs/tools/solar.md) |
-| Loads → Seismic loads (แรงแผ่นดินไหว) | DPT 1301/1302-61 equivalent static method: Ss and S1 of 816 districts, the ten Bangkok basin zones, and the system, drift, torsion and P-Delta rules | [seismic.md](docs/tools/seismic.md) |
-| RC reinforcement and details → Seismic details (เหล็กต้านแผ่นดินไหว) | Hoops of beams and columns, beam-column joints, strong column and special walls with boundary elements to DPT 1301/1302-61 chapter 5.2, on the drawings, schedules and reports | [seismic-detailing.md](docs/tools/seismic-detailing.md) |
-| Export → Foundation loads table (ตารางน้ำหนักลงฐานราก) | Service and factored loads per column, number of piles from your safe load, Excel | `column_loads.py` |
-| Export → Quantities and cost | Concrete, formwork and bars of the RC work in a Thai BOQ | [rc-boq.md](docs/tools/rc-boq.md) |
+| Start screen | New model by type, open, recover the autosaved work. Undo / redo: Ctrl+Z, Ctrl+Y | `components/Home.tsx`, `lib/workflow.ts` |
+| Model → เสา คาน พื้น ผนัง ค้ำยัน โครงถัก เส้นร่าง (drawing tools) | Lines become columns, beams, braces or truss members of the chosen material and size, joined to what they meet; or sketch lines first and convert them later. Rectangles become slabs, concrete walls (with design of bars and footings), or masonry walls (a load on the beam below). "วาดเอง" on the start screen gives an empty grid | [conventions.md](docs/conventions.md#drawing-members-frontendsrclibdrawts-drawstorets-threedrawlayertsx-componentsdrawbartsx) |
+| **ตรวจทั้งหมด** (Check all, F6) | One run of analysis, steel, RC beams and columns, footings, slabs, stairs, RC walls and the footings under them, deflection and drift, seismic rules and seismic details, and base plates, truss joints and piles once their data are entered. A part without a design is shown as not covered, never as passed | `check_all.py` |
+| Design → Purlins (แปตัวซี) | Lightest C-lip purlin for dead, live and wind load with sag rods, AISI S100-16 | [purlin.md](docs/tools/purlin.md) |
+| Design → Retaining (กำแพงกันดิน) | Cantilever wall: stability, soil pressure, stem, heel, toe and key with bars and drawing | [retaining-wall.md](docs/tools/retaining-wall.md) |
+| Loads → Crane runway (คานรางเครน) | Runway beam, column loads, and crane load cases written to a warehouse model | [crane.md](docs/tools/crane.md) |
+| Loads → Solar panels (โซลาร์บนหลังคา) | Every member before and after the panels, and the largest panel load the roof takes | [solar.md](docs/tools/solar.md) |
+| Loads → Seismic (แรงแผ่นดินไหว) | DPT 1301/1302-61 equivalent static method: Ss and S1 of 816 districts, the ten Bangkok basin zones, and the system, drift, torsion and P-Delta rules | [seismic.md](docs/tools/seismic.md) |
+| Design → Seismic bars (เหล็กแผ่นดินไหว) | Hoops of beams and columns, beam-column joints, strong column and special walls with boundary elements to DPT 1301/1302-61 chapter 5.2, on the drawings, schedules and reports | [seismic-detailing.md](docs/tools/seismic-detailing.md) |
+| Documents → Base loads (น้ำหนักลงฐาน) | Service and factored loads per column, number of piles from your safe load, Excel | `column_loads.py` |
+| Documents → BOQ (ราคา BOQ) | Concrete, formwork and bars of the RC work in a Thai BOQ | [rc-boq.md](docs/tools/rc-boq.md) |
 
 Each tool prints a Thai calculation sheet or an Excel file, and lists what it assumes and what it does not check.
 
@@ -171,14 +181,14 @@ Each tool prints a Thai calculation sheet or an Excel file, and lists what it as
     truss depth on that line; deeper puts the bottom chord below the roof trusses). Its sections (LTC chords, LTW
     webs) are starting values: run Design or Suggest sizes.
 - **Grid dimensions in the 3D view**: the distance between neighbouring grid lines, plus the overall length.
-  The **Dims** button switches them on and off. The **Text size** slider (60–300%) scales the dimension text and
+  The eye button beside the 3D view switches them on and off, and has the slider for the size of the dimension text and
   the grid names. A dimension chain seen end-on in an elevation is hidden.
 - **Lattice roofs** (new *Lattice roof* type):
   - Single-layer tube **barrel vault**: braced, cross-braced or ribbed.
   - Spherical **dome**: Schwedler, lamella or ribbed.
   - Joints are rigid and the roof is pinned along the springing line.
   - The app warns that buckling and snap-through are not checked.
-- **Generate panel**: picture buttons for every truss, warehouse roof, vault and dome pattern, plus a live preview (one request at a time, always for the newest values).
+- **Form in the left panel**: picture buttons for every truss, warehouse roof, vault and dome pattern, plus a live preview (one request at a time, always for the newest values).
 - **Verification**:
   - Member forces of every truss type, with and without depth at the supports, are compared against an independent
     2D bar solver.
@@ -190,7 +200,7 @@ Each tool prints a Thai calculation sheet or an Excel file, and lists what it as
 
 ## Stability: buckling and P-Delta
 
-Open the **Stability** mode (key `8`, or *Analyze → Stability*), pick a load case or combination in the top bar, then:
+Open **Stability** (key `8`, or *Analysis → Stability*), pick a load case or combination in the left panel, then:
 
 - **Buckling**: elastic critical load factors α<sub>cr</sub> and animated mode shapes.
   - Linear eigenvalue buckling: (K + α K<sub>G</sub>) φ = 0, with the axial forces from a linear analysis of the chosen load.
@@ -295,7 +305,7 @@ The sections a generator gives are **starting sizes, not designed sizes**. You c
 
 ## Quantities and cost (BOQ)
 
-**Export → Quantities and cost (BOQ, Excel)…** (`structural/boq.py`, `POST /api/boq`, `POST /api/boq/xlsx`).
+**เอกสาร > ราคา BOQ** (Documents > BOQ, cost) (`structural/boq.py`, `POST /api/boq`, `POST /api/boq/xlsx`).
 
 - **Steel:** mass per section = total centre-line length × kg/m. The kg/m is the supplier table's value for a
   standard size, otherwise area × density. Also shown by size family and by member type (columns, rafters, purlins…).
@@ -394,17 +404,17 @@ follows ACI 318-95 strength design; the equations use kgf, cm and ksc as in Thai
 
 ## Reports, project files and DXF import
 
-- **Project files** (*File → Save project*, `Ctrl+S`): a `.sproj` file holds the model and your settings (display units,
+- **Project files** (save button at the top left, `Ctrl+S`): a `.sproj` file holds the model and your settings (display units,
   steel code, RC bar grades and cover, report engineer / project). Results are not stored: run the analysis again after
-  *File → Open project*, which also opens a plain model `.json`.
-- **DXF import** (*File → Import DXF wireframe*): reads LINE, LWPOLYLINE and POLYLINE entities of an ASCII DXF drawn in
+  opening the project (folder button, `Ctrl+O`), which also opens a plain model `.json`.
+- **DXF import** (*Model → Import DXF*): reads LINE, LWPOLYLINE and POLYLINE entities of an ASCII DXF drawn in
   3D (or as an X-Z elevation) with Z up. Units from the file header or chosen by you; end points closer than the merge
   tolerance become one node; a member is split where another member ends on it, and (optionally) where two members
   truly intersect in 3D. Layer names with COL / BEAM / BRAC / TRUSS set the member type, otherwise the direction does.
   Sections, supports (at the lowest nodes) and the self-weight load case are **defaults** and are labelled as such:
   replace them with the project values. Blocks, arcs, text and binary DXF / DWG are not imported, and the import says
   what it skipped. Members not connected to a supported part are listed.
-- **PDF calculation report** (*Export → PDF calculation report*): the server re-runs the analysis and the chosen
+- **PDF calculation report** (*Documents → Report*): the server re-runs the analysis and the chosen
   designs from the current model and writes a PDF: model data, loads and combinations, solver log, equilibrium check,
   reactions, extreme internal forces per load, a member force envelope, optional elastic buckling factors, steel and
   RC design tables with the check details of the most utilised members, the notes and the limitations. Every section is
@@ -413,7 +423,7 @@ follows ACI 318-95 strength design; the equations use kgf, cm and ksc as in Thai
   report uses the bundled Sarabun font (SIL Open Font License, `backend/structural/fonts/`) with HarfBuzz text shaping
   (`uharfbuzz`) so tone marks sit correctly; headings, tables, check names and the limitations are in Thai, while
   numbers, clause numbers and the design modules' notes stay as calculated, in English. Dates use the Buddhist era.
-- **Thai calculation sheet** (*Export → PDF calculation report → รายการคำนวณ*): spreadsheet-style pages in Thai, like a
+- **Thai calculation sheet** (*Documents → Report → รายการคำนวณ*): spreadsheet-style pages in Thai, like a
   hand calculation in Excel. Each page has a Project / Owner / Location / Engineer / Date header block, grey numbered
   section bars and rows of "item | symbol | = | value | unit | ✓". Yellow cells are inputs or assumptions, green numbers
   come from the analysis and black numbers are worked out on the page. Units are kg, cm and ksc. Pages:
@@ -427,7 +437,7 @@ follows ACI 318-95 strength design; the equations use kgf, cm and ksc as in Thai
   Long tables continue on the next page. The server re-runs the analysis and designs and returns one HTML file with the
   Sarabun font inside. It opens in a new tab; its Print button saves it as PDF (A4, Background graphics on). Base plates,
   anchor bolts and footings are not in it, because the program does not check them.
-- **Structural drawings** (*Export → Structural drawings, A3 (PDF)…*): an A3 set with a title block, made from the model and the designs:
+- **Structural drawings** (*Documents → Drawings*): an A3 set with a title block, made from the model and the designs:
   foundation plan, floor and roof framing plans, frame elevations, reinforcement details and schedules, at true scale. Parts that fail
   or are not designed are red, are listed on the first sheet and keep the set at PRELIMINARY. Connections, laps and cut-offs are not
   designed, so they are not drawn (see `docs/conventions.md`).
@@ -450,7 +460,9 @@ backend/tests/        benchmark + integration tests
 frontend/src/         React + TypeScript + React Three Fiber
   lib/loadpath.ts     load path from element forces (flows, transfers, tracing)
   three/              merged member mesh, particles, diagrams, overlays
-  components/         toolbar, sidebars, inspector, legend, dashboard
+  components/         TopBar (steps) · Ribbon (buttons of a step) · LeftPanel · Inspector · ViewOverlays · dialogs
+  lib/commands.ts     every command with its name, icon, hint and key; the ribbon, the search (Ctrl+K) and the keys use it
+  lib/lang.ts         tr("ไทย", "English") for the text on the screen; lib/names.ts and lib/checks.ts for names from the server
 docs/conventions.md   units, axes, sign conventions, calculated vs. assumed
 docs/tools/           method, assumptions and limits of each tool
 ```

@@ -2,16 +2,18 @@
  * Shell (slab / wall) results helpers. All values come from the shell FEM
  * (nodal-averaged resultants per panel, local panel axes, SI units).
  */
+import { tp, tr, type Pair } from "./lang";
 import type { Scale } from "./colormap";
 import type { CaseResult, Model, Results, Vec3 } from "./types";
 import type { Kind } from "./units";
 
 export type ShellComp = "vm" | "Mx" | "My" | "Mxy" | "Nx" | "Ny" | "Nxy" | "Qx" | "Qy";
 export const SHELL_COMPS: ShellComp[] = ["vm", "Mx", "My", "Mxy", "Nx", "Ny", "Nxy", "Qx", "Qy"];
-export const SHELL_LABEL: Record<ShellComp, string> = {
-  vm: "von Mises stress σv (max of top/bottom)", Mx: "Moment mx (bottom tension +)", My: "Moment my (bottom tension +)", Mxy: "Twisting moment mxy",
-  Nx: "Membrane force nx (tension +)", Ny: "Membrane force ny (tension +)", Nxy: "Membrane shear nxy", Qx: "Transverse shear vx", Qy: "Transverse shear vy",
+const SHELL_LABEL: Record<ShellComp, Pair> = {
+  vm: ["หน่วยแรง von Mises σv (มากสุดของผิวบน/ล่าง)", "von Mises stress σv (max of top/bottom)"], Mx: ["โมเมนต์ mx (ล่างดึงเป็น +)", "Moment mx (bottom tension +)"], My: ["โมเมนต์ my (ล่างดึงเป็น +)", "Moment my (bottom tension +)"], Mxy: ["โมเมนต์บิด mxy", "Twisting moment mxy"],
+  Nx: ["แรงในระนาบ nx (ดึงเป็น +)", "Membrane force nx (tension +)"], Ny: ["แรงในระนาบ ny (ดึงเป็น +)", "Membrane force ny (tension +)"], Nxy: ["แรงเฉือนในระนาบ nxy", "Membrane shear nxy"], Qx: ["แรงเฉือนทะลุแผ่น vx", "Transverse shear vx"], Qy: ["แรงเฉือนทะลุแผ่น vy", "Transverse shear vy"],
 };
+export const shellLabel = (c: ShellComp) => tp(SHELL_LABEL[c]);
 export const SHELL_KIND: Record<ShellComp, Kind> = {
   vm: "stress", Mx: "momentPerLen", My: "momentPerLen", Mxy: "momentPerLen", Nx: "forcePerLen", Ny: "forcePerLen", Nxy: "forcePerLen", Qx: "forcePerLen", Qy: "forcePerLen",
 };
@@ -45,8 +47,8 @@ export function shellScale(res: CaseResult, results: Results, comp: ShellComp, g
   }
   const signed = comp !== "vm";
   if (signed) { const m = Math.max(-lo, hi); lo = -m; hi = m; }
-  return { min: lo, max: hi, signed, label: SHELL_LABEL[comp], unit: "", kind: SHELL_KIND[comp], transform: "linear",
-    note: "Shell FEM (MITC4), nodal-averaged per panel, local panel axes" };
+  return { min: lo, max: hi, signed, label: shellLabel(comp), unit: "", kind: SHELL_KIND[comp], transform: "linear",
+    note: tr("Shell FEM (MITC4) เฉลี่ยที่จุดต่อของแต่ละแผ่น แกนของแผ่นเอง", "Shell FEM (MITC4), nodal-averaged per panel, local panel axes") };
 }
 
 /** Load flux in a panel (kN/m, global vector) for load travelling along d:

@@ -1,15 +1,13 @@
 <!doctype html>
-<html lang="en">
+<html lang="th">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Structural Analyze</title>
     <script>
-      // before the first paint, so that a light screen does not flash dark (see src/lib/theme.ts)
-      try { document.documentElement.dataset.theme = localStorage.getItem("theme") === "light" ? "light" : "dark"; } catch { /* storage unavailable */ }
+      // before the first paint, so that a light screen does not flash dark (see src/lib/theme.ts and src/lib/lang.ts)
+      try { document.documentElement.dataset.theme = localStorage.getItem("theme") === "light" ? "light" : "dark"; document.documentElement.lang = localStorage.getItem("lang") === "en" ? "en" : "th"; } catch { /* storage unavailable */ }
     </script>
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
   </head>
   <body class="bg-ink-950 text-ink-200">
     <div id="root"></div>

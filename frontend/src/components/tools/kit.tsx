@@ -1,11 +1,14 @@
 import { useState, type ReactNode } from "react";
 import { download } from "../../lib/download";
 import { safeName } from "../../lib/project";
+import { lang, tr } from "../../lib/lang";
 import { useStore } from "../../store";
+import { Icon } from "../icons";
+import { checkName } from "../../lib/checks";
 
 /** Shared pieces of the practical tools' dialogs. */
 export const Field = ({ label, children, hint }: { label: string; children: ReactNode; hint?: string }) => (
-  <label className="block text-ink-400" title={hint}>{label}<div className="mt-0.5">{children}</div></label>
+  <label className="block text-ink-300" title={hint}>{label}<div className="mt-0.5">{children}</div></label>
 );
 
 /** Number input that lets the user clear and retype the value; empty gives null (only where allowNull is set). */
@@ -31,17 +34,18 @@ export const Select = <T extends string>({ value, onChange, options }: { value: 
 );
 
 export const Head = ({ children, tag }: { children: ReactNode; tag?: "INPUT" | "ASSUMED" | "CALCULATED" }) => (
-  <div className="flex items-center justify-between mt-3 mb-1">
-    <span className="font-semibold text-ink-200">{children}</span>
-    {tag && <span className={`tag ${tag === "CALCULATED" ? "bg-emerald-500/15 text-emerald-300" : tag === "ASSUMED" ? "bg-amber-500/15 text-amber-300" : "bg-sky-500/15 text-sky-300"}`}>{tag}</span>}
+  <div className="mb-1.5 mt-4 flex items-center justify-between gap-2 border-t border-ink-800 pt-3 first:mt-0 first:border-t-0 first:pt-0">
+    <span className="text-[13px] font-semibold text-ink-100">{children}</span>
+    {tag && <span className={`tag ${tag === "CALCULATED" ? "bg-emerald-500/15 text-emerald-300" : tag === "ASSUMED" ? "bg-amber-500/15 text-amber-300" : "bg-sky-500/15 text-sky-300"}`}>{tag === "CALCULATED" ? tr("คำนวณจริง", "CALCULATED") : tag === "ASSUMED" ? tr("สมมติ", "ASSUMED") : tr("ค่าที่ใส่", "INPUT")}</span>}
   </div>
 );
 
 export const ErrorBox = ({ children }: { children: ReactNode }) => (
-  <div className="my-2 rounded border border-red-500/40 bg-red-500/10 p-1.5 text-red-200">{children}</div>
+  <div className="my-2 flex items-start gap-2 rounded-md border border-red-500/40 bg-red-500/10 px-3 py-2 text-red-200"><Icon name="alert" size={17} className="mt-px" /><span>{children}</span></div>
 );
-export const Notes = ({ items }: { items: string[] }) => (
-  <ul className="list-disc pl-4 space-y-0.5 text-ink-400 my-2">{items.map((n, k) => <li key={k}>{n}</li>)}</ul>
+/** Notes of the server; `th`: their Thai text where the server has one. */
+export const Notes = ({ items, th }: { items: string[]; th?: string[] }) => (
+  <ul className="my-2 list-disc space-y-0.5 pl-4 text-[12px] leading-snug text-ink-400">{(lang() === "th" && th?.length ? th : items).map((n, k) => <li key={k}>{n}</li>)}</ul>
 );
 
 /** Server check: name, clause, demand and capacity in a display unit, ratio = demand / capacity. */
@@ -50,13 +54,14 @@ export interface ToolCheck { id: string; name: string; clause?: string; demand: 
 export function CheckTable({ checks }: { checks: ToolCheck[] }) {
   const n = (v: number) => Math.abs(v).toLocaleString(undefined, { maximumFractionDigits: Math.abs(v) >= 100 ? 0 : 2 });
   return (
-    <table className="w-full mb-1">
+    <table className="mb-1 w-full">
+      <thead className="text-ink-400"><tr><th className="text-left font-medium">{tr("ข้อที่ตรวจ", "Check")}</th><th className="text-right font-medium">{tr("แรง / กำลัง", "Demand / capacity")}</th><th className="pl-3 text-right font-medium">{tr("อัตราส่วน", "Ratio")}</th></tr></thead>
       <tbody>
         {checks.map((c) => (
           <tr key={c.id} className="border-t border-ink-800">
-            <td className="py-0.5 text-ink-200">{c.name}{c.clause ? <span className="text-ink-400"> [{c.clause}]</span> : null}{c.where ? <span className="text-ink-400"> · {c.where}</span> : null}</td>
+            <td className="py-1 text-ink-200">{checkName(c.name)}{(c.clause || c.where) && <span className="block text-[11.5px] text-ink-400">{[c.clause, checkName(c.where)].filter(Boolean).join(", ")}</span>}</td>
             <td className="num text-right text-ink-300 whitespace-nowrap pl-2">{n(c.demand)} / {n(c.capacity)} {c.unit}</td>
-            <td className={`num text-right w-14 ${c.ratio > 1 ? "text-red-300" : "text-emerald-300"}`}>{(c.ratio * 100).toFixed(0)}%</td>
+            <td className={`num w-14 text-right font-semibold ${c.ratio > 1 ? "text-red-300" : c.ratio > 0.9 ? "text-amber-300" : "text-emerald-300"}`}>{c.ratio.toFixed(2)}</td>
           </tr>
         ))}
       </tbody>

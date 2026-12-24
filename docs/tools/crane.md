@@ -1,6 +1,6 @@
 # Overhead crane: runway beam and column loads (เครนโรงงาน)
 
-**Tools → Overhead crane runway and column loads** (`backend/structural/crane.py`, `POST /api/tools/crane`,
+**Loads → Crane runway (คานรางเครน)** (`backend/structural/crane.py`, `POST /api/tools/crane`,
 `/api/tools/crane/sheet`, `/api/tools/crane/apply`). Top running bridge crane, simply supported runway beams of H or I section.
 
 ## Loads

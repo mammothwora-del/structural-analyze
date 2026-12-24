@@ -1,3 +1,4 @@
+import { tr } from "../lib/lang";
 import { useThree } from "@react-three/fiber";
 import { useRef, useState } from "react";
 import * as THREE from "three";
@@ -64,9 +65,9 @@ export function BoxSelectOverlay() {
         <div className={`absolute border ${crossing ? "border-dashed border-emerald-300 bg-emerald-300/10" : "border-sky-300 bg-sky-300/10"}`}
           style={{ left: Math.min(box.x0, box.x1), top: Math.min(box.y0, box.y1), width: Math.abs(box.x1 - box.x0), height: Math.abs(box.y1 - box.y0) }} />
       )}
-      <div className="absolute z-[15] left-1/2 -translate-x-1/2 bottom-3 rounded-md border border-sky-500/40 bg-ink-900/90 px-3 py-1.5 text-[11px] text-ink-200 pointer-events-auto">
-        <b className="text-sky-300">Box select</b>: drag left → right for members fully inside, right → left for members touched. Shift adds to the selection.
-        <button className="ml-2 btn !py-0" onClick={() => set({ boxSelect: false })}>Done (B)</button>
+      <div className="absolute z-[15] left-1/2 -translate-x-1/2 bottom-3 rounded-md border border-sky-500/40 bg-ink-900/90 px-3 py-1.5 text-[12px] text-ink-200 pointer-events-auto">
+        {tr("ลากกรอบเลือกชิ้นส่วน: ซ้ายไปขวาเลือกเฉพาะชิ้นที่อยู่ในกรอบทั้งชิ้น ขวาไปซ้ายเลือกทุกชิ้นที่กรอบแตะ กด Shift เพื่อเพิ่มจากที่เลือกไว้", "Drag a box: left to right for members fully inside, right to left for members touched. Shift adds to the selection.")}
+        <button className="ml-2 btn !py-0" onClick={() => set({ boxSelect: false })}>{tr("เลิกลากกรอบ", "Stop")}</button>
       </div>
     </div>
   );

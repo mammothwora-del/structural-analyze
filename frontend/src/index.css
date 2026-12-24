@@ -3,16 +3,42 @@
 @tailwind utilities;
 
 html, body, #root { height: 100%; margin: 0; overflow: hidden; }
-body { font-family: Inter, system-ui, sans-serif; font-size: 13px; }
-::-webkit-scrollbar { width: 8px; height: 8px; }
-::-webkit-scrollbar-thumb { background: rgb(var(--ink-700)); border-radius: 4px; }
+body { font-family: theme("fontFamily.sans"); font-size: 13px; line-height: 1.5; }
+::-webkit-scrollbar { width: 9px; height: 9px; }
+::-webkit-scrollbar-thumb { background: rgb(var(--ink-700)); border-radius: 5px; border: 2px solid transparent; background-clip: padding-box; }
+::-webkit-scrollbar-thumb:hover { background-color: rgb(var(--ink-600)); }
 ::-webkit-scrollbar-track { background: transparent; }
-.panel-title { @apply text-[11px] font-semibold uppercase tracking-wider text-ink-400; }
-.btn { @apply px-2.5 py-1 rounded border border-ink-700 bg-ink-800 hover:bg-ink-700 text-ink-200 text-xs transition-colors disabled:opacity-40; }
-.btn-primary { @apply px-3 py-1.5 rounded bg-accent text-ink-950 font-semibold text-xs hover:brightness-110 disabled:opacity-40; }
-.input { @apply bg-ink-900 border border-ink-700 rounded px-1.5 py-0.5 text-xs text-ink-200 w-full focus:outline-none focus:border-accent; }
-.tag { @apply text-[10px] px-1.5 py-0.5 rounded font-semibold; }
-.num { @apply font-mono tabular-nums; }
+@layer base {
+  :focus-visible { outline: 2px solid rgb(var(--accent)); outline-offset: 1px; }
+  canvas:focus-visible { outline: none; }
+}
+
+@layer components {
+  .panel-title { @apply text-[12.5px] font-semibold text-ink-200; }
+  .btn { @apply px-2.5 py-1 rounded-[5px] border border-ink-700 bg-ink-800 hover:bg-ink-700 text-ink-200 text-[12.5px] transition-colors disabled:opacity-40 disabled:hover:bg-ink-800; }
+  .btn-primary { @apply px-3 py-1.5 rounded-[5px] bg-accent text-ink-950 font-semibold text-[13px] hover:brightness-110 transition-[filter] disabled:opacity-40 disabled:hover:brightness-100; }
+  /* buttons at the foot of a dialog: always in sight, whatever the length of the form (the dialog body has py-4) */
+  .dialog-foot { @apply sticky -bottom-4 z-10 -mb-4 mt-3 flex gap-2 border-t border-ink-800 bg-ink-900 py-3; }
+  .input { @apply h-[31px] bg-ink-900 border border-ink-700 rounded-[5px] px-2 py-1 text-[12.5px] text-ink-200 w-full hover:border-ink-600 focus:outline-none focus:border-accent disabled:opacity-50; }
+  .tag { @apply text-[11px] px-1.5 py-px rounded font-semibold whitespace-nowrap; }
+  .num { @apply tabular-nums; }
+}
+
+/* Icons: structure in the colour of the text, action (load, force, bars, movement) in the orange of the loads.
+   On a coloured button both take the colour of its text. */
+.icon-action { stroke: rgb(var(--action)); }
+circle.icon-action { fill: rgb(var(--action)); stroke: none; }
+.bg-accent .icon-action { stroke: currentColor; }
+.bg-accent circle.icon-action { fill: currentColor; stroke: none; }
+:disabled .icon-action { stroke: currentColor; }
+:disabled circle.icon-action { fill: currentColor; stroke: none; }
+
+@keyframes notice { from { opacity: 0; transform: translateY(8px); } }
+.notice { animation: notice 0.18s ease-out; }
+@keyframes busy { from { background-position: 0 0; } to { background-position: 28px 0; } }
+.busy-line { background: repeating-linear-gradient(90deg, rgb(var(--accent)) 0 14px, rgb(var(--accent) / 0.25) 14px 28px); animation: busy 0.7s linear infinite; }
+@media (prefers-reduced-motion: reduce) { .notice, .busy-line { animation: none; } }
+
 /* 3D view background */
 .viewport-bg { background: radial-gradient(ellipse at center, #16202b 0%, #0b0f14 75%); }
 :root[data-theme="light"] .viewport-bg { background: radial-gradient(ellipse at center, #ffffff 0%, #e6edf4 90%); }

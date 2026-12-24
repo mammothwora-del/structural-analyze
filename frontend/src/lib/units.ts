@@ -7,6 +7,7 @@
  *               tf, kgf, m, mm, tf·m, ksc (kgf/cm²), kgf/m², tf/m², kgf/m
  *  - Imperial : kip, ft, in, kip·ft, ksi, psf, ksf, kip/ft
  */
+import type { Pair } from "./lang";
 export type UnitSystem = "SI" | "MKS" | "IMP";
 export type Kind =
   | "force" | "moment" | "stress" | "areaLoad" | "soil" | "lineLoad"
@@ -34,7 +35,7 @@ const TABLE: Record<UnitSystem, Record<Kind, [string, number]>> = {
   },
 };
 
-export const SYSTEM_LABEL: Record<UnitSystem, string> = { SI: "SI (kN, m)", MKS: "Metric (tf, kg, ksc)", IMP: "Imperial (kip, ft)" };
+export const SYSTEM_LABEL: Record<UnitSystem, Pair> = { SI: ["SI (kN, m)", "SI (kN, m)"], MKS: ["เมตริก (ตัน, กก., ksc)", "Metric (tf, kg, ksc)"], IMP: ["อังกฤษ (kip, ft)", "Imperial (kip, ft)"] };
 
 /** Note: SI inputs for each kind: force kN, moment kN·m, stress MPa, areaLoad/soil kN/m², lineLoad kN/m,
  *  length m, disp m, dim m, forcePerLen kN/m, momentPerLen kN·m/m, area m², inertia m⁴, density kN/m³, modulus MPa. */
@@ -54,7 +55,7 @@ export function fmtU(sys: UnitSystem, kind: Kind, si: number, d?: number) {
   const v = conv(sys, kind, si);
   if (!isFinite(v)) return "–";
   if (Math.abs(v) >= 1e6) return v.toExponential(2);
-  return v.toFixed(d ?? digits(v));
+  return v.toFixed(d ?? digits(v)).replace(/^-(0(?:\.0+)?)$/, "$1");       // no "-0.00"
 }
 export function withU(sys: UnitSystem, kind: Kind, si: number, d?: number) {
   return `${fmtU(sys, kind, si, d)} ${unit(sys, kind)}`;

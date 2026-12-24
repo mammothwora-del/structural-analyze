@@ -136,7 +136,7 @@ export interface TypicalResult {
   categories: { key: TypicalPart; title: string; title_th: string; items: TypicalItem[] }[];
   excluded: { id: string; kind: string; section: string; status: string; util: number | null; check: string | null; reason: string | null }[];
   not_covered: { part: string; label: string; reason: string }[];
-  errors: string[]; notes: string[]; summary: { n: number; ok: number; fail: number };
+  errors: string[]; notes: string[]; notes_th?: string[]; summary: { n: number; ok: number; fail: number };
 }
 export interface RcDesignResult {
   code: "EIT1008"; code_name: string; combinations: string[]; members: Record<string, RcMember>;
@@ -250,7 +250,7 @@ export interface FootingGroup {
 export interface FootingResult {
   code: string; code_name: string; type: "spread" | "piles"; options: FootingOptions; groups: FootingGroup[];
   footings: { node: string; label: string; flags: { level: string; text: string }[] }[];
-  summary: { ok: number; fail: number; not_covered: number; n: number; n_footings: number; max_util: number | null }; notes: string[];
+  summary: { ok: number; fail: number; not_covered: number; n: number; n_footings: number; max_util: number | null }; notes: string[]; notes_th?: string[];
 }
 
 /** RC slab design (backend slab_design.py). Lengths m (cover, s_min, s_max), bar data cm, cm²/m, moments kN·m/m. */
@@ -275,7 +275,7 @@ export interface SlabResult {
   code: string; code_name: string; options: SlabOptions; fem: boolean; groups: SlabGroup[];
   not_covered: { id: string; label: string; reason: string }[];
   summary: { ok: number; fail: number; not_covered: number; n: number; n_panels: number; n_not_covered: number; max_util: number | null };
-  notes: string[];
+  notes: string[]; notes_th?: string[];
 }
 
 /** RC stair design (backend stair_design.py): flight + half landing strips spanning along the run. */
@@ -297,7 +297,7 @@ export interface StairGroup {
 export interface StairResult {
   code: string; code_name: string; options: StairOptions; fem?: boolean; groups: StairGroup[];
   not_covered: { id: string; label: string; reason: string }[];
-  summary: { ok: number; fail: number; n: number; n_strips: number; n_not_covered: number; max_util: number | null }; notes: string[];
+  summary: { ok: number; fail: number; n: number; n_strips: number; n_not_covered: number; max_util: number | null }; notes: string[]; notes_th?: string[];
 }
 
 /** RC wall design (backend wall_design.py). Lengths m; bar data cm, cm² per metre of wall. */
@@ -315,7 +315,7 @@ export interface WallGroup {
 }
 export interface WallResult {
   code: string; code_name: string; options: WallOptions; groups: WallGroup[]; not_covered: { id: string; label: string; reason: string }[];
-  summary: { ok: number; fail: number; not_covered: number; n: number; n_walls: number; n_not_covered: number; max_util: number | null }; notes: string[];
+  summary: { ok: number; fail: number; not_covered: number; n: number; n_walls: number; n_not_covered: number; max_util: number | null }; notes: string[]; notes_th?: string[];
 }
 
 /** Footings under RC walls (backend wall_footing.py): strips on soil or pile caps along the walls. The other options are those of the footings. */
@@ -335,5 +335,5 @@ export interface WallFootingGroup {
 export interface WallFootingResult {
   code: string; code_name: string; type: "spread" | "piles"; options: WallFootingOptions; groups: WallFootingGroup[];
   not_covered: { id: string; label: string; reason: string }[];
-  summary: { ok: number; fail: number; not_covered: number; n: number; n_footings: number; n_not_covered: number; max_util: number | null }; notes: string[];
+  summary: { ok: number; fail: number; not_covered: number; n: number; n_footings: number; n_not_covered: number; max_util: number | null }; notes: string[]; notes_th?: string[];
 }
