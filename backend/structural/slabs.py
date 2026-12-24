@@ -49,6 +49,39 @@ def slab_mode(slab: dict, lx: float, ly: float) -> str:
     return "two-way" if max(lx, ly) / min(lx, ly) <= 2.0 else "one-way"
 
 
+def members_under(slabs: list, elements: list, xyz: dict):
+    """[(member id, slab id, s0, s1)] of the members that lie in the plane of a slab panel and run inside it, not along
+    an edge; s0..s1 is the part of the member inside the panel. Braces and truss members are left out: they are not
+    meant to carry the slab."""
+    out = []
+    els = [e for e in elements if not e.get("truss") and e.get("type") not in ("brace", "web")]
+    if not els:
+        return out
+    Pi = np.array([xyz[e["i"]] for e in els], dtype=float)
+    D = np.array([xyz[e["j"]] for e in els], dtype=float) - Pi
+    L = np.linalg.norm(D, axis=1)
+    for s in slabs:
+        C = np.array([xyz[c] for c in s["corners"]], dtype=float)
+        n = np.cross(C[2] - C[0], C[3] - C[1])
+        n /= np.linalg.norm(n)
+        flat = (np.abs((Pi - C[0]) @ n) < 1e-6) & (np.abs((Pi + D - C[0]) @ n) < 1e-6)
+        for k in np.where(flat)[0]:
+            lo, hi, inside = 0.0, 1.0, True
+            for a in range(4):                       # clip with the four sides
+                e = C[(a + 1) % 4] - C[a]
+                inw = np.cross(n, e / np.linalg.norm(e))
+                d0, dd = float((Pi[k] - C[a]) @ inw), float(D[k] @ inw)
+                if abs(dd) < 1e-6:
+                    inside &= d0 > 1e-3
+                elif dd > 0:
+                    lo = max(lo, -d0 / dd)
+                else:
+                    hi = min(hi, -d0 / dd)
+            if inside and (hi - lo) * L[k] > 1e-3:
+                out.append((els[k]["id"], s["id"], lo * L[k], hi * L[k]))
+    return out
+
+
 def _area_under(dfn, kinks, lo, hi):
     """Integral of the tributary depth between lo and hi (linear between its kinks)."""
     ss = [lo, *sorted(s for s in kinks if lo < s < hi), hi]
@@ -150,6 +183,11 @@ def distribute(model: dict):
         info[slab["id"]] = {"mode": mode, "area": area, "lx": float(lx), "ly": float(ly),
                             "effective_area": covered_area, "edges": edges,
                             "z": float(np.mean([p[2] for p in c]))}
+    for eid, sid, _, _ in members_under(model.get("slabs", []), elements, xyz):
+        warnings.append({"level": "warning", "code": "beam_not_on_slab", "element": eid,
+                         "message": f"Member {eid} runs under slab {sid}, but this slab model gives the slab load only to the "
+                                    "members along the panel edges: this member gets none of it. Use the FEM slab model, or "
+                                    "divide the slab along the member."})
     return info, warnings
 
 

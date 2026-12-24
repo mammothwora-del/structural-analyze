@@ -32,6 +32,8 @@ export interface Model {
   nodes: Node[]; elements: Element[]; slabs: Slab[]; walls?: Wall[]; supports: Support[];
   load_cases: LoadCase[]; loads: Load[]; combinations: Combination[];
   generator?: Record<string, unknown>;
+  /** lines drawn in the 3D view that are not members yet (not analysed), end points in m */
+  sketch?: { id: string; a: Vec3; b: Vec3 }[];
   notes?: string[];
   wind?: Record<string, unknown>;
   /** connection sizes (INPUT) for the base plate and truss-to-column checks (backend connections.py); lengths m, MPa */
