@@ -27,6 +27,7 @@ from structural.slabs import distribute, expand_area_loads
 from structural.stability import pdelta
 from structural.steel_design import Forces, Params, check_member, free_nodes, steel_design
 from structural.steel_sizing import suggest_sections
+from structural.wall_design import wall_design
 from structural.wind import generate_wind
 
 KGF = 101.971621
@@ -505,11 +506,14 @@ def test_wall_stem_with_a_sloping_back_under_a_slope():
 
 
 def test_check_all_counts_piles_and_walls():
-    """Piles that fail, connections outside the checks and RC walls without a design are rows, never a silent pass."""
+    """Piles that fail, connections outside the checks, RC walls and the footings under them are rows, never a silent pass."""
     m = generate({"standard": "TH", "n_levels": 1, "n_x": 2, "n_y": 1, "mesh_size": 1.5, "walls": "xy"})
     out = check_all(m)
     row = {r["part"]: r for r in out["rows"]}
-    assert row["walls"]["status"] == "not_covered" and row["walls"]["n"] == len(m["walls"]) and out["status"] != "ok"
+    d = wall_design(m)                                                            # the walls have a design now: the row carries its result
+    assert d["summary"]["n_walls"] == len(m["walls"]) and not d["not_covered"]
+    assert (row["walls"]["status"], row["walls"]["n"]) == ("ok", len(d["groups"])) and row["walls"]["max_util"] == pytest.approx(d["summary"]["max_util"])
+    assert row["wall_footings"]["status"] == "not_covered" and "tension" in row["wall_footings"]["not_covered"][0] and out["status"] != "ok"      # no safe pile load, piles in tension
     assert "piles" not in row and any("pile" in t["text"] for t in out["todo"])
     m["connections"] = {"piles": {"n": 4, "safe_load": 5}}
     row = {r["part"]: r for r in check_all(m)["rows"]}
