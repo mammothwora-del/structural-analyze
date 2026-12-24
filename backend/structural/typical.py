@@ -15,7 +15,7 @@ from __future__ import annotations
 
 from collections import OrderedDict
 
-from .member_draw import beam_section, column_section, spacing
+from .member_draw import beam_section, column_section, spacing, tie_text
 from .rc_design import DEFAULTS, GRADES, KGF_PER_KN, NotCovered, design_beam
 
 TITLES = OrderedDict([("footings", ("Footings", "ฐานราก")), ("wall_footings", ("Footings under walls", "ฐานรากใต้ผนัง")),
@@ -152,7 +152,7 @@ def _members(types: list[dict], kind: str) -> list[dict]:
     out = []
     for t in types:
         rb = t["rebar"]
-        tie = f"{rb['tie_bar']} @ {spacing(rb['tie_s'])}"
+        tie = tie_text(rb)
         if kind == "beams":
             main = [f"Top: {rb['top']}", f"Bottom: {rb['bottom']}"] + ([f"Side: {rb['side'].split(' ')[0]} each face"] if rb.get("side") else [])
             fig = beam_section(t)
@@ -199,13 +199,32 @@ NOTES = [
 ]
 
 
-def typical_sheet(model: dict, rc=None, fdn=None, sdn=None, stn=None, errors=(), wln=None, wfn=None) -> dict:
+EQ_NOTES = [
+    NOTES[0],
+    NOTES[1],
+    ("Hoops of beams and columns, joints and special walls follow DPT 1301/1302-61 chapter 5.2 for the level of the seismic system; the checks, and the clauses that are "
+     "not checked, are on the page for seismic details. Two spacings (0.10 / 0.20): within 2h or l0 of the supports / elsewhere. Beam bars are constant along the span; "
+     "bar cut-offs are not designed. Bends are drawn by practice (assumed).",
+     "เหล็กปลอกคานและเสา ข้อต่อ และผนังเหนียวพิเศษ เป็นไปตาม มยผ. 1301/1302-61 บทที่ 5.2 ตามระดับความเหนียวของระบบต้านแผ่นดินไหว ผลตรวจและข้อที่ยังไม่ได้ตรวจดูในหน้ารายละเอียดต้านแผ่นดินไหว "
+     "ระยะสองค่า (0.10 / 0.20) หมายถึงภายใน 2h หรือ l0 จากจุดรองรับ / บริเวณอื่น เหล็กคานใช้เท่ากันตลอดช่วง ยังไม่ได้ออกแบบการตัดเหล็ก การดัดเหล็กเขียนตามแนวปฏิบัติ (สมมติ)"),
+    ("Column crossties are those of the seismic design: they count for shear and confinement and have the size and spacing of the hoops.",
+     "เหล็กยึดขวาง (crosstie) ของเสามาจากการออกแบบต้านแผ่นดินไหว นำมาคิดกำลังเฉือนและการโอบรัด ใช้ขนาดและระยะเท่าเหล็กปลอก"),
+]
+
+
+def types_of(model: dict, ds: dict) -> dict | None:
+    """Beam and column types of a set of designs: those with seismic details where they were designed (ductile.py)."""
+    return (ds.get("eqd") or {}).get("types") or (member_types(model, ds["rc"]) if ds.get("rc") else None)
+
+
+def typical_sheet(model: dict, rc=None, fdn=None, sdn=None, stn=None, errors=(), wln=None, wfn=None, eqd=None) -> dict:
     """Collect the finished designs into categories; ``figs`` of every item are rebar_draw.Fig objects."""
     parts, excluded = {}, []
     if fdn and fdn.get("groups"):
         parts["footings"] = _footings(fdn)
+    eq = bool(eqd and (eqd.get("types") or eqd.get("walls")))
     if rc:
-        mt = member_types(model, rc)
+        mt = types_of(model, {"rc": rc, "eqd": eqd})
         excluded = mt["excluded"]
         parts["columns"], parts["beams"] = _members(mt["columns"], "columns"), _members(mt["beams"], "beams")
     if sdn and sdn.get("groups"):
@@ -227,7 +246,7 @@ def typical_sheet(model: dict, rc=None, fdn=None, sdn=None, stn=None, errors=(),
     return {"code_name": "EIT 1008-38 (strength design, ACI 318-95 based)", "categories": cats, "excluded": excluded,
             "not_covered": not_covered, "errors": list(errors),
             "summary": {"n": len(items), "ok": sum(i["status"] == "ok" for i in items), "fail": sum(i["status"] == "fail" for i in items)},
-            "notes": [n[0] for n in NOTES], "notes_th": [n[1] for n in NOTES]}
+            "notes": [n[0] for n in (EQ_NOTES if eq else NOTES)], "notes_th": [n[1] for n in (EQ_NOTES if eq else NOTES)]}
 
 
 def design_all(model: dict, rc_options: dict | None = None, results: dict | None = None, have: dict | None = None) -> dict:
@@ -243,7 +262,7 @@ def design_all(model: dict, rc_options: dict | None = None, results: dict | None
     mats = {**MATERIALS, **model.get("materials", {})}
     conc = any(mats.get(model["sections"].get(e["section"], {}).get("material", ""), {}).get("kind") == "concrete"
                for e in model["elements"])
-    out: dict = {"rc": None, "fdn": None, "sdn": None, "stn": None, "wln": None, "wfn": None, "errors": [], **(have or {})}
+    out: dict = {"rc": None, "fdn": None, "sdn": None, "stn": None, "wln": None, "wfn": None, "eqd": None, "errors": [], **(have or {})}
 
     def run(key, label, fn):
         if out[key] is not None:
@@ -266,6 +285,12 @@ def design_all(model: dict, rc_options: dict | None = None, results: dict | None
         run("wln", "RC walls", lambda: wall_design(model, None, res))
         if wall_lines(model):
             run("wfn", "Footings under walls", lambda: wall_footing_design(model, None, res, out["wln"]))
+    from .ductile import ductile_design, wanted
+    if (out["rc"] or out["wln"]) and wanted(model):
+        run("eqd", "Seismic details", lambda: ductile_design(model, None, res, out, rc_options))
+    if (out["eqd"] or {}).get("walls") and out["wln"]:                               # the same walls, with their boundary elements
+        eq = {g["name"]: g for g in out["eqd"]["walls"]}
+        out["wln"] = {**out["wln"], "groups": [eq.get(g["name"], g) for g in out["wln"]["groups"]]}
     return out
 
 
@@ -277,7 +302,7 @@ FIG_SIZE = {"footings": (420, 330), "columns": (250, 230), "beams": (250, 230), 
 def typical_details(model: dict, rc_options: dict | None = None, results: dict | None = None) -> dict:
     """The page for the API: figures as SVG strings."""
     ds = design_all(model, rc_options, results)
-    out = typical_sheet(model, ds["rc"], ds["fdn"], ds["sdn"], ds["stn"], ds["errors"], ds["wln"], ds["wfn"])
+    out = typical_sheet(model, ds["rc"], ds["fdn"], ds["sdn"], ds["stn"], ds["errors"], ds["wln"], ds["wfn"], ds["eqd"])
     for c in out["categories"]:
         w, h = FIG_SIZE[c["key"]]
         for it in c["items"]:
@@ -319,4 +344,4 @@ def to_thai(text: str) -> str:
     return text
 
 
-__all__ = ["paper_rows", "to_thai", "typical_details", "typical_sheet", "member_types", "design_all", "NOTES", "TITLES"]
+__all__ = ["paper_rows", "to_thai", "typical_details", "typical_sheet", "member_types", "types_of", "design_all", "NOTES", "TITLES"]

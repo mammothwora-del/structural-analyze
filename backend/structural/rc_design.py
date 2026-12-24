@@ -543,6 +543,11 @@ def design_column(b, h, forces, fc, fy, fyt, opt, Lu):
 
 
 # ---------------------------------------------------------------------------------------------------------------
+def hoop_grade(bar: str, opt: dict) -> str:
+    """Grade of a stirrup, tie or hoop: round bars have the grade of the ties; deformed ones that of the main bars, unless the ties are deformed too."""
+    return opt["tie_grade"] if bar.startswith("RB") or opt["tie_grade"].startswith("SD") else opt["main_grade"]
+
+
 def _c(cid, name, clause, demand, capacity, unit, extra=None, ratio=None, combo=None):
     if unit == "ratio_raw":
         unit, r = "ratio", demand / capacity

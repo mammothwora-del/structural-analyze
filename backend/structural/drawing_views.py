@@ -120,7 +120,7 @@ class Ctx:
         marks = {}
         for t in (types or {}).get("beams", []) + (types or {}).get("columns", []):
             for m in t["members"]:
-                marks[m] = (t["name"], False, "")
+                marks[m] = (t["name"], t["status"] == "fail", ng_text(t["util"]) if t["status"] == "fail" else "")
         for x in (types or {}).get("excluded", []):
             marks[x["id"]] = (x["section"], True, ng_text(x["util"]) if x["status"] == "fail" and x["util"] else "NOT COVERED")
         self.members = []

@@ -26,9 +26,10 @@ import numpy as np
 from fastapi import APIRouter
 
 from .detailing import _along, beam_lines, split_set
+from .footing_design import ld_straight
 from .member_draw import crossties, spacing
 from .rc_design import (BARS, DEFAULTS as RC_DEFAULTS, EPS_CU, ES, GRADES, KGF_PER_KN, PHI_B, PHI_V, NotCovered, bar_positions, beam_capacity,
-                        beta1, column_forces, column_layouts, design_beam, design_column, member_combinations)
+                        beta1, column_forces, column_layouts, design_beam, design_column, hoop_grade, member_combinations)
 from .steel_design import design_combinations
 
 router = APIRouter()
@@ -108,11 +109,6 @@ def _judge(it: dict) -> dict:
     g = it["checks"][0] if it["checks"] else None
     it.update(governing=g, util=g["ratio"] if g else None, status="not_covered" if g is None else "ok" if g["ratio"] <= 1 + 1e-9 else "fail")
     return it
-
-
-def hoop_grade(bar: str, opt: dict) -> str:
-    """Round bars have the grade of the ties; deformed ones that of the main bars, unless the ties are deformed themselves."""
-    return opt["tie_grade"] if bar.startswith("RB") or opt["tie_grade"].startswith("SD") else opt["main_grade"]
 
 
 def floor_s(s: float) -> float:
@@ -563,7 +559,7 @@ class Frame:
                 s1, s2 = (s1, max(s2, s1)) if fits else (self.o["s_min"] * 100, self.o["s_min"] * 100)
                 zone = max(2 * h, 0.0)
                 hoop = {"bar": bar, "grade": hoop_grade(bar, self.rc), "legs": legs, "s": s1 / 100, "zone": zone / 100, "first": min(0.05, s1 / 100), "s_mid": s2 / 100, "y": self._leg_y(rb, legs, t),
-                        "rule": "2h", "ok": bool(fits)}
+                        "rule": "2h", "ok": bool(fits), "lap_s": min(floor_s(min(d / 4, 10.0)), s2) / 100 if special else None}
                 ch.append(_chk("hoop_s", "Hoop spacing within 2h of the supports", "ระยะเหล็กปลอกภายใน 2h จากขอบจุดรองรับ", "5.2.8.3.2" if special else "5.2.7.3.2", s1, lim["limit"], "cm",
                                {"d/4 (cm)": lim["d/4"], "8 db (cm)": lim["8 db"], "24 dh (cm)": lim["24 dh"], "limit (cm)": 30.0}))
                 ch.append(_chk("tie_s", "Stirrup spacing elsewhere", "ระยะเหล็กปลอกบริเวณอื่น", "5.2.8.3.4" if special else "5.2.7.3.3", s2, d / 2, "cm"))
@@ -607,7 +603,7 @@ class Frame:
                 rb["stirrups"] = f"{bar} @ {spacing(hoop['s'])} m within {hoop['zone']:.2f} m of the supports, @ {spacing(hoop['s_mid'])} m elsewhere, {legs} legs" + (" (closed)" if rb.get("torsion") else "")
             t["util"] = t["checks"][0]["ratio"]
             it = _judge({"checks": ch})
-            t["ductile"] = {"level": lv, **it, "Mn": [sag / KM, hog / KM], "lines": None}
+            t["ductile"] = {"level": lv, **it, "Mn": [sag / KM, hog / KM], "n_spans": len(spans[n])}
 
     @staticmethod
     def _across(col, s, t) -> float:
@@ -862,7 +858,7 @@ class Frame:
                 s1, s2 = q["s"], q["s_mid"]
                 first = min(5.0, s1 / 2)
                 hoop = {"bar": q["tie"], "grade": hoop_grade(q["tie"], self.rc), "s": s1 / 100, "s_mid": s2 / 100, "zone": l0 / 100, "first": first / 100, "full": self.full.get(n) or ("ordinary frame" if full else None),
-                        "cross": [[round(v, 4) for v in q["ys"]], [round(v, 4) for v in q["zs"]]], "legs": [q["legs"]["z"], q["legs"]["y"]], "ok": fits, "lap_s": s1 / 100 if strict else s2 / 100, "rule": "l0"}
+                        "cross": [[round(v, 4) for v in q["ys"]], [round(v, 4) for v in q["zs"]]], "legs": [q["legs"]["z"], q["legs"]["y"]], "ok": fits, "lap_s": s1 / 100 if strict else s2 / 100, "lap": 1.3 * ld_straight(bar, fc, self.fy) / 100, "rule": "l0"}
                 lim = q["lim"]
                 if lv != "ordinary":
                     ch.append(_chk("hoop_s", "Hoop spacing within l0 of the joints", "ระยะเหล็กปลอกภายใน l0", "5.2.9.4.2" if strict else "5.2.7.4.1", s1, lim["s"], "cm", {f"{k} (cm)": v for k, v in lim["limits"].items()}))
@@ -897,7 +893,7 @@ class Frame:
                 ch.append(_chk("short", "Slender enough: no shear rule of 5.2.6 (ข)", "เสาไม่สั้น (ความสูงช่องว่างต่อด้านยาว > 5) ไม่ต้องใช้ข้อ 5.2.6 (ข)", "5.2.6 (ข)", 5.0, min(s["Hc"] for s in sts) / max(t["b"], t["h"]), ""))
             if changed:
                 self._recheck(t)
-            t["ductile"] = {"level": lv, **_judge({"checks": ch}), "more_bars": rb["bars0"] if rb["bars"] != rb["bars0"] else None}
+            t["ductile"] = {"level": lv, **_judge({"checks": ch}), "Hc": max(s["Hc"] for s in sts), "more_bars": rb["bars0"] if rb["bars"] != rb["bars0"] else None}
 
     def _recheck(self, t):
         worst = self._pm(t, t["rebar"]["tie_bar"])
@@ -1219,6 +1215,8 @@ def _notes(lv, opt, frame) -> tuple[list[str], list[str]]:
             "เหล็กคานใช้เท่ากันตลอดช่วงของแต่ละแบบ แรงเฉือนออกแบบคิดจากกำลังดัดของเหล็กที่ใส่จริงที่ปลายทั้งสอง รวมกับแรงเฉือนจากน้ำหนักบรรทุกในชุดแรงแผ่นดินไหว")
         add("Hoops: 135-degree hooks, 6 db and at least 75 mm (5.2.7.6). The hoops of the column ends go on through the joint.",
             "เหล็กปลอก: ของอ 135 องศา ยาว 6 db และไม่น้อยกว่า 75 มม. (ข้อ 5.2.7.6) เหล็กปลอกที่ปลายเสาใส่ต่อเนื่องผ่านข้อต่อ")
+        add("Inner legs of beam hoops go around main bars. Where a leg meets no main bar at the top or bottom, add a DB12 hanger bar there (practice, not in the bar quantities).",
+            "ขาในของเหล็กปลอกคานต้องเกี่ยวเหล็กแกน ตำแหน่งที่ไม่มีเหล็กแกนด้านบนหรือล่างให้เสริมเหล็กยึด DB12 (แนวปฏิบัติ ไม่ได้นับในปริมาณเหล็ก)")
         add("Crossties of columns count for shear and confinement; they have the size and spacing of the hoops.", "เหล็กยึดขวางของเสานำมาคิดกำลังเฉือนและการโอบรัด ใช้ขนาดและระยะเท่าเหล็กปลอก")
     if lv["frame"] == "intermediate":
         add("Shear of beams and columns: the smaller of the shear from the strengths at both ends (5.2.7.2.1) and the shear with the seismic force doubled (5.2.7.2.2), never below the analysis.",

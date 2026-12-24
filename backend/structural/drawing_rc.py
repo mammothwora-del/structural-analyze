@@ -13,8 +13,8 @@ import numpy as np
 from .detailing import (FIRST_STIRRUP, TOP_CAST, _along, beam_lines, column_stacks, lengths, split_set, tie_hook, up)
 from .drawing_sheet import AREA, BLUE, Cell, GREY, INK, MM, RED, Rec, Sheet, fit_scale, matrix, pack, panel, table, text_width
 from .drawing_views import NG_FILL, natural, size_text
-from .member_draw import TIE, beam_section, column_section, spacing
-from .rc_design import BARS, GRADES
+from .member_draw import TIE, beam_section, column_section, hoop_run, spacing, tie_text
+from .rc_design import BARS, GRADES, hoop_grade
 from .rc_quantities import count
 from .rebar_draw import BAR
 
@@ -84,8 +84,8 @@ def _hooks() -> Rec:
     return R
 
 
-def _typical_beam() -> Rec:
-    """Bar arrangement of a continuous beam, not to scale."""
+def _typical_beam(quake=False) -> Rec:
+    """Bar arrangement of a continuous beam, not to scale. ``quake``: hoops closer within 2h of the supports, no laps there (DPT 5.2.7.3, 5.2.8)."""
     R = Rec()
     X, wc, h, c = (0.0, 76.0, 152.0), 9.0, 17.0, 2.2
     for k, x in enumerate(X):
@@ -102,8 +102,11 @@ def _typical_beam() -> Rec:
             R.line(a, 0, b, 0, w=0.3)
             R.line(a, -h, b, -h, w=0.3)
             n = 17
-            for i in range(n):
-                xs = a + 1.6 + (b - a - 3.2) * i / (n - 1)
+            xt = [a + 1.6 + (b - a - 3.2) * i / (n - 1) for i in range(n)]
+            if quake:
+                xt = [a + 1.4 + 1.9 * i for i in range(9)] + [b - 1.4 - 1.9 * i for i in range(9)]
+                xt += [a + 16.6 + (b - a - 33.2) * i / 8 for i in range(1, 8)]
+            for xs in xt:
                 R.line(xs, -c + 0.5, xs, -h + c - 0.5, w=0.18, color=TIE)
     xa, xb = X[0] - wc / 2 + c, X[2] + wc / 2 - c
     m1, m2 = (X[0] + X[1]) / 2, (X[1] + X[2]) / 2
@@ -111,13 +114,20 @@ def _typical_beam() -> Rec:
     R.poly([(xa, -c - 7), (xa, -c), (m1 + 7, -c)], **bar)
     R.poly([(m1 - 7, -c - 1.1), (m2 + 7, -c - 1.1)], **bar)
     R.poly([(m2 - 7, -c), (xb, -c), (xb, -c - 7)], **bar)
-    R.poly([(xa + 1.2, -h + c + 7), (xa + 1.2, -h + c), (X[1] + 7, -h + c)], **bar)
-    R.poly([(X[1] - 7, -h + c + 1.1), (xb - 1.2, -h + c + 1.1), (xb - 1.2, -h + c + 7)], **bar)
+    lb = X[1] - wc / 2 - 17 - 7 if quake else X[1]                                        # middle of the bottom lap
+    R.poly([(xa + 1.2, -h + c + 7), (xa + 1.2, -h + c), (lb + 7, -h + c)], **bar)
+    R.poly([(lb - 7, -h + c + 1.1), (xb - 1.2, -h + c + 1.1), (xb - 1.2, -h + c + 7)], **bar)
     R.dim(m1 - 7, 3.0, m1 + 7, 3.0, "Ls (TOP)")
     R.dim(m2 - 7, 3.0, m2 + 7, 3.0, "Ls (TOP)")
-    R.dim(X[1] - 7, -h - 3.6, X[1] + 7, -h - 3.6, "Ls")
+    R.dim(lb - 7, -h - 3.6, lb + 7, -h - 3.6, "Ls")
     for a, b in ((X[0] + wc / 2, X[1] - wc / 2), (X[1] + wc / 2, X[2] - wc / 2)):
         t = (b - a) / 3
+        if quake:
+            for u, v, s in ((a, a + 17, "2h"), (a + 17, b - 17, "LAPS HERE (TOP, BOTTOM)"), (b - 17, b, "2h")):
+                R.dim(u, 8.6, v, 8.6, s)
+            for u, v, s in ((a, a + 17, "HOOPS s1"), (a + 17, b - 17, "s2"), (b - 17, b, "HOOPS s1")):
+                R.dim(u, -h - 9.4, v, -h - 9.4, s, color=TIE)
+            continue
         R.dim(a, 8.6, a + t, 8.6, "Ln / 3")
         R.dim(a + t, 8.6, a + 2 * t, 8.6, "TOP LAPS HERE")
         R.dim(a + 2 * t, 8.6, b, 8.6, "Ln / 3")
@@ -127,12 +137,12 @@ def _typical_beam() -> Rec:
         R.text((a + b) / 2, -h - 10.2, "BOTTOM LAPS AT THE SUPPORTS", 5.2, color=BLUE)
     R.dim(xa, -h - 14.6, X[0] + wc / 2, -h - 14.6, "Ldh")
     R.dim(X[2] - wc / 2, -h - 14.6, xb, -h - 14.6, "Ldh")
-    R.leader(X[0] + wc / 2 + 0.9, -h / 2, X[0] + 22, -h / 2 - 2, "FIRST STIRRUP AT 50", 5.4, TIE)
+    R.leader(X[0] + wc / 2 + 0.9, -h / 2, X[0] + 22, -h / 2 - 2, "FIRST HOOP AT 50 MAX." if quake else "FIRST STIRRUP AT 50", 5.4, TIE)
     return R
 
 
-def _typical_column() -> Rec:
-    """Bar arrangement of a column from the footing to the top, not to scale."""
+def _typical_column(quake=False) -> Rec:
+    """Bar arrangement of a column from the footing to the top, not to scale. ``quake``: hoops closer over l0 at both ends (DPT 5.2.7.4, 5.2.9.4)."""
     R = Rec()
     w, c = 13.0, 2.2
     y0, y1, y2, hb = 0.0, 64.0, 122.0, 9.0
@@ -151,17 +161,21 @@ def _typical_column() -> Rec:
         R.poly([(s * (xb + 6), -11), (s * xb, -11), (s * xb, m1 + 7)], **bar)
         R.poly([(s * (xb - 1.1), m1 - 7), (s * (xb - 1.1), m2 + 7)], **bar)
         R.poly([(s * xb, m2 - 7), (s * xb, y2 - c), (s * (xb - 4.0), y2 - c)], **bar)
-    y = -7.0
+    y, l0 = -7.0, 13.0
     while y < y2 - c - 1:
         R.line(-xb - 0.6, y, xb + 0.6, y, w=0.18, color=TIE)
-        y += 3.6
+        y += 1.9 if quake and any(a - (hb if a else 7) - 0.5 < y < a + l0 or b - hb - l0 < y < b for a, b in ((y0, y1), (y1, y2))) else 3.6
     R.dim(-22, m1 - 7, -22, m1 + 7, "Ls")
     R.dim(-22, m2 - 7, -22, m2 + 7, "Ls")
-    q = (y1 - hb) / 4
-    R.dim(22, y0, 22, q, "Hn / 4")
-    R.dim(22, q, 22, 3 * q, "LAPS HERE")
-    R.dim(22, 3 * q, 22, y1 - hb, "Hn / 4")
-    R.text(22, -4, "TIES THROUGH", 5.0, "start", color=TIE)
+    q = l0 if quake else (y1 - hb) / 4
+    R.dim(22, y0, 22, q, "l0" if quake else "Hn / 4")
+    R.dim(22, q, 22, y1 - hb - q, "LAPS AT MID-HEIGHT" if quake else "LAPS HERE")
+    R.dim(22, y1 - hb - q, 22, y1 - hb, "l0" if quake else "Hn / 4")
+    if quake:
+        for a, b, s in ((0, q, "HOOPS s1"), (q, y1 - hb - q, "HOOPS s2"), (y1 - hb - q, y1 - hb, "HOOPS s1"), (y1 - hb, y1, "JOINT")):
+            R.dim(28, a, 28, b, s, 5.4, color=TIE)
+        R.text(30, y1 - hb / 2 - 0.9, "HOOPS s1", 5.0, "start", color=TIE)
+    R.text(22, -4, "HOOPS THROUGH" if quake else "TIES THROUGH", 5.0, "start", color=TIE)
     R.text(22, -6.4, "THE JOINTS", 5.0, "start", color=TIE)
     R.line(xb + 0.6, -3.4, 21, -3.4, w=0.13, color=TIE)
     R.text(0, -16.5, "FOOTING", 5.4)
@@ -260,6 +274,25 @@ def _symbols(th: bool) -> Rec:
     return R
 
 
+def _quake_notes(ds, ctx) -> list[tuple[str, str]]:
+    """Notes of the standard sheet for hoops designed to DPT 1301/1302-61 (Thai, English)."""
+    lv = ds["eqd"]["levels"]
+    out = [("เหล็กปลอกคาน เสา และข้อต่อ ออกแบบตาม มยผ. 1301/1302-61 บทที่ 5.2 ระดับ" + (f"{lv['frame_th']}" if lv["frame"] in ("intermediate", "special") else "เสาปลายกำแพงเหนียวพิเศษ") +
+            " ปลายเหล็กปลอกงอ 135 องศา ยาว 6 db และไม่น้อยกว่า 75 มม. ผลตรวจดูแผ่น {@seismic}",
+            "Hoops of beams, columns and joints are designed to DPT 1301/1302-61 chapter 5.2, " + (f"{lv['frame']} level" if lv["frame"] in ("intermediate", "special") else "columns at the ends of special walls") +
+            ". Hoop ends: 135 degrees, 6 db and at least 75 mm. Checks: sheet {@seismic}."),
+           ("ห้ามทาบเหล็กในข้อต่อและภายใน 2h จากขอบจุดรองรับของคาน เสาทาบที่กลางความสูง เหล็กปลอก s1 ใส่ต่อเนื่องผ่านข้อต่อ",
+            "No laps in the joints or within 2h of the beam supports; columns lap at mid-height. The hoops s1 go on through the joints.")]
+    if any((t["rebar"].get("hoop") or {}).get("legs", 2) > 2 for t in ctx.types.get("beams", [])):
+        out.append(("ขาในของเหล็กปลอกคานต้องเกี่ยวเหล็กแกน ตำแหน่งที่ไม่มีเหล็กแกนให้เสริมเหล็กยึด DB12 (แนวปฏิบัติ ไม่ได้นับในตารางปริมาณ)",
+                    "Inner legs of beam hoops go around main bars; where there is none add a DB12 hanger bar (practice, not in the bar quantities)."))
+    laps = sorted({t["rebar"]["hoop"]["lap_s"] for t in ctx.types.get("beams", []) if (t["rebar"].get("hoop") or {}).get("lap_s")})
+    if laps:
+        out.append((f"ตลอดระยะทาบของเหล็กคาน เหล็กปลอกห่างกันไม่เกินค่า LAP ในตารางคาน ({spacing(laps[0])} ม. ขึ้นไป ข้อ 5.2.8.2.3) เหล็กปลอกส่วนนี้ไม่ได้นับในตารางปริมาณ",
+                    f"Over laps of beam bars the hoops are at most at the LAP spacing of the beam schedule ({spacing(laps[0])} m or more, 5.2.8.2.3); these extra hoops are not in the bar quantities."))
+    return out
+
+
 def standard_sheet(ctx, ds, lang="th") -> list[Sheet]:
     """One sheet with covers, hooks, development and lap lengths and the usual bar arrangement."""
     if not (ctx.types.get("beams") or ctx.types.get("columns")):
@@ -268,6 +301,7 @@ def standard_sheet(ctx, ds, lang="th") -> list[Sheet]:
     o = _opts(ds)
     fy, fyt = GRADES[o["main_grade"]], GRADES[o["tie_grade"]]
     fcs = sorted({round(t["fc"]) for k in ("beams", "columns") for t in ctx.types.get(k, [])})
+    qb, qc = (any(t["rebar"].get("hoop") for t in ctx.types.get(k, [])) for k in ("beams", "columns"))                 # hoops of the seismic design
     x0, y0, x1, y1 = AREA
     placed = []
 
@@ -275,8 +309,8 @@ def standard_sheet(ctx, ds, lang="th") -> list[Sheet]:
         placed.append((r, x, top - r.size()[1]))
     lw, rw = 160.0, AW - 160.0 - 4
     at(panel(_hooks(), "HOOKS AND BENDS", lw, 60, "ของอและการดัดปลายเหล็ก"), x0, y1)
-    at(panel(_typical_beam(), "BEAM BARS, USUAL ARRANGEMENT (N.T.S.)", rw, 66, "การจัดเหล็กคานทั่วไป"), x1 - rw, y1)
-    at(panel(_typical_column(), "COLUMN BARS (N.T.S.)", 76, AH - 70, "การจัดเหล็กเสา"), x1 - 76, y1 - 70)
+    at(panel(_typical_beam(qb), "BEAM BARS, SEISMIC HOOPS (N.T.S.)" if qb else "BEAM BARS, USUAL ARRANGEMENT (N.T.S.)", rw, 66, "การจัดเหล็กคานต้านแผ่นดินไหว" if qb else "การจัดเหล็กคานทั่วไป"), x1 - rw, y1)
+    at(panel(_typical_column(qc), "COLUMN BARS (N.T.S.)", 76, AH - 70, "การจัดเหล็กเสา"), x1 - 76, y1 - 70)
     mw = rw - 80
     at(panel(_beam_end(), "BEAM END IN A COLUMN (N.T.S.)", (mw - 4) / 2, 72, ""), x1 - rw, y1 - 70)
     at(panel(_bars_change(), "BARS CHANGE AT A SUPPORT (N.T.S.)", (mw - 4) / 2, 72, ""), x1 - rw + (mw + 4) / 2, y1 - 70)
@@ -295,7 +329,10 @@ def standard_sheet(ctx, ds, lang="th") -> list[Sheet]:
         at(t, x0, top)
         top -= t.size()[1] + 6
     tk = [tie_hook(n) for n in BARS if n in {o["stirrup"]} | {t["rebar"]["tie_bar"] for k in ("beams", "columns") for t in ctx.types.get(k, [])}]
-    tt = table(f"STIRRUPS AND TIES (mm), {o['tie_grade']}", [("Bar", 13), ("D bend", 15), ("Tail 135°", 17)], [[k["bar"], str(k["bend"]), str(k["tail135"])] for k in tk])
+    if qb or qc:
+        tt = table("HOOPS, STIRRUPS, TIES (mm)", [("Bar", 11), ("Grade", 11), ("D bend", 13), ("Tail 135°", 15)], [[k["bar"], hoop_grade(k["bar"], o), str(k["bend"]), str(k["tail135"])] for k in tk])
+    else:
+        tt = table(f"STIRRUPS AND TIES (mm), {o['tie_grade']}", [("Bar", 13), ("D bend", 15), ("Tail 135°", 17)], [[k["bar"], str(k["bend"]), str(k["tail135"])] for k in tk])
     cov = [["คาน เสา" if th else "Beams, columns", f"{float(o['cover']) * 1000:.0f}"]]
     if (ds.get("fdn") or {}).get("groups"):
         cov.append(["ฐานราก (ติดดิน)" if th else "Footings (against soil)", f"{ds['fdn']['groups'][0]['cover'] * 10:.0f}"])
@@ -306,10 +343,12 @@ def standard_sheet(ctx, ds, lang="th") -> list[Sheet]:
     ct = table("CLEAR COVER (mm)  ระยะหุ้ม", [("Part", 36), ("Cover", 13)], cov)
     b0 = next(iter(ctx.types.get("beams") or ctx.types.get("columns")))["rebar"]
     ex = [[str(b0.get("top") or b0.get("bars")).split(" ")[0], "จำนวนเส้น - ขนาด (มม.)" if th else "number of bars - size (mm)"],
-          [f"{b0['tie_bar']} @ {spacing(b0['tie_s'])}", "ขนาด @ ระยะห่าง (ม.)" if th else "size @ spacing (m)"],
+          [tie_text(b0), ("ขนาด @ ระยะ s1 ใน 2h หรือ l0 / s2 ที่อื่น (ม.)" if th else "size @ s1 within 2h or l0 / s2 elsewhere (m)") if b0.get("hoop") else "ขนาด @ ระยะห่าง (ม.)" if th else "size @ spacing (m)"],
           ["DB / RB", f"ข้ออ้อย {o['main_grade']} / กลม {o['tie_grade']} (fy {fyt:.0f} ksc)" if th else f"deformed {o['main_grade']} / round {o['tie_grade']} (fy {fyt:.0f} ksc)"],
           ["Ld, Ldh, Ls", "ระยะฝังตรง ระยะฝังของอ ระยะทาบ" if th else "development, hook, lap length"],
           ["Ln, Hn", "ช่วงว่างคาน ความสูงว่างเสา" if th else "clear span, clear height"], ["E.F.", "แต่ละด้าน" if th else "each face"]]
+    if qc:
+        ex.append(["l0", "ช่วงปลายเสาที่ใส่เหล็กปลอกถี่ ดูตารางเสา" if th else "end zone of a column with close hoops, see the schedule"])
     et = table("READING THE BAR MARKS  การอ่านสัญลักษณ์", [("Mark", 20), ("Meaning", 48)], ex)
     at(tt, x0, top)
     at(ct, x0, top - tt.size()[1] - 6)
@@ -322,15 +361,18 @@ def standard_sheet(ctx, ds, lang="th") -> list[Sheet]:
          f"Ld by ACI 318-95 12.2.2 (at least minimum stirrups or ties, clear spacing and cover not less than db); top bars with more than {TOP_CAST * 1000:.0f} mm of concrete below x 1.3."),
         ("ระยะทาบ Ls เป็นแบบ Class B = 1.3 Ld (12.15) ใช้กับเสาด้วย ส่วน Ls compr. ใช้ได้เฉพาะเหล็กเสาที่รับแรงอัดเท่านั้น (12.16.1)",
          "Laps Ls are Class B = 1.3 Ld (12.15), also for columns; Ls compr. only for column bars that stay in compression (12.16.1)."),
+        ("ของอ Ldh เป็นค่าที่ fy เต็ม ไม่ใช้ตัวลด 0.7 และ 0.8 ที่ปลายคานของโครงต้านแผ่นดินไหวใช้ค่าที่ fy เต็มสำหรับของอที่อยู่ในแกนเสา (ดูหมายเหตุของแผ่นต้านแผ่นดินไหว)",
+         "Ldh is for full fy, without the 0.7 and 0.8 factors; at the ends of seismic beams it is that for full fy inside the core of the column (see the notes of the seismic sheets).") if qb else
         ("ของอ Ldh เป็นค่าที่ fy เต็ม ไม่ใช้ตัวลด 0.7 และ 0.8 ที่ปลายคานใช้ค่าที่ลดตามเหล็กที่ต้องการต่อเหล็กที่ใส่ (12.5.3.4) ดูแผ่น {@beams}",
          "Ldh is for full fy, without the 0.7 and 0.8 factors; at beam ends it is reduced by As required / As provided (12.5.3.4), see sheet {@beams}."),
-        ("ตำแหน่งทาบ เหล็กปลอกตัวแรกที่ 50 มม. และเหล็กปลอกในจุดต่อ เขียนตามแนวปฏิบัติ (สมมติ) ยังไม่ได้ตรวจแรงเฉือนในจุดต่อคาน-เสาและข้อกำหนดต้านแผ่นดินไหว",
-         "Lap positions, the first stirrup at 50 mm and ties through the joints are practice (assumed). Joint shear and seismic detailing are not checked."),
-        ("คานในโครงที่รับลมหรือแผ่นดินไหว: ACI 318-95 ข้อ 12.11.2 ให้ยึดเหล็กล่างที่จุดรองรับให้ได้ถึง fy ข้อนี้โปรแกรมยังไม่ตรวจ",
-         "Frames that carry wind or earthquake: ACI 318-95 12.11.2 asks for bottom bars anchored for fy at the supports; the program does not check it."),
+        *(_quake_notes(ds, ctx) if qb or qc else [
+            ("ตำแหน่งทาบ เหล็กปลอกตัวแรกที่ 50 มม. และเหล็กปลอกในจุดต่อ เขียนตามแนวปฏิบัติ (สมมติ) ยังไม่ได้ตรวจแรงเฉือนในจุดต่อคาน-เสาและข้อกำหนดต้านแผ่นดินไหว",
+             "Lap positions, the first stirrup at 50 mm and ties through the joints are practice (assumed). Joint shear and seismic detailing are not checked."),
+            ("คานในโครงที่รับลมหรือแผ่นดินไหว: ACI 318-95 ข้อ 12.11.2 ให้ยึดเหล็กล่างที่จุดรองรับให้ได้ถึง fy ข้อนี้โปรแกรมยังไม่ตรวจ",
+             "Frames that carry wind or earthquake: ACI 318-95 12.11.2 asks for bottom bars anchored for fy at the supports; the program does not check it.")]),
     ]
     for k, (a, b) in enumerate(items):
-        s = (a if th else b).replace("{@beams}", "รูปด้านยาวคาน" if th else "BEAM ELEVATIONS")
+        s = (a if th else b).replace("{@beams}", "รูปด้านยาวคาน" if th else "BEAM ELEVATIONS").replace("{@seismic}", "รายละเอียดเหล็กเสริมต้านแผ่นดินไหว" if th else "SEISMIC DETAILS")
         n.text(0, y - 3.0, f"{k + 1}.", 6.4, "start")
         y -= n.para(5, y, lw - 7, s, 6.2) + 0.6
     low = top - max(tt.size()[1] + 6 + ct.size()[1], et.size()[1]) - 5
@@ -358,6 +400,14 @@ def _fc_text(t):
     return f"fc' = {t['fc']:.0f} ksc"
 
 
+def _quake_cell(t) -> list[str]:
+    """Result of the seismic checks in a schedule: only what fails is marked."""
+    d = t.get("ductile")
+    if not d:
+        return ["-"]
+    return [f"N.G. {d['util']:.2f}"] + _wrap(d["governing"]["name"].split(" "), 38, 5.8, " ") if d["status"] == "fail" else [f"max. {d['util']:.2f}"] if d["util"] is not None else ["NOT COVERED"]
+
+
 def beam_schedule(ctx, ds) -> list[Rec]:
     types = ctx.types.get("beams", [])
     if not types:
@@ -371,14 +421,19 @@ def beam_schedule(ctx, ds) -> list[Rec]:
         for f in ("top", "bottom"):
             cell[f] = [str(rb[f]).replace(" (constructive)", "").replace(" (2 layers)", ", 2 LAYERS")] + (["(HANGER BARS)"] if "constructive" in str(rb[f]) else [])
         cell["side"] = [f"{rb['side'].split(' ')[0]} E.F."] if rb.get("side") else ["-"]
-        cell["ties"] = [f"{rb['tie_bar']} @ {spacing(rb['tie_s'])}", f"{int(rb.get('legs', 2))} LEGS" + (", CLOSED" if rb.get("torsion") else "")]
+        cell["ties"] = [tie_text(rb), f"{int(rb.get('legs', 2))} LEGS" + (", CLOSED" if rb.get("torsion") else "")]
+        if rb.get("hoop"):
+            cell["ties"].append(f"2h = {rb['hoop']['zone'] * 1000:.0f}" + (f", LAP @ {spacing(rb['hoop']['lap_s'])}" if rb["hoop"].get("lap_s") else ""))
+        cell["quake"] = _quake_cell(t)
         lt, lb = (lengths(split_set(rb[f])[1], t["fc"], fy) for f in ("top", "bottom"))
         cast = t["h"] - t["cover"] - (BARS[rb["tie_bar"]][0] + lt["db"] / 10) / 100
         cell["lap"] = [f"TOP {lt['lap_top' if cast > TOP_CAST else 'lap']}", f"BOTTOM {lb['lap']}"]
         cell["n"] = [str(len(t["members"]))]
         cols.append((t["name"], cell))
     rows = [("SECTION", ["SECTION", f"SCALE 1:{s}"]), ("SIZE", ["b × h (mm)", "CONCRETE"]), ("top", ["TOP BARS"]), ("bottom", ["BOTTOM BARS"]), ("side", ["SIDE BARS"]),
-            ("ties", ["STIRRUPS (m)"]), ("lap", ["LAP Ls (mm)"]), ("n", ["MEMBERS"])]
+            ("ties", ["HOOPS (m)", "IN 2h / ELSEWHERE"] if any(t["rebar"].get("hoop") for t in types) else ["STIRRUPS (m)"]), ("lap", ["LAP Ls (mm)"]), ("n", ["MEMBERS"])]
+    if any(t.get("ductile") for t in types):
+        rows.insert(-1, ("quake", ["SEISMIC CHECKS", "DEMAND / CAPACITY"]))
     out = []
     per = max(1, int((AW - 26) // max(44.0, max(r.size()[0] for r in figs.values()) + 5)))
     for k in range(0, len(cols), per):
@@ -397,12 +452,12 @@ def _grid_name(ctx, x, y) -> str:
     return f"{gy}-{gx}" if gx[:1].isdigit() and not gy[:1].isdigit() else f"{gx}-{gy}"
 
 
-def _wrap(names: list[str], width: float, size=6.2) -> list[str]:
+def _wrap(names: list[str], width: float, size=6.2, sep=", ") -> list[str]:
     out = [""]
     for n in names:
-        t = f"{out[-1]}, {n}" if out[-1] else n
+        t = f"{out[-1]}{sep}{n}" if out[-1] else n
         if out[-1] and text_width(t, size, True) > width:
-            out[-1] += ","
+            out[-1] += sep.strip()
             out.append(n)
         else:
             out[-1] = t
@@ -441,7 +496,11 @@ def column_schedule(ctx, ds, stacks) -> list[Rec]:
                 for m in marks:
                     t = types.get(m.mark) if not m.ng else None
                     if t:
-                        c += [figs[m.mark], f"{m.mark}  {t['b'] * 1000:.0f} × {t['h'] * 1000:.0f}", t["rebar"]["bars"], f"{t['rebar']['tie_bar']} @ {spacing(t['rebar']['tie_s'])}"]
+                        c += [figs[m.mark], f"{m.mark}  {t['b'] * 1000:.0f} × {t['h'] * 1000:.0f}", t["rebar"]["bars"], tie_text(t["rebar"])]
+                        if t["rebar"].get("hoop"):
+                            c.append("FULL HEIGHT" if t["rebar"]["hoop"]["full"] else f"l0 = {t['rebar']['hoop']['zone'] * 1000:.0f}")
+                        if (t.get("ductile") or {}).get("status") == "fail":
+                            c += _quake_cell(t)
                     else:
                         c += [f"{m.label}", size_text(m.sec)]
                 cells.append(c or ["-"])
@@ -453,6 +512,12 @@ def column_schedule(ctx, ds, stacks) -> list[Rec]:
 
 
 # ------------------------------------------------------------------------------------------------------- column elevations
+def joint_run(z0: float, z1: float, s: float) -> list[float]:
+    """Levels of the hoops inside a joint from z0 to z1, at most ``s`` apart."""
+    n = max(math.ceil((z1 - z0) / s - 1e-6), 1)
+    return [z0 + (z1 - z0) * k / n for k in range(1, n)]
+
+
 def column_view(ctx, ds, q: dict):
     """Elevation of one stack of columns seen along Y: bars, ties, laps and levels."""
     o = _opts(ds)
@@ -526,10 +591,19 @@ def column_view(ctx, ds, q: dict):
                         R.poly([(xe, hi - 1), (xe, hi), (xe - s * min(tail, abs(xe)), hi)], w=0.35, color=BAR, closed=False)
                 step = (Hn - 0.1) / max(n - 1, 1)
                 wt = w - (t["cover"]) * k
-                for j in range(n):
+                hoop = rb.get("hoop")
+                if hoop and Hn > 0:                                    # designed for earthquakes: close at the ends and through the joint
+                    at = hoop_run(clear[1], clear[0], clear[1], clear[0], rb, (mid - lap / 2, mid + lap / 2) if spliced else None)
+                    n = len(at)
+                    for z in at + joint_run(clear[0], z1, hoop["s"]):
+                        R.line(-wt, Z(z), wt, Z(z), w=0.12, color=TIE)
+                    if not hoop["full"] and 2 * hoop["zone"] < Hn:
+                        for a, b in ((clear[1], clear[1] + hoop["zone"]), (clear[0] - hoop["zone"], clear[0])):
+                            R.dim(w + 3.6, Z(a), w + 3.6, Z(b), f"l0 {hoop['zone'] * 1000:.0f}", 5.2, color=TIE)
+                for j in range(0 if hoop else n):
                     y = Z(foot + 0.05 + j * step)
                     R.line(-wt, y, wt, y, w=0.12, color=TIE)
-                if p["beam"]:                                          # in the joint, same spacing (practice)
+                if p["beam"] and not hoop:                             # in the joint, same spacing (practice)
                     for j in range(1, max(int(p["beam"] / rb["tie_s"]), 0) + 1):
                         y = Z(clear[0] - 0.05 + j * min(rb["tie_s"], p["beam"] / 2))
                         if y < Z(z1) - 1:
@@ -537,7 +611,12 @@ def column_view(ctx, ds, q: dict):
                 ym = Z(mid)
                 R.text(xr, ym + 2.4, f"{m.mark}  {t['b'] * 1000:.0f} × {t['h'] * 1000:.0f}", 6, "start", True)
                 R.text(xr, ym - 0.2, rb["bars"], 6, "start", color=BAR)
-                R.text(xr, ym - 2.8, f"{n}-{rb['tie_bar']} @ {spacing(rb['tie_s'])}", 6, "start", color=TIE)
+                R.text(xr, ym - 2.8, f"{n}-{tie_text(rb)}", 6, "start", color=TIE)
+                if hoop:
+                    jn = len(joint_run(clear[0], z1, hoop["s"])) if p["beam"] else 0
+                    R.text(xr, ym - 5.4, ("FULL HEIGHT" if hoop["full"] else "l0 / ELSEWHERE") + (f", + {jn} IN JOINT" if jn else ""), 5.2, "start", color=TIE)
+                if (t.get("ductile") or {}).get("status") == "fail":
+                    R.text(xr, ym + 5.0, f"SEISMIC N.G. {t['ductile']['util']:.2f}", 5.6, "start", True, color=RED)
                 if spliced:
                     a, b = Z(mid - lap / 2), Z(mid + lap / 2)
                     R.dim(-w - 3.2, a, -w - 3.2, b, f"Ls {L['lap']}", 5.6)
@@ -685,10 +764,18 @@ def beam_line_view(ctx, ds, g: dict):
                     for z in sorted({round(q[1], 4) for q in rb["sketch"] if abs(q[1]) < m.depth / 2 - t["cover"] - ds_ - 0.09 or abs(q[1]) < 0.02}):
                         zz = (z - m.depth / 2) * k
                         R.line(X(p["a"]) if j or i else X(p["a"]) - 0.1 * k, zz, X(p["b"]), zz, w=0.2, color=BAR, dash=(1.6, 0.6))
-                n = count(p["b"] - p["a"], rb["tie_s"])
+                hoop = rb.get("hoop")
+                at = hoop_run(p["a"], p["b"], sp["a"], sp["b"], rb) if hoop else []
+                for x in at:
+                    R.line(X(x), -t["cover"] * k, X(x), y + t["cover"] * k, w=0.09, color=TIE)
+                if hoop and 2 * hoop["zone"] < sp["b"] - sp["a"]:
+                    for on, a, b in ((j == 0, sp["a"], sp["a"] + hoop["zone"]), (j == len(sp["parts"]) - 1, sp["b"] - hoop["zone"], sp["b"])):
+                        if on:
+                            R.dim(X(a), 4.6, X(b), 4.6, f"2h = {hoop['zone'] * 1000:.0f}", 5.2, color=TIE)
+                n = len(at) if hoop else count(p["b"] - p["a"], rb["tie_s"])
                 a0 = p["a"] + (FIRST_STIRRUP / 1000 if j == 0 else rb["tie_s"] / 2)
                 b0 = p["b"] - (FIRST_STIRRUP / 1000 if j == len(sp["parts"]) - 1 else rb["tie_s"] / 2)
-                for q in range(n):
+                for q in range(0 if hoop else n):
                     x = X(a0 + (b0 - a0) * q / max(n - 1, 1))
                     R.line(x, -t["cover"] * k, x, y + t["cover"] * k, w=0.09, color=TIE)
                 # texts of the span
@@ -700,10 +787,11 @@ def beam_line_view(ctx, ds, g: dict):
                 bars = [f"BOTTOM {f('bottom')}"] + ([f"SIDE {rb['side'].split(' ')[0]} E.F."] if rb.get("side") else [])
                 if len(bars) > 1 and text_width(",  ".join(bars), 5.9) < room - 1:
                     bars = [",  ".join(bars)]
-                s3 = f"{n}-{rb['tie_bar']} @ {spacing(rb['tie_s'])}" + (f", {int(rb['legs'])} LEGS" if int(rb.get("legs", 2)) > 2 else "") + (" CLOSED" if rb.get("torsion") else "")
+                s3 = f"{n}-{tie_text(rb)}" + (f", {int(rb['legs'])} LEGS" if int(rb.get("legs", 2)) > 2 else "") + (" CLOSED" if rb.get("torsion") else "")
                 R.text(xm, y - 3.0, s1, fit(s1, 6.2, True), bold=True)
                 yt = y - 3.0
-                for t_, c_ in [(b_, BAR) for b_ in bars] + [(s3, TIE)]:
+                bad = [(f"SEISMIC N.G. {t['ductile']['util']:.2f}", RED)] if (t.get("ductile") or {}).get("status") == "fail" else []
+                for t_, c_ in [(b_, BAR) for b_ in bars] + [(s3, TIE)] + bad:
                     yt -= 2.6
                     R.text(xm, yt, t_, fit(t_), color=c_)
                 bots.append(yt - 1.2)
@@ -774,9 +862,10 @@ def beam_sheets(ctx, ds, lines) -> list[Sheet]:
     builds = [beam_line_view(ctx, ds, g) for g in gs]
     s = max(fit_scale(b, AW, AH)[1] for b in builds)
     n = Rec()
-    n.text(0, 0, "Ldh a / b:  a = hook length needed at the face of the support for the bars at this end, b = room in the support (column or beam depth - cover - tie). Red: a > b.", 5.8, "start")
-    n.text(0, -2.8, "Stirrup numbers are per clear span, first stirrup 50 mm from the face (practice). Bars run through the supports; where the bars change, each runs Ld past the face of the support or the point of change."
-           "  Laps and hooks: {@standard}.", 5.8, "start")
+    quake = any(t["rebar"].get("hoop") for t in ctx.types.get("beams", []))
+    n.text(0, 0, "Ldh a / b:  a = hook length needed at the face of the support for the bars at this end, b = room in the support (column or beam depth - cover - tie" + (" - column bar" if quake else "") + "). Red: a > b.", 5.8, "start")
+    n.text(0, -2.8, ("Hoops a / b: a = spacing within 2h of the supports, b = elsewhere; first hoop at most 50 mm from the face." if quake else "Stirrup numbers are per clear span, first stirrup 50 mm from the face (practice).") +
+           " Bars run through the supports; where the bars change, each runs Ld past the face of the support or the point of change.  Laps and hooks: {@standard}.", 5.8, "start")
     recs = beam_schedule(ctx, ds)
     recs[-1] = Cell([recs[-1], n], down=True, gap=3.0)
     return _sheets(recs + _fill_rows([b(s) for b in builds]), "ตารางเหล็กและรูปด้านคาน", "BEAM SCHEDULE AND ELEVATIONS", "beams")
