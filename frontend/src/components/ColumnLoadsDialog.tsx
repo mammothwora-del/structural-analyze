@@ -64,7 +64,7 @@ export function ColumnLoadsDialog({ onDone }: { onDone: () => void }) {
       )}
       {!!res?.walls.length && (
         <>
-          <Head tag="CALCULATED">Under the walls, not in the table above and without a footing (แรงใต้ผนัง)</Head>
+          <Head tag="CALCULATED">Under the walls, not in the table above (แรงใต้ผนัง)</Head>
           <div className="max-h-[24vh] overflow-auto border border-ink-800 rounded">
             <table className="w-full">
               <thead className="text-ink-400 text-right sticky top-0 bg-ink-900"><tr><th className="text-left px-2 py-1 font-medium">Wall</th>{[`Length (${u.u("length")})`, `D (${F})`, `L (${F})`, `D+L (${F})`, `D+L (${u.u("lineLoad")})`].map((h) => <th key={h} className="px-2 font-medium">{h}</th>)}</tr></thead>

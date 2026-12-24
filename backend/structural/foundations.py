@@ -142,14 +142,17 @@ def service_combinations(model: dict) -> tuple[list[tuple[str, dict, bool]], lis
 
 def pile_checks(model: dict, results: dict) -> dict:
     p, slab, details = pile_inputs(model)
+    from .wall_footing import on_wall_footings
     combos, notes = service_combinations(model)
+    shared, wnote = on_wall_footings(model)                      # columns that stand on the footing of a wall: designed there
+    notes += wnote
     layout = pile_layout(p["n"], p["spacing"])
     sx2 = sum(x * x for x, _ in layout) or math.inf
     sy2 = sum(y * y for _, y in layout) or math.inf
     out = []
     for s in model.get("supports", []):
         f = s.get("footing")
-        if not f:
+        if not f or s["node"] in shared:
             continue
         B, L, t = float(f["B"]), float(f["L"]), float(f["t"])
         W = B * L * t * p["concrete_density"]

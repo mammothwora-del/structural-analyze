@@ -485,6 +485,7 @@ function WallPanel({ model, results, id }: { model: Model; results: Results | nu
         <Row k="Corners" v={w.corners.join(", ")} />
         <Row k="Base support" v={w.base_support ?? "on wall/beam below"} />
       </Section>
+      <button className="btn w-full mt-1" onClick={() => useStore.getState().set({ dialog: "rebar", rebarTab: "walls" })}>Design the bars of the walls (เหล็กเสริมผนัง คสล.)</button>
       {results && <WallBase results={results} model={model} id={id} />}
       {results && <PanelResults model={model} results={results} id={id} />}
     </div>
@@ -502,7 +503,8 @@ function WallBase({ model, results, id }: { model: Model; results: Results; id: 
     <Section title={`Force on the ground (${loadSel})`} tag={<Calc />}>
       <Row k="Vertical ↓" v={u.f("force", sum(2))} unit={u.u("force")} />
       <Row k="Horizontal x, y" v={`${u.f("force", sum(0))}, ${u.f("force", sum(1))}`} unit={u.u("force")} />
-      <div className="text-[10px] text-amber-300 mt-1 leading-snug">No footing is in the model for this force, and the program designs none. The ends of the wall that stand on a column support are in the reaction of that support.</div>
+      <div className="text-[10px] text-ink-400 mt-1 leading-snug">The ends of the wall that stand on a column support are in the reaction of that support, not in this force.</div>
+      <button className="btn w-full mt-1" onClick={() => useStore.getState().set({ dialog: "rebar", rebarTab: "wall_footings" })}>Design the footing under it (ฐานรากใต้ผนัง)</button>
     </Section>
   );
 }

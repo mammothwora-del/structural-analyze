@@ -34,7 +34,7 @@ from .serviceability import DEFAULT_LIMITS as DEFL_DEFAULTS
 from .steel_design import combine_member, design_combinations
 
 INCLUDE_DEFAULTS = {"model": True, "loads": True, "analysis": True, "members": True, "stability": False,
-                    "steel": True, "rc": True, "footings": True, "slabs": True, "stairs": True, "typical": True,
+                    "steel": True, "rc": True, "footings": True, "slabs": True, "stairs": True, "walls": True, "typical": True,
                     "deflection": True, "boq": True}
 QTY = ("N", "Vy", "Vz", "T", "My", "Mz")
 QTY_UNIT = {"N": "kN", "Vy": "kN", "Vz": "kN", "T": "kN·m", "My": "kN·m", "Mz": "kN·m"}
@@ -403,11 +403,24 @@ def _build(model, include, steel_code, rc_options, image_png, stability_load, pr
                 stn = stair_design(model, None, res)
             except (ValueError, KeyError) as exc:
                 errors.append(tr("Stair design could not run: {e}", e=exc))
+    wln = wfn = None
+    if inc["walls"] and model.get("walls"):
+        from .wall_design import wall_design
+        from .wall_footing import wall_footing_design, wall_lines
+        try:
+            wln = wall_design(model, None, res)
+        except (ValueError, KeyError) as exc:
+            errors.append(tr("Wall design could not run: {e}", e=exc))
+        if wall_lines(model):
+            try:
+                wfn = wall_footing_design(model, None, res, wln)
+            except (ValueError, KeyError) as exc:
+                errors.append(tr("The design of the footings under walls could not run: {e}", e=exc))
     typ = None
-    if inc["typical"] and (has_conc or any(sp.get("footing") for sp in model.get("supports", []))):
+    if inc["typical"] and (has_conc or model.get("walls") or any(sp.get("footing") for sp in model.get("supports", []))):
         from .typical import design_all, typical_sheet
-        ds = design_all(model, rc_options, res, {"rc": rc, "fdn": fdn, "sdn": sdn, "stn": stn})
-        typ = typical_sheet(model, ds["rc"], ds["fdn"], ds["sdn"], ds["stn"])
+        ds = design_all(model, rc_options, res, {"rc": rc, "fdn": fdn, "sdn": sdn, "stn": stn, "wln": wln, "wfn": wfn})
+        typ = typical_sheet(model, ds["rc"], ds["fdn"], ds["sdn"], ds["stn"], wln=ds["wln"], wfn=ds["wfn"])
         errors += [e for e in ds["errors"] if not any(e.split(": ", 1)[1] in x for x in errors)]
     if inc["deflection"]:
         from .serviceability import deflection_checks
@@ -690,6 +703,12 @@ def _build(model, include, steel_code, rc_options, image_png, stability_load, pr
         _slabs(d, sdn, st)
     if stn and stn.get("groups"):
         _stairs(d, stn, st)
+    if wln or wfn:
+        from .report_walls import wall_footings, walls
+        if wln and (wln["groups"] or wln["not_covered"]):
+            walls(d, wln, st)
+        if wfn and (wfn["groups"] or wfn["not_covered"]):
+            wall_footings(d, wfn, st)
     if typ and (typ["categories"] or typ["excluded"]):
         _typical(d, typ, st)
 
@@ -727,8 +746,8 @@ def _build(model, include, steel_code, rc_options, image_png, stability_load, pr
         try:
             if boq_opt.get("rc"):
                 boq_opt = {**boq_opt, "rc": {**boq_opt["rc"], "rc_options": rc_options or {}}}
-            done = ds if typ else {"rc": rc, "fdn": fdn, "sdn": sdn, "stn": stn}
-            qb = quantities(model, boq_opt, {**{k: done[k] for k in ("rc", "fdn", "sdn", "stn")}, "results": res})
+            done = ds if typ else {"rc": rc, "fdn": fdn, "sdn": sdn, "stn": stn, "wln": wln, "wfn": wfn}
+            qb = quantities(model, boq_opt, {**{k: done[k] for k in ("rc", "fdn", "sdn", "stn", "wln", "wfn")}, "results": res})
         except (ValueError, KeyError) as exc:
             qb = None
             d.p(f'<font color="#b91c1c">{_esc(tr("Quantities could not be calculated: {e}", e=exc))}</font>', "small")
@@ -820,6 +839,11 @@ def _build(model, include, steel_code, rc_options, image_png, stability_load, pr
         lims[2] = lims[2].replace("slabs, ", "").replace("แผ่นพื้น ", "").replace(" พื้น ผนัง", " ผนัง")
         lims.insert(3, tr("Slabs only as listed in their section (flexure, minimum steel, spacing, one-way shear, minimum "
                           "thickness); deflection by calculation, crack widths, openings, punching and sloping slabs are not checked."))
+    if (ds["wln"] if typ else wln) or not model.get("walls"):            # the RC walls are designed, or there are none
+        lims[2] = lims[2].replace("walls, ", "").replace(" ผนัง", "")
+    if ds["wln"] if typ else wln:
+        lims.insert(3, tr("RC walls and the footings under them only as listed in their sections; ductile (seismic) detailing of walls, lintels and deep beams, "
+                          "sliding and settlement of footings are not checked."))
     d.bullets(lims)
 
     buf = io.BytesIO()
@@ -1165,13 +1189,13 @@ def _typical(d, ty, st):
         return Paragraph("<br/>".join(_esc(loc(x)) for x in lines) or "–", st["cell"])
     d.story.append(PageBreak())
     d.h1(tr("Typical reinforcement details"), "CALCULATED")
-    d.p(_esc(tr("TYP_INTRO", "{n} types of footings, columns, beams, slabs and stairs with the bars chosen by the program ({code}). "
+    d.p(_esc(tr("TYP_INTRO", "{n} types of footings, columns, beams, slabs, stairs and walls with the bars chosen by the program ({code}). "
                 "{fail} types do not pass a check; their drawings are marked N.G. and must not be used before the size is changed.",
                 n=ty["summary"]["n"], code=ty["code_name"], fail=ty["summary"]["fail"])), "small")
     rows = [[tr(h) for h in ("Part", "Type", "Size", "Main bars", "Stirrups / other bars", "Number", "Util.", "Status")]]
     for c in ty["categories"]:
         for k, i in enumerate(c["items"]):
-            rows.append([(c["title_th"] if _th() else c["title"]) if k == 0 else "", i["name"], cell([i["size"]]), cell(i["main"]),
+            rows.append([Paragraph(_esc(c["title_th"] if _th() else c["title"]), st["cell"]) if k == 0 else "", i["name"], cell([i["size"]]), cell(i["main"]),
                          cell(i["secondary"]), str(i["n"]), _u(i["util"]), _status(i["status"])])
     if len(rows) > 1:
         d.add(_table(rows, widths=[17 * mm, 15 * mm, 34 * mm, 42 * mm, 34 * mm, 11 * mm, 10 * mm, 16 * mm], styles_extra=_status_styles(rows)))

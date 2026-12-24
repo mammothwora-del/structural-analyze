@@ -2,7 +2,7 @@ import { create } from "zustand";
 import { api } from "./lib/api";
 import type { PathDir, TraceResult } from "./lib/loadpath";
 import type { ShellComp } from "./lib/shells";
-import type { BoqOptions, ReportInfo, BucklingResult, DeflectionLimits, DeflectionResult, ForceComp, Load, Mode, Model, PDeltaResult, RcDesignResult, Results, SteelDesignResult } from "./lib/types";
+import type { BoqOptions, ReportInfo, BucklingResult, DeflectionLimits, DeflectionResult, ForceComp, Load, Mode, Model, PDeltaResult, RcDesignResult, Results, SteelDesignResult, WallFootingGroup } from "./lib/types";
 import { U, type UnitSystem } from "./lib/units";
 import { download } from "./lib/download";
 import { applyTheme, initialTheme, scene, type Theme } from "./lib/theme";
@@ -62,7 +62,9 @@ interface State {
   check: CheckAllResult | null;
   checkBusy: boolean;
   checkError: string | null;
-  rebarTab: "footings" | "slabs" | "stairs";
+  rebarTab: "footings" | "slabs" | "stairs" | "walls" | "wall_footings";
+  /** footings under walls as designed last, drawn in 3D; cleared whenever the model changes */
+  wallFootings: WallFootingGroup[] | null;
   /** stability results, cleared whenever the model changes */
   buckling: BucklingResult | null;
   pdelta: PDeltaResult | null;
@@ -116,7 +118,7 @@ interface State {
 export const pdeltaId = (load: string) => `PD:${load}`;
 /** The load case or combination behind a selection (a P-Delta result id maps back to its load). */
 export const baseLoad = (sel: string) => (sel.startsWith("PD:") ? sel.slice(3) : sel);
-const NO_STAB = { buckling: null, pdelta: null, stabError: null, steel: null, steelError: null, rc: null, rcError: null, defl: null, deflError: null, check: null, checkError: null };
+const NO_STAB = { buckling: null, pdelta: null, stabError: null, steel: null, steelError: null, rc: null, rcError: null, defl: null, deflError: null, check: null, checkError: null, wallFootings: null };
 
 /** Settings saved with a project (and with the autosave copy). */
 export const projectSettings = (s: Pick<State, "units" | "steelCode" | "rcOptions" | "reportInfo" | "deflSettings" | "boqSettings">): ProjectSettings =>
@@ -138,7 +140,7 @@ export const useStore = create<State>((set, get) => ({
   forceComp: "My", shellComp: "vm", deformScale: 50, animate: true, showLabels: false, showSlabs: true,
   showDims: true, labelSize: (() => { try { return Math.min(3, Math.max(0.6, +(localStorage.getItem("labelSize") ?? 1) || 1)); } catch { return 1; } })(),
   hiddenTypes: {}, maxLevel: null, exploded: 0, ortho: false, pathDir: "auto", trace: null, isolated: null,
-  bottomTab: "log", log: [], history: [], future: [], genType: "building", genKey: 0, genRun: null, pristine: null, recovery: takeRecovery(), check: null, checkBusy: false, checkError: null, rebarTab: "footings", buckling: null, pdelta: null, bucklingMode: 0, stabBusy: false, stabError: null, steel: null, steelCode: "", steelBusy: false, steelError: null,
+  bottomTab: "log", log: [], history: [], future: [], genType: "building", genKey: 0, genRun: null, pristine: null, recovery: takeRecovery(), check: null, checkBusy: false, checkError: null, rebarTab: "footings", wallFootings: null, buckling: null, pdelta: null, bucklingMode: 0, stabBusy: false, stabError: null, steel: null, steelCode: "", steelBusy: false, steelError: null,
   designTab: "steel", rc: null, rcOptions: { main_grade: "SD40", tie_grade: "SR24", cover: 0.04 }, rcBusy: false, rcError: null, defl: null, deflBusy: false, deflError: null, deflSettings: { limits: {}, wind_factor: null }, boqSettings: { allowance: 0, currency: "THB", prices: {}, concrete_price: null }, dialog: null, reportInfo: { engineer: "", project: "" }, colorTransform: "sqrt", units: (() => { try { return (localStorage.getItem("units") as UnitSystem) || "SI"; } catch { return "SI"; } })(),
   theme: initialTheme,
   set: (p) => set(p),

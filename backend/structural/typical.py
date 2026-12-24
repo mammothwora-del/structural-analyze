@@ -1,6 +1,6 @@
-"""Typical reinforcement details on one page: footings, columns, beams, slabs and stairs.
+"""Typical reinforcement details on one page: footings, footings under walls, columns, walls, beams, slabs and stairs.
 
-Footing, slab and stair types come straight from their own design modules. RC beams and columns are designed member by
+Footing, wall, slab and stair types come straight from their own design modules. RC beams and columns are designed member by
 member (rc_design.py), so this module gathers them into types first:
 
 * Columns: members with the same section and the same bars form one type; the ties take the closest spacing of the group.
@@ -18,7 +18,8 @@ from collections import OrderedDict
 from .member_draw import beam_section, column_section, spacing
 from .rc_design import DEFAULTS, GRADES, KGF_PER_KN, NotCovered, design_beam
 
-TITLES = OrderedDict([("footings", ("Footings", "ฐานราก")), ("columns", ("Columns", "เสา")), ("beams", ("Beams", "คาน")),
+TITLES = OrderedDict([("footings", ("Footings", "ฐานราก")), ("wall_footings", ("Footings under walls", "ฐานรากใต้ผนัง")),
+                      ("columns", ("Columns", "เสา")), ("walls", ("RC walls", "ผนัง คสล.")), ("beams", ("Beams", "คาน")),
                       ("slabs", ("Slabs", "พื้น")), ("stairs", ("Stairs", "บันได"))])
 DEMANDS = ("Mpos", "Mneg", "Vu", "Tu", "Nmax", "Nten", "Mlat")
 
@@ -124,6 +125,29 @@ def _footings(fd: dict) -> list[dict]:
     return out
 
 
+def _walls(wd: dict) -> list[dict]:
+    from .wall_draw import wall_figs
+    out = []
+    for g in wd["groups"]:
+        rb = g["rebar"]
+        two, e = " each face" if rb["layers"] == 2 else " (one layer)", rb["ends"]
+        out.append(_item(g["name"], f"{g['lw']:.2f} × {g['H']:.2f} m, t {g['t'] * 1000:.0f} mm", [f"Vertical: {_s(rb['v'])}{two}"] + ([f"Ends: {e['n']}-{e['bar']}"] if e else []),
+                         [f"Horizontal: {_s(rb['h'])}{two}"], g["n"], g["util"], g["status"], wall_figs(g), [i for m in g["members"] for i in m]))
+    return out
+
+
+def _wall_footings(fd: dict) -> list[dict]:
+    from .wall_footing_draw import wall_footing_figs
+    out = []
+    for g in fd["groups"]:
+        rb = g["rebar"]
+        if rb:
+            out.append(_item(g["name"], f"{g['B']:.2f} m wide, t {g['t']:.2f} m" + (f", {g['piles']['n']} piles" if g["piles"] else ""),
+                             [f"Across: {_s(rb['T'])}"], [f"Along: {rb['L']['n']}-{rb['L']['bar']}"] + ([f"Along, top: {rb['top']['n']}-{rb['top']['bar']}"] if rb["top"] else []),
+                             g["n"], g["util"], g["status"], wall_footing_figs(g, fd["options"]), g["ids"]))
+    return out
+
+
 def _members(types: list[dict], kind: str) -> list[dict]:
     out = []
     for t in types:
@@ -175,7 +199,7 @@ NOTES = [
 ]
 
 
-def typical_sheet(model: dict, rc=None, fdn=None, sdn=None, stn=None, errors=()) -> dict:
+def typical_sheet(model: dict, rc=None, fdn=None, sdn=None, stn=None, errors=(), wln=None, wfn=None) -> dict:
     """Collect the finished designs into categories; ``figs`` of every item are rebar_draw.Fig objects."""
     parts, excluded = {}, []
     if fdn and fdn.get("groups"):
@@ -188,10 +212,16 @@ def typical_sheet(model: dict, rc=None, fdn=None, sdn=None, stn=None, errors=())
         parts["slabs"] = _slabs(sdn)
     if stn and stn.get("groups"):
         parts["stairs"] = _stairs(stn)
+    if wln and wln.get("groups"):
+        parts["walls"] = _walls(wln)
+    if wfn and wfn.get("groups"):
+        parts["wall_footings"] = _wall_footings(wfn)
     not_covered = [{"part": k, "label": n["label"], "reason": n["reason"]}
-                   for k, r in (("slabs", sdn), ("stairs", stn)) for n in (r or {}).get("not_covered", [])]
+                   for k, r in (("slabs", sdn), ("stairs", stn), ("walls", wln), ("wall_footings", wfn)) for n in (r or {}).get("not_covered", [])]
     not_covered += [{"part": "footings", "label": g["name"], "reason": g.get("reason", "")}
                     for g in (fdn or {}).get("groups", []) if g["status"] == "not_covered"]
+    not_covered += [{"part": "wall_footings", "label": f"{g['name']} ({g['label']})", "reason": next((f["text"] for f in g["flags"] if f["level"] == "error"), "")}
+                    for g in (wfn or {}).get("groups", []) if g["status"] == "not_covered"]
     cats = [{"key": k, "title": TITLES[k][0], "title_th": TITLES[k][1], "items": parts[k]} for k in TITLES if parts.get(k)]
     items = [i for c in cats for i in c["items"]]
     return {"code_name": "EIT 1008-38 (strength design, ACI 318-95 based)", "categories": cats, "excluded": excluded,
@@ -213,7 +243,7 @@ def design_all(model: dict, rc_options: dict | None = None, results: dict | None
     mats = {**MATERIALS, **model.get("materials", {})}
     conc = any(mats.get(model["sections"].get(e["section"], {}).get("material", ""), {}).get("kind") == "concrete"
                for e in model["elements"])
-    out: dict = {"rc": None, "fdn": None, "sdn": None, "stn": None, "errors": [], **(have or {})}
+    out: dict = {"rc": None, "fdn": None, "sdn": None, "stn": None, "wln": None, "wfn": None, "errors": [], **(have or {})}
 
     def run(key, label, fn):
         if out[key] is not None:
@@ -230,17 +260,24 @@ def design_all(model: dict, rc_options: dict | None = None, results: dict | None
         run("sdn", "Slabs", lambda: slab_design(model, None, res))
         if find_stairs(model):
             run("stn", "Stairs", lambda: stair_design(model, None, res))
+    if model.get("walls"):
+        from .wall_design import wall_design
+        from .wall_footing import wall_footing_design, wall_lines
+        run("wln", "RC walls", lambda: wall_design(model, None, res))
+        if wall_lines(model):
+            run("wfn", "Footings under walls", lambda: wall_footing_design(model, None, res, out["wln"]))
     return out
 
 
 # paper size of the figures (width, largest height) in points
-FIG_SIZE = {"footings": (420, 330), "columns": (250, 230), "beams": (250, 230), "slabs": (420, 380), "stairs": (560, 360)}
+FIG_SIZE = {"footings": (420, 330), "columns": (250, 230), "beams": (250, 230), "slabs": (420, 380), "stairs": (560, 360),
+            "walls": (430, 330), "wall_footings": (430, 330)}
 
 
 def typical_details(model: dict, rc_options: dict | None = None, results: dict | None = None) -> dict:
     """The page for the API: figures as SVG strings."""
     ds = design_all(model, rc_options, results)
-    out = typical_sheet(model, ds["rc"], ds["fdn"], ds["sdn"], ds["stn"], ds["errors"])
+    out = typical_sheet(model, ds["rc"], ds["fdn"], ds["sdn"], ds["stn"], ds["errors"], ds["wln"], ds["wfn"])
     for c in out["categories"]:
         w, h = FIG_SIZE[c["key"]]
         for it in c["items"]:
@@ -254,7 +291,7 @@ def paper_rows(cat: dict) -> list[list[tuple]]:
         h = max(F.fit_height(width, max_h) for F in figs)
         return [(F, width, h) for F in figs]
     key, items = cat["key"], cat["items"]
-    if key == "footings":
+    if key in ("footings", "walls", "wall_footings"):
         return [row(list(i["figs"].values()), 250, 215) for i in items]
     if key in ("columns", "beams"):
         figs = [i["figs"]["section"] for i in items]
@@ -269,7 +306,8 @@ def paper_rows(cat: dict) -> list[list[tuple]]:
     return [row([F], 500, 240) for i in items for F in i["figs"].values()]
 
 
-_TH = [("Bottom, short", "ล่าง ด้านสั้น"), ("Bottom, long", "ล่าง ด้านยาว"), ("Top, short", "บน ด้านสั้น"), ("Top, long", "บน ด้านยาว"),
+_TH = [("Along, top", "ตามยาว บน"), ("Vertical", "เหล็กยืน"), ("Horizontal", "เหล็กนอน"), ("Ends", "ปลายผนัง"), ("Across", "ขวางฐาน"), ("Along", "ตามยาว"),
+       (" m wide", " ม. กว้าง"), (" piles", " ต้น (เสาเข็ม)"), (" (one layer)", " (ชั้นเดียว)"), ("Bottom, short", "ล่าง ด้านสั้น"), ("Bottom, long", "ล่าง ด้านยาว"), ("Top, short", "บน ด้านสั้น"), ("Top, long", "บน ด้านยาว"),
        ("Bottom", "ล่าง"), ("Top", "บน"), ("Side", "ข้าง"), ("Distribution", "กระจาย"), (" each face", " ต่อด้าน"),
        (" (2 layers)", " (2 ชั้น)"), (" (constructive)", " (เหล็กยึด)"), ("waist", "ท้องบันได"), (" mm", " มม."), (" m", " ม.")]
 

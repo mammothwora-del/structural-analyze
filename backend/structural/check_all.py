@@ -1,6 +1,6 @@
 """One-click check: the analysis and every design the model has, run once, with a pass / fail line per part and what to do next.
 
-The rows are the results of the design modules (steel, RC, footings, slabs, stairs, deflection, seismic rules, and the base plates, truss joints
+The rows are the results of the design modules (steel, RC, footings, slabs, stairs, walls and the footings under them, deflection, seismic rules, and the base plates, truss joints
 and piles once their sizes are entered); nothing is judged here.
 A part without a design (not covered, or a module that could not run) is shown as such and never as a pass."""
 from __future__ import annotations
@@ -33,6 +33,12 @@ def _why(g: dict) -> str:
     if g["status"] == "not_covered" and flags:
         return flags[0]
     return (g.get("governing") or {}).get("name") or g.get("reason") or ""
+
+
+def _wall_item(g: dict) -> tuple:
+    if g.get("pile_load") == "not_checked" and g["status"] == "ok":
+        return g["name"], g["util"], "not_covered", "the safe load of a pile is not entered", None
+    return g["name"], g.get("util"), g["status"], _why(g), None
 
 
 def _members(d: dict, els: dict, types) -> list[tuple]:
@@ -100,14 +106,11 @@ def check_all(model: dict, steel_code: str | None = None, rc_options: dict | Non
                     rows.append(_row(k, "connections", it, "connections", lab))
         except (ValueError, KeyError) as exc:
             errors.append(f"Connections and piles: {exc}")
-    if model.get("walls"):
-        from .column_loads import wall_base_loads
-        rows.append(_row("walls", "walls", [(w.get("id") or "wall", None, "not_covered", "RC walls have no design here (no reinforcement): design them separately", None)
-                                            for w in model["walls"]], "warnings", "RC walls"))
-        base = wall_base_loads(model, res)
-        if base:
-            rows.append(_row("wall_base", "walls", [(w["id"], None, "not_covered", f"no footing under the walls: they bring up to {max(b['per_m'] for b in base):.0f} kN/m (D + L) "
-                                                     "to the ground, design a strip footing separately", None) for w in base], "warnings", "Footings under walls"))
+    if model.get("walls"):                                     # designs that could not run are in ``errors``
+        for k, lab, act in (("wln", "RC walls", "walls"), ("wfn", "Footings under walls", "wall_footings")):
+            d = ds[k]
+            if d and (d["groups"] or d["not_covered"]):
+                rows.append(_row(act, act, [_wall_item(g) for g in d["groups"]] + [(n["label"], None, "not_covered", n["reason"], None) for n in d["not_covered"]], act, lab))
     try:
         dset = deflection or {}
         d = deflection_checks(model, res, dset.get("limits") or None, dset.get("wind_factor"))

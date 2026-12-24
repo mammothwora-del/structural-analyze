@@ -15,7 +15,7 @@ const money = (v: number | null | undefined) => (v == null ? "–" : v.toLocaleS
 export function BoqDialog({ onDone }: { onDone: () => void }) {
   const s = useStore();
   const model = s.model as Model;
-  const [hasRc] = useState(() => model.supports.some((p) => p.footing) || model.elements.some((e) => model.materials?.[model.sections[e.section]?.material]?.kind === "concrete"));
+  const [hasRc] = useState(() => !!model.walls?.length || model.supports.some((p) => p.footing) || model.elements.some((e) => model.materials?.[model.sections[e.section]?.material]?.kind === "concrete"));
   // the reinforced concrete part is on from the first opening for models that have any
   const [o, setO] = useState<BoqOptions>(() => (hasRc && !s.boqSettings.rc ? { ...s.boqSettings, rc: { enabled: true } } : s.boqSettings));
   const rcOn = hasRc && o.rc?.enabled !== false;

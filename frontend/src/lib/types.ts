@@ -43,6 +43,8 @@ export interface Model {
   foundation_design?: Partial<FootingOptions>;
   slab_design?: Partial<SlabOptions>;
   stair_design?: Partial<StairOptions>;
+  wall_design?: Partial<WallOptions>;
+  wall_footing?: Partial<Pick<WallFootingOptions, WallFootingKey>>;
   connections?: { base_plate?: Partial<BasePlateInput>; truss_column?: Partial<TrussColumnInput>; piles?: Partial<PileInput>; slab?: Partial<SlabInput>; details?: Partial<DetailSwitches> };
 }
 
@@ -294,4 +296,42 @@ export interface StairResult {
   code: string; code_name: string; options: StairOptions; fem?: boolean; groups: StairGroup[];
   not_covered: { id: string; label: string; reason: string }[];
   summary: { ok: number; fail: number; n: number; n_strips: number; n_not_covered: number; max_util: number | null }; notes: string[];
+}
+
+/** RC wall design (backend wall_design.py). Lengths m; bar data cm, cm² per metre of wall. */
+export interface WallOptions {
+  grade: "SR24" | "SD30" | "SD40" | "SD50"; bars: string[]; cover: number; s_min: number; s_max: number; layers: "auto" | 1 | 2; joint_mu: number; strip: number;
+}
+type Flag = { level: string; text: string; where?: string };
+export interface WallGroup {
+  name: string; lw: number; H: number; t: number; fc: number; fy: number; grade: string; ends: ("free" | "column" | "wall")[]; lu: number; k: number;
+  members: string[][]; labels: string[]; n: number; on_ground: boolean; status: "ok" | "fail"; util: number; checks: FootingCheck[]; flags: Flag[];
+  rebar: { layers: 1 | 2; v: { bar: string; s: number; As: number; n: number }; h: { bar: string; s: number; As: number };
+    ends: { n: number; bar: string; As: number; tie: { bar: string; s: number } | null } | null; cover: number; length: Record<string, { lap: number; ldh: number }> };
+  hand: { clause: string; phiPnw: number; Pu: number; applies: boolean } | null;
+  figures?: { elevation: string; section: string };
+}
+export interface WallResult {
+  code: string; code_name: string; options: WallOptions; groups: WallGroup[]; not_covered: { id: string; label: string; reason: string }[];
+  summary: { ok: number; fail: number; not_covered: number; n: number; n_walls: number; n_not_covered: number; max_util: number | null }; notes: string[];
+}
+
+/** Footings under RC walls (backend wall_footing.py): strips on soil or pile caps along the walls. The other options are those of the footings. */
+export type WallFootingKey = "B" | "t" | "rows" | "pile_step" | "gap";
+export interface WallFootingOptions extends FootingOptions { B: number | null; t: number | null; rows: number | null; pile_step: number | null; gap: number }
+export interface WallFootingGroup {
+  name: string; type: "spread" | "piles"; B: number; t: number; area: number; length: number; members: string[]; n: number; status: "ok" | "fail" | "not_covered"; util: number | null;
+  /** rectangles of the plan (x0, y0, x1, y1), m, in the axes of each place: origin at the top of the footing, ex along x */
+  rects: [number, number, number, number][]; places: { origin: Vec3; ex: Vec3; walls: string[]; nodes: string[] }[];
+  checks: FootingCheck[]; flags: Flag[]; fc: number; grade: string; cover: number;
+  rebar: { T?: { bar: string; s: number; As: number; hook: boolean }; L?: { bar: string; n: number; s: number; As: number }; top?: { bar: string; n?: number; s?: number } | null;
+    wall?: { bar: string; s: number; layers: number } | null };
+  piles: { layout: [number, number][]; size: number; shape: string; rows: number; n: number } | null;
+  /** none when the footing has no size */
+  figures: { plan?: string; section?: string };
+}
+export interface WallFootingResult {
+  code: string; code_name: string; type: "spread" | "piles"; options: WallFootingOptions; groups: WallFootingGroup[];
+  not_covered: { id: string; label: string; reason: string }[];
+  summary: { ok: number; fail: number; not_covered: number; n: number; n_footings: number; n_not_covered: number; max_util: number | null }; notes: string[];
 }

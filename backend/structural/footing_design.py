@@ -406,10 +406,12 @@ def choose_bars(As_req, width, n_width, opt, smax):
 def footing_design(model: dict, options: dict | None = None, results: dict | None = None, rc: dict | None = None) -> dict:
     from .analysis import analyze
     from .connections import connection_inputs
+    from .wall_footing import on_wall_footings
     opt = _opts(model, options)
     res = results or analyze(model)
     combos, cnotes = design_combinations(model)
     mats = {**MATERIALS, **model.get("materials", {})}
+    shared, wnote = on_wall_footings(model)                      # columns that stand on the footing of a wall: designed there
     piles, _slab, _det = pile_inputs(model)
     kind = opt["type"] if opt["type"] != "auto" else ("piles" if piles["enabled"] else "spread")
     conn = connection_inputs(model)
@@ -420,13 +422,13 @@ def footing_design(model: dict, options: dict | None = None, results: dict | Non
     gamma = piles["concrete_density"]
     qa = (model.get("settings") or {}).get("allowable_bearing")
     svc, snotes = service_combinations(model)
-    notes = list(cnotes)
+    notes = list(cnotes) + wnote
 
     # ---- per support
     items = []
     for s in model.get("supports", []):
         f = s.get("footing")
-        if not f or s.get("lateral"):
+        if not f or s.get("lateral") or s["node"] in shared:
             continue
         nid = s["node"]
         B, L, t = float(f["B"]), float(f["L"]), float(f["t"])

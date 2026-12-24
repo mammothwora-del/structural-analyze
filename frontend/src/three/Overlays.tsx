@@ -55,20 +55,65 @@ export function Slabs({ model, opacity = 0.28 }: { model: Model; opacity?: numbe
   );
 }
 
+/** Supports that stand on a footing under walls: the pad typed in at such a column is not built. */
+const useOnStrip = () => {
+  const strips = useStore((s) => s.wallFootings);
+  return useMemo(() => new Set((strips ?? []).filter((g) => g.rebar.T).flatMap((g) => g.places.flatMap((p) => p.nodes))), [strips]);
+};
+const PILE_SIDES: Record<string, number> = { hexagon: 6, round: 20 };
+
+/** The footings under RC walls of the last design (dialog "Footings under walls"), with the heads of their piles. */
+function WallStrips({ model }: { model: Model }) {
+  const c = useScene();
+  const pos = usePositions(model);
+  const { wallFootings, showLabels } = useStore();
+  return (
+    <group>
+      {(wallFootings ?? []).filter((g) => g.rebar.T).flatMap((g) => g.places.map((p, k) => {
+        const n = p.nodes.find((q) => pos.has(q));
+        if (!n) return null;                                                 // not on the plane that is shown
+        const label = `${g.name}${g.status === "ok" ? "" : g.status === "fail" ? " FAIL" : " NOT COVERED"}`;
+        return (
+          <group key={`${g.name}-${k}`} position={[p.origin[0], p.origin[1], pos.get(n)![2]]} rotation={[0, 0, Math.atan2(p.ex[1], p.ex[0])]}>
+            {g.rects.map(([x0, y0, x1, y1], i) => (
+              <mesh key={i} position={[(x0 + x1) / 2, (y0 + y1) / 2, -g.t / 2]}>
+                <boxGeometry args={[x1 - x0, y1 - y0, g.t]} />
+                <meshStandardMaterial color={c.footing} roughness={0.8} />
+              </mesh>
+            ))}
+            {(g.piles?.layout ?? []).map(([x, y], i) => {
+              const sides = PILE_SIDES[g.piles!.shape], d = g.piles!.size;
+              return (
+                <mesh key={`p${i}`} position={[x, y, -g.t - 0.3]} rotation={[Math.PI / 2, 0, 0]}>
+                  {sides ? <cylinderGeometry args={[d / 2, d / 2, 0.6, sides]} /> : <boxGeometry args={[d, 0.6, d]} />}
+                  <meshStandardMaterial color={c.footing} roughness={0.8} />
+                </mesh>
+              );
+            })}
+            {(showLabels || g.status !== "ok") && <Label p={[g.rects[0][0], (g.rects[0][1] + g.rects[0][3]) / 2, -g.t]} color={g.status === "ok" ? undefined : c.labelUplift}>{label}</Label>}
+          </group>
+        );
+      }))}
+    </group>
+  );
+}
+
 export function Footings({ model, results, res, colorBy }: { model: Model; results: Results | null; res: CaseResult | null; colorBy?: "pressure" }) {
   const c = useScene();
   const pos = usePositions(model);
   const hidden = useStore((s) => s.hiddenTypes.footing);
   const sel = useStore((s) => s.loadSel);
   const qa = model.settings.allowable_bearing || 250;
+  const onStrip = useOnStrip();
   if (hidden) return null;
   const dlFactor = factorsFor(model, sel)["DL"] ?? 0;
   return (
     <group>
+      <WallStrips model={model} />
       {model.supports.map((s) => {
         const p = pos.get(s.node);
         if (!p || s.lateral) return null;
-        const f = s.footing;
+        const f = onStrip.has(s.node) ? undefined : s.footing;
         const fixed = (s.type ?? "fixed") === "fixed";
         let color = c.footing;
         if (colorBy === "pressure" && res && f && res.reactions[s.node]) {
@@ -301,7 +346,8 @@ export function FootingPressure({ model, res }: { model: Model; res: CaseResult 
   const showLabels = useStore((s) => s.showLabels);
   const qa = model.settings.allowable_bearing || 250;
   const dlFactor = factorsFor(model, sel)["DL"] ?? 0;
-  const items = model.supports.filter((s) => s.footing && res.reactions[s.node]).map((s) => {
+  const onStrip = useOnStrip();
+  const items = model.supports.filter((s) => s.footing && !onStrip.has(s.node) && res.reactions[s.node]).map((s) => {
     const f = s.footing!;
     const fp = supportPressure(model, s.node, res.reactions[s.node], f, dlFactor);
     return { s, f, fp, p: pos.get(s.node)! };

@@ -5,9 +5,10 @@ import { Checks, pct, tone } from "./rebarCommon";
 import { useStore } from "../store";
 import { SlabTab } from "./SlabRebar";
 import { StairTab } from "./StairRebar";
+import { WallFootingTab, WallTab } from "./WallRebar";
 
 const BAR_SIZES = ["DB12", "DB16", "DB20", "DB25", "DB28"];
-type Tab = "footings" | "slabs" | "stairs";
+type Tab = ReturnType<typeof useStore.getState>["rebarTab"];
 /** Reinforcement design of the RC footings (spread footings or pile caps) with plan and section details. */
 function FootingTab({ onDone }: { onDone: () => void }) {
   const s = useStore();
@@ -114,10 +115,10 @@ function FootingTab({ onDone }: { onDone: () => void }) {
   );
 }
 
-/** Reinforcement design and details of RC footings, slabs and stairs. */
+/** Reinforcement design and details of RC footings, slabs, stairs, walls and the footings under walls. */
 export function RebarDialog({ onDone }: { onDone: () => void }) {
   const [tab, setTab] = useState<Tab>(useStore.getState().rebarTab);
-  const tabs: [Tab, string][] = [["footings", "Footings (ฐานราก)"], ["slabs", "Slabs (พื้น)"], ["stairs", "Stairs (บันได)"]];
+  const tabs: [Tab, string][] = [["footings", "Footings (ฐานราก)"], ["slabs", "Slabs (พื้น)"], ["stairs", "Stairs (บันได)"], ["walls", "Walls (ผนัง)"], ["wall_footings", "Footings under walls (ฐานรากใต้ผนัง)"]];
   return (
     <>
       <div className="flex gap-1 mb-2 border-b border-ink-800">
@@ -126,7 +127,8 @@ export function RebarDialog({ onDone }: { onDone: () => void }) {
             onClick={() => { setTab(k); useStore.setState({ rebarTab: k }); }}>{l}</button>
         ))}
       </div>
-      {tab === "footings" ? <FootingTab onDone={onDone} /> : tab === "slabs" ? <SlabTab onDone={onDone} /> : <StairTab onDone={onDone} />}
+      {tab === "footings" ? <FootingTab onDone={onDone} /> : tab === "slabs" ? <SlabTab onDone={onDone} /> : tab === "stairs" ? <StairTab onDone={onDone} />
+        : tab === "walls" ? <WallTab onDone={onDone} /> : <WallFootingTab onDone={onDone} />}
     </>
   );
 }

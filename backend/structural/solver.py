@@ -725,7 +725,7 @@ class FrameModel:
             fe = el.k_global @ ue - shell_f.get(k, 0)      # forces the nodes exert on the shell (global)
             rr = (el.recovery() @ ue).reshape(5, 8)
             shell_results[s["id"]] = {"c": rr[0].tolist(), "n": rr[1:].tolist()}
-            shell_fe[s["id"]] = np.concatenate([fe[6 * a: 6 * a + 3] for a in range(4)])
+            shell_fe[s["id"]] = fe
             for a, n in enumerate(s["nodes"]):
                 acc = shell_node_force.setdefault(n, np.zeros(3))
                 acc -= fe[6 * a: 6 * a + 3]                # force the shell exerts on the node

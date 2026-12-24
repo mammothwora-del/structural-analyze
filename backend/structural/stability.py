@@ -357,7 +357,7 @@ def pdelta(model: dict, load_id: str, max_iter: int = 30, tol: float = 1e-5, n_s
         fe = el.k_global @ ue - fm._shell_f.get(k, 0)
         rr = (el.recovery() @ ue).reshape(5, 8)
         shell_results[s_["id"]] = {"c": rr[0].tolist(), "n": rr[1:].tolist()}
-        shell_fe[s_["id"]] = np.concatenate([fe[6 * a: 6 * a + 3] for a in range(4)])
+        shell_fe[s_["id"]] = fe
         for a, nid in enumerate(s_["nodes"]):
             acc = shell_node_force.setdefault(nid, np.zeros(3))
             acc -= fe[6 * a: 6 * a + 3]
