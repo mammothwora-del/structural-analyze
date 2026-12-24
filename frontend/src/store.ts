@@ -126,6 +126,12 @@ const clone = <T,>(x: T): T => JSON.parse(JSON.stringify(x));
 /** Undo or redo across a "Generate" brings back another structure. */
 const other = (a: Model, b: Model) => a.name !== b.name || JSON.stringify(a.generator) !== JSON.stringify(b.generator);
 
+/** What is selected, without the things that undo or redo takes away. */
+const stillThere = ({ selection: s, multi }: Pick<State, "selection" | "multi">, m: Model): Pick<State, "selection" | "multi"> => {
+  const list = s && { element: m.elements, node: m.nodes, slab: m.slabs, wall: m.walls ?? [] }[s.kind] as { id: string }[] | null;
+  return { selection: list?.some((x) => x.id === s!.id) ? s : null, multi: multi.filter((id) => m.elements.some((e) => e.id === id)) };
+};
+
 export const useStore = create<State>((set, get) => ({
   model: null, fit: 0, results: null, resultsStale: false, busy: false, error: null, backendOk: null,
   mode: "model", view: "3d", loadSel: "DL", selection: null, multi: [], boxSelect: false,
@@ -159,12 +165,12 @@ export const useStore = create<State>((set, get) => ({
   undo: () => {
     const { history: h, model, future, fit } = get();
     if (!h.length || !model) return;
-    set({ ...NO_STAB, model: h[h.length - 1], fit: other(h[h.length - 1], model) ? fit + 1 : fit, history: h.slice(0, -1), future: [...future, model], resultsStale: !!get().results, trace: null });
+    set({ ...NO_STAB, ...stillThere(get(), h[h.length - 1]), model: h[h.length - 1], fit: other(h[h.length - 1], model) ? fit + 1 : fit, history: h.slice(0, -1), future: [...future, model], resultsStale: !!get().results, trace: null });
   },
   redo: () => {
     const { history, model, future: f, fit } = get();
     if (!f.length || !model) return;
-    set({ ...NO_STAB, model: f[f.length - 1], fit: other(f[f.length - 1], model) ? fit + 1 : fit, future: f.slice(0, -1), history: [...history, model], resultsStale: !!get().results, trace: null });
+    set({ ...NO_STAB, ...stillThere(get(), f[f.length - 1]), model: f[f.length - 1], fit: other(f[f.length - 1], model) ? fit + 1 : fit, future: f.slice(0, -1), history: [...history, model], resultsStale: !!get().results, trace: null });
   },
   startGenerator: (t, by = "user") => set({ genType: t, genKey: get().genKey + 1, genRun: by }),
   generate: async (params, startup = false) => {

@@ -210,6 +210,12 @@ test("snapping: joint, grid crossing, middle, member, grid line, steps, straight
   assert.deepEqual(s(3.95, 1.3, [1.3, 1, 3], ortho), ["line", 4, 1, 3]);       // stops at the grid line
   assert.deepEqual(s(1.2, 0.2, [1.3, 1, 3], { step: 0, ortho: true }).slice(0, 1), ["free"]);
   assert.deepEqual(s(1.5, 0.08, [1.3, 1, 3], ortho), ["member", 1.3, 0, 3]);   // and at the beam
+  // walls run straight along the plane: a joint beside the line does not attract, one on it does
+  const wall = { step: 0.5, ortho: false, strict: true };
+  assert.deepEqual(s(3.95, 0.05, [0, 3, 3]), ["node", 4, 0, 3]);
+  assert.deepEqual(s(3.95, 0.05, [0, 3, 3], wall), ["line", 4, 3, 3]);
+  assert.deepEqual(s(3.95, 0.05, [0, 0, 3], wall), ["node", 4, 0, 3]);
+  assert.deepEqual(s(2.04, 0.03, [0, 3, 3], wall), ["member", 0, 0, 3]);
   assert.deepEqual(look(m, { kind: "level", at: 1.5 }, 1.32, 1.02)!.kind, "member");   // a column cut by the plane
 });
 

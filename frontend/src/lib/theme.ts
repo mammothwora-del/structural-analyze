@@ -13,7 +13,7 @@ const DARK = {
   grid: "#3d5168", gridName: "#9fc3e6", dim: "#7fa6c9", dimText: "#d8e8f7", dimOverall: "#c7d6e6", dimOverallText: "#ffffff",
   // members and panels without a result colour
   selected: "#3fb6ff", neutral: "#5b6b7e", untraced: "#2a3442", noValue: "#3a4656",
-  slab: "#8fa3b8", wall: "#a7b4c2", footing: "#6b7a8c", node: "#c8d3df", hinge: "#ffffff",
+  slab: "#8fa3b8", wall: "#a7b4c2", masonry: "#d08a6a", footing: "#6b7a8c", node: "#c8d3df", hinge: "#ffffff",
   support: "#29d17a", supportGlow: "#0c4d2b", meshEdge: "#0b0f14", diagramLine: "#ffffff", fade: "#1b2430",
   // drawing: lines that are not members yet, member ends that nothing holds, joints that touch a member without being joined
   sketch: "#f3a6e8", loose: "#ffc53d", unjoined: "#ff4d6d",
@@ -39,7 +39,7 @@ const LIGHT: Scene = {
   labelArea: "#8a3d00", labelNodal: "#a8123a", labelLine: "#6b4e00",
   grid: "#8fa2b5", gridName: "#1d5a8c", dim: "#4b7aa3", dimText: "#1f4a6e", dimOverall: "#2f4d68", dimOverallText: "#0a131d",
   selected: "#0a84ff", neutral: "#93a2b2", untraced: "#d3dbe4", noValue: "#b7c2ce",
-  slab: "#7d93a9", wall: "#8796a6", footing: "#8b99a8", node: "#3d4f62", hinge: "#1c2a38",
+  slab: "#7d93a9", wall: "#8796a6", masonry: "#b5623f", footing: "#8b99a8", node: "#3d4f62", hinge: "#1c2a38",
   support: "#12a05a", supportGlow: "#000000", meshEdge: "#0b0f14", diagramLine: "#1c2a38", fade: "#dfe6ed",
   sketch: "#b0359c", loose: "#b86e00", unjoined: "#d6204a",
   loadArea: "#e06c00", loadNodal: "#d6204a", loadLine: "#b88a00",

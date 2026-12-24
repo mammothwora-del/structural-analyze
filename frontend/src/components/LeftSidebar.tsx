@@ -135,7 +135,7 @@ function BlankGen() {
   return (
     <div>
       <div className="mb-2 rounded border border-accent/40 bg-accent/10 p-2 text-[11px] leading-snug text-ink-200">
-        ได้เส้นกริดเปล่าไว้วาดเอง: เลือกเสา คาน ค้ำยัน หรือโครงถัก กับวัสดุและขนาดที่แถบเครื่องมือเหนือภาพ 3 มิติ แล้วลากเส้น เส้นนั้นเป็นชิ้นส่วนทันที
+        ได้เส้นกริดเปล่าไว้วาดเอง: เลือกเสา คาน ค้ำยัน โครงถัก พื้น หรือผนัง กับวัสดุและขนาดที่แถบเครื่องมือเหนือภาพ 3 มิติ แล้วลากเส้นหรือสี่เหลี่ยม สิ่งที่ลากเป็นชิ้นส่วนทันที
       </div>
       <F label="Standard (combinations, materials)"><select className="input" value={p.standard} onChange={(e) => setP({ ...p, standard: e.target.value })}>{STD_OPTIONS}</select></F>
       <F label={`X spans (${L})`} hint="grid 1, 2, 3…">{spans("x")}</F>
@@ -488,11 +488,11 @@ function ModelTree() {
   const c = useScene();
   if (!model) return null;
   const levels = Math.max(0, ...model.elements.map((e) => e.level ?? 0));
-  const count = (k: string) => k === "slab" ? model.slabs.length : k === "wall" ? (model.walls?.length ?? 0) : k === "footing" ? model.supports.filter((s) => !s.lateral).length :
+  const count = (k: string) => k === "slab" ? model.slabs.length : k === "wall" ? (model.walls?.length ?? 0) : k === "masonry" ? model.loads.filter((l) => l.wall).length : k === "footing" ? model.supports.filter((s) => !s.lateral).length :
     model.elements.filter((e) => elementColorKey(e) === k).length;
   const all: [string, string, string][] = [
     ...Object.keys(TYPE_LABELS).map((k) => [k, TYPE_LABELS[k], c.type[k]] as [string, string, string]),
-    ["slab", "Slabs", c.slab], ["wall", "Walls", c.wall], ["footing", "Supports & footings", c.footing]];
+    ["slab", "Slabs", c.slab], ["wall", "Walls", c.wall], ["masonry", "Masonry walls (loads)", c.masonry], ["footing", "Supports & footings", c.footing]];
   const types = all.filter(([k]) => count(k) > 0);
   return (
     <div>
@@ -525,7 +525,7 @@ function ModelTree() {
         <ul className="text-[10px] text-amber-200/80 leading-snug list-disc pl-4 space-y-0.5">{model.notes.map((n) => <li key={n}>{n}</li>)}</ul>
       </>) : null}
       <AddNode />
-      <div className="mt-4 text-[10px] text-ink-400 leading-snug">Editing: draw members with the toolbar above the 3D view (เสา คาน ค้ำยัน โครงถัก); nodes are made at their ends. A node can also be added here; set end releases (pin / truss), sections, supports and loads in the right panel. Slabs and shear walls are analysed with shell elements.</div>
+      <div className="mt-4 text-[10px] text-ink-400 leading-snug">Editing: draw members, slabs and walls with the toolbar above the 3D view (เสา คาน ค้ำยัน โครงถัก พื้น ผนัง); nodes are made at their ends. A node can also be added here; set end releases (pin / truss), sections, supports and loads in the right panel. Slabs and shear walls are analysed with shell elements.</div>
     </div>
   );
 }

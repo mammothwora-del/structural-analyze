@@ -11,6 +11,7 @@ import { api } from "./lib/api";
 import { autosave, startHidden } from "./lib/workflow";
 import { projectSettings, useStore } from "./store";
 import { removeMembers } from "./lib/draw";
+import { removePanels } from "./lib/panels";
 import { visibleMembers } from "./lib/select";
 import { elementColorKey } from "./three/Members";
 
@@ -47,6 +48,11 @@ export default function App() {
           st.editModel((md) => removeMembers(md, ids));
           st.set({ multi: [] });
         }
+      }
+      if (e.key === "Delete" && (st.selection?.kind === "slab" || st.selection?.kind === "wall")) {
+        const id = st.selection.id;
+        st.editModel((md) => removePanels(md, [id]));
+        st.set({ selection: null });
       }
       if (e.key === "Delete" && st.selection?.kind === "element") {
         const id = st.selection.id;

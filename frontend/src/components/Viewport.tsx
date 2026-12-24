@@ -20,7 +20,7 @@ import { Legend } from "./Legend";
 import { StabilityPanel } from "./StabilityPanel";
 import { DesignPanel, deflDisplay, designDisplay } from "./DesignPanel";
 import { BucklingShape } from "../three/BucklingShape";
-import { DrawLayer, splitByPlane } from "../three/DrawLayer";
+import { DrawLayer, MasonryWalls, splitByPlane } from "../three/DrawLayer";
 import { useDraw, setTool, type ViewName } from "../drawStore";
 import { DrawBar } from "./DrawBar";
 
@@ -166,6 +166,7 @@ export function Viewport() {
             <Hinges model={cut.on} />
           </>
         )}
+        {(mode === "model" || mode === "loads") && <MasonryWalls model={model} faint={drawing || mode === "loads"} />}
         {mode === "model" && <DrawLayer model={model} />}
 
         {!cut && mode !== "stability" && mode !== "design" && (mode === "model" || mode === "loads" || !showResults) && (

@@ -3,7 +3,7 @@ import { defaultStandard, hideStart, rememberStandard, startHidden, type Standar
 import { useStore, type StructType } from "../store";
 
 const MODELS: [StructType, string, string, string][] = [
-  ["blank", "วาดเอง", "Draw it yourself", "ลากเส้นในภาพ 3 มิติ เส้นกลายเป็นเสา คาน ค้ำยัน หรือโครงถัก ตามวัสดุและขนาดที่เลือก"],
+  ["blank", "วาดเอง", "Draw it yourself", "ลากเส้นในภาพ 3 มิติ เส้นกลายเป็นเสา คาน ค้ำยัน หรือโครงถัก สี่เหลี่ยมกลายเป็นพื้นหรือผนัง ตามวัสดุและขนาดที่เลือก"],
   ["house", "บ้านพักอาศัย", "House", "คาน เสา พื้น บันได ระเบียง หลังคาโครงเหล็ก วาดผังแต่ละชั้นได้"],
   ["building", "อาคาร คสล. หลายชั้น", "Multi-storey RC building", "หอพัก อาคารพาณิชย์ สำนักงาน มีผนังรับแรงเฉือนได้"],
   ["warehouse", "โกดัง โรงงาน โครงเหล็ก", "Steel warehouse", "โครงถักหรือพอร์ทัลเฟรม หลายช่วง มีค้ำยันหลังคาและผนัง"],

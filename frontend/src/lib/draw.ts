@@ -6,7 +6,8 @@ import { localAxes } from "./geometry";
 import type { Element, Load, Model, Section, Vec3 } from "./types";
 
 export type MemberKind = "column" | "beam" | "brace" | "truss";
-export type DrawTool = "sketch" | MemberKind;
+export type PanelKind = "slab" | "wall";
+export type DrawTool = "sketch" | MemberKind | PanelKind;
 /** level: a floor plan at z = at; x / y: the elevation on the grid line x = at or y = at; free: 3D, existing points only. */
 export type Plane = { kind: "level" | "x" | "y"; at: number } | { kind: "free" };
 
@@ -19,9 +20,9 @@ const norm = (a: Vec3) => Math.hypot(a[0], a[1], a[2]);
 const lerp = (a: Vec3, b: Vec3, t: number): Vec3 => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 export const dist = (a: Vec3, b: Vec3) => norm(sub(a, b));
 const r6 = (v: number) => Math.round(v * 1e6) / 1e6 + 0;
-const clean = (p: Vec3): Vec3 => [r6(p[0]), r6(p[1]), r6(p[2])];
+export const clean = (p: Vec3): Vec3 => [r6(p[0]), r6(p[1]), r6(p[2])];
 
-const points = (m: Model) => new Map<string, Vec3>(m.nodes.map((n) => [n.id, [n.x, n.y, n.z]]));
+export const points = (m: Model) => new Map<string, Vec3>(m.nodes.map((n) => [n.id, [n.x, n.y, n.z]]));
 
 /** Distance along a-b of a point that lies on the line strictly between its ends, else null. */
 function along(p: Vec3, a: Vec3, b: Vec3, tol = TOL): number | null {
@@ -51,7 +52,7 @@ function crossing(a: Vec3, b: Vec3, c: Vec3, d: Vec3): Vec3 | null {
 }
 
 /* ------------------------------------------------------------------ levels, names, ids */
-const levelsOf = (m: Model) => (m.grid?.levels ?? []).map((l, k) => ({ k, z: l.z, name: l.name })).sort((a, b) => a.z - b.z);
+export const levelsOf = (m: Model) => (m.grid?.levels ?? []).map((l, k) => ({ k, z: l.z, name: l.name })).sort((a, b) => a.z - b.z);
 
 /** Index of the level at or above z: a point between two floors belongs to the storey under the upper one. */
 export function levelAt(m: Model, z: number): number | undefined {
@@ -66,12 +67,12 @@ export function baseLevel(m: Model): number {
   return m.nodes.length ? Math.min(...m.nodes.map((n) => n.z)) : 0;
 }
 
-function gridName(m: Model, p: Vec3) {
+export function gridName(m: Model, p: Vec3) {
   const x = m.grid?.x.find((g) => Math.abs(g.pos - p[0]) < TOL), y = m.grid?.y.find((g) => Math.abs(g.pos - p[1]) < TOL);
   return x && y ? `${y.name}${x.name}` : "";
 }
 
-function freeId(used: Set<string>, prefix: string) {
+export function freeId(used: Set<string>, prefix: string) {
   let k = 0;
   for (const id of used) if (id.startsWith(prefix)) { const n = Number(id.slice(prefix.length)); if (Number.isInteger(n) && n > k) k = n; }
   return `${prefix}${k + 1}`;
@@ -475,6 +476,8 @@ export interface SnapOptions {
   step: number;
   /** keep the line along the two directions of the plane (joints and grid crossings still attract it) */
   ortho: boolean;
+  /** only points straight along the plane from the start (walls): nothing beside that line attracts the cursor */
+  strict?: boolean;
   /** catch distance on the screen */
   px?: number;
 }
@@ -495,9 +498,11 @@ export function snap(ix: SnapIndex, raw: Vec3 | null, cursor: [number, number], 
   ray: { o: Vec3; d: Vec3 }, start: Vec3 | null, o: SnapOptions): Snap | null {
   const px = o.px ?? 12;
   const off = (p: Vec3) => { const s = screen(p); return s ? Math.hypot(s[0] - cursor[0], s[1] - cursor[1]) : Infinity; };
+  const [iu, iv, n] = planeAxes(ix.plane), strict = !!o.strict && !!start && ix.plane.kind !== "free";
+  const ok = (p: Vec3) => !strict || (Math.abs(p[iu] - start![iu]) <= TOL) !== (Math.abs(p[iv] - start![iv]) <= TOL);
   const nearest = <T,>(list: T[], at: (x: T) => Vec3): T | null => {
     let best: T | null = null, d = px;
-    for (const x of list) { const q = off(at(x)); if (q < d) { d = q; best = x; } }
+    for (const x of list) { const q = off(at(x)); if (q < d && ok(at(x))) { d = q; best = x; } }
     return best;
   };
   const node = nearest(ix.nodes, (n) => n.p);
@@ -506,12 +511,11 @@ export function snap(ix: SnapIndex, raw: Vec3 | null, cursor: [number, number], 
   if (end) return { p: end, kind: "end" };
   const free = ix.plane.kind === "free";
   if (!free && !raw) return null;
-  const [iu, iv, n] = planeAxes(ix.plane);
   const at = (u: number, v: number): Vec3 => { const p: Vec3 = [0, 0, 0]; p[iu] = u; p[iv] = v; p[n] = free ? 0 : (ix.plane as { at: number }).at; return clean(p); };
   if (raw) {
     const near = (list: number[], k: number) => list.reduce<number | null>((b, v) => (b === null || Math.abs(v - raw[k]) < Math.abs(b - raw[k]) ? v : b), null);
     const gu = near(ix.u, iu), gv = near(ix.v, iv);
-    if (gu !== null && gv !== null && off(at(gu, gv)) < px) return { p: at(gu, gv), kind: "grid" };
+    if (gu !== null && gv !== null && off(at(gu, gv)) < px && ok(at(gu, gv))) return { p: at(gu, gv), kind: "grid" };
   }
   // members under the cursor: nearest point to the line of sight
   const far: Vec3 = [ray.o[0] + ray.d[0], ray.o[1] + ray.d[1], ray.o[2] + ray.d[2]];
@@ -525,13 +529,13 @@ export function snap(ix: SnapIndex, raw: Vec3 | null, cursor: [number, number], 
   if (mid) return { p: clean(lerp(mid.s.a, mid.s.b, 0.5)), kind: "mid", ref: mid.s.id };
   for (const q of under.slice(1, 4)) {
     const c = closest(under[0].s.a, under[0].s.b, q.s.a, q.s.b);
-    if (c && c[2] <= TOL && c[0] >= 0 && c[0] <= 1 && c[1] >= 0 && c[1] <= 1 && off(lerp(under[0].s.a, under[0].s.b, c[0])) < px)
+    if (c && c[2] <= TOL && c[0] >= 0 && c[0] <= 1 && c[1] >= 0 && c[1] <= 1 && off(lerp(under[0].s.a, under[0].s.b, c[0])) < px && ok(lerp(under[0].s.a, under[0].s.b, c[0])))
       return { p: clean(lerp(under[0].s.a, under[0].s.b, c[0])), kind: "cross", ref: under[0].s.id };
   }
   const hole = nearest(ix.pierce, (q) => q.p);
   if (hole) return { p: hole.p, kind: "member", ref: hole.id };
 
-  if (raw && start && o.ortho && inPlane(ix.plane, start)) {
+  if (raw && start && (o.ortho || strict) && inPlane(ix.plane, start)) {
     // straight along the nearer direction from the start: stop at members and grid lines on the way, else at round lengths
     const alongU = Math.abs(raw[iu] - start[iu]) >= Math.abs(raw[iv] - start[iv]);
     const k = alongU ? iu : iv, w = alongU ? start[iv] : start[iu];

@@ -3,9 +3,12 @@
  * changes with every movement of the mouse; the model itself is only changed through the main store (undo, autosave).
  */
 import { create } from "zustand";
-import { addMembers, addSketch, baseLevel, dropSketch, fits, MIN_LENGTH, dist, planeLines, startSection, TOL } from "./lib/draw";
-import type { AddReport, DrawTool, MemberKind, Plane, Snap } from "./lib/draw";
+import { addMembers, addSketch, baseLevel, dropSketch, fits, MIN_LENGTH, dist, planeLines, startMaterial, startSection, TOL } from "./lib/draw";
+import type { AddReport, DrawTool, MemberKind, PanelKind, Plane, Snap } from "./lib/draw";
+import { addMasonry, addSlabs, addWalls, KG, MASONRY, rectOn, startPanel, wallOn } from "./lib/panels";
+import type { Rect } from "./lib/panels";
 import type { Model, Vec3 } from "./lib/types";
+import { U } from "./lib/units";
 import { useStore } from "./store";
 import { elementColorKey } from "./three/Members";
 
@@ -33,6 +36,14 @@ interface DrawState {
   /** hinges at both ends of a drawn beam */
   pinned: Record<string, boolean>;
   base: "fixed" | "pinned" | "none";
+  /** thickness (m) and concrete of the slabs and walls, chosen by hand; else those of most panels of the model */
+  panel: Partial<Record<PanelKind, { t?: number; material?: string }>>;
+  /** masonry drawn with the wall tool (key of MASONRY); null = concrete wall */
+  masonry: string | null;
+  /** weights of masonry changed by hand, kg per m² of wall */
+  masonryKg: Record<string, number>;
+  /** area loads put on the slabs that are drawn, kN/m² */
+  slabLoads: { sdl: number; live: number };
   /** other end of a column placed in a floor plan; null = the next level */
   other: number | null;
   step: number;
@@ -56,6 +67,7 @@ export const useDraw = create<DrawState>((set) => ({
   tool: null, plane: { kind: "level", at: 0 }, target: "beam",
   role: { column: "column", beam: "main", brace: "brace", truss: "chord" }, sections: {},
   connect: { column: true, beam: true, brace: false, truss: true }, pinned: { purlin: true }, base: "fixed", other: null, step: 0.25,
+  panel: {}, masonry: null, masonryKg: {}, slabLoads: { sdl: 0, live: 0 },
   ortho: { sketch: true, column: true, beam: true, brace: false, truss: false },
   start: null, hover: null, typed: "", edgeOn: false, picked: [], msg: null, view: { name: "iso", nonce: 0 }, aligned: "",
   set: (p) => set(p),
@@ -68,7 +80,32 @@ export const sectionFor = (m: Model, d: Pick<DrawState, "role" | "sections">, ki
   return own && m.sections[own] ? { id: own, section: m.sections[own] } : startSection(m, kind, d.role[kind]);
 };
 /** Kind whose size and options the toolbar shows: the tool itself, or the kind that sketch lines are turned into. */
-export const kindOf = (d: Pick<DrawState, "tool" | "target">): MemberKind => (d.tool && d.tool !== "sketch" ? d.tool : d.target);
+export const kindOf = (d: Pick<DrawState, "tool" | "target">): MemberKind => (d.tool && d.tool !== "sketch" && !isPanel(d.tool) ? d.tool : d.target);
+export function isPanel(t: DrawTool | null): t is PanelKind { return t === "slab" || t === "wall"; }
+
+/** Drawn as a rectangle between two corners: slabs, and walls in an elevation. A wall in a floor plan is a line. */
+export const byCorners = (tool: DrawTool | null, plane: Plane) => (tool === "slab" && plane.kind === "level") || (tool === "wall" && (plane.kind === "x" || plane.kind === "y"));
+/** The planes that a tool can draw on. */
+export const canDrawOn = (tool: DrawTool | null, plane: Plane) => (tool === "slab" ? plane.kind === "level" : tool === "wall" ? plane.kind !== "free" : true);
+
+export const panelFor = (m: Model, d: Pick<DrawState, "panel">, kind: PanelKind) => {
+  const st = startPanel(m, kind, startMaterial(m, "concrete")), own = d.panel[kind] ?? {};
+  const material = own.material && m.materials[own.material] ? own.material : st.material;
+  return { t: own.t ?? st.t, material, isNew: st.isNew && own.t === undefined };
+};
+/** Masonry chosen in the toolbar with its weight in kg/m² (null: not given yet). */
+export const masonryFor = (d: Pick<DrawState, "masonry" | "masonryKg">) => {
+  const x = MASONRY.find((q) => q.key === d.masonry);
+  return x ? { ...x, kg: d.masonryKg[x.key] ?? x.kg } : null;
+};
+/** Load case for the finishes and masonry, and for the live load. */
+export const caseOf = (m: Model, type: "sdl" | "live") => (m.load_cases.find((c) => c.type === type) ?? (type === "sdl" ? m.load_cases.find((c) => c.type === "dead") : undefined))?.id;
+
+/** Other end of a wall drawn in the floor plan at height z: concrete walls hang under the plan as the columns do, masonry stands on it. */
+export function wallTo(m: Model, z: number, d: Pick<DrawState, "other" | "masonry">): number | null {
+  if (d.other !== null && Math.abs(d.other - z) > MIN_LENGTH) return d.other;
+  return (d.masonry ? planeLines(m).z.map((l) => l.pos).find((v) => v > z + TOL) : undefined) ?? columnTo(m, z, null);
+}
 
 /** First plane to draw on: the lowest floor above the bases. */
 export function firstPlane(m: Model): Plane {
@@ -100,17 +137,18 @@ export function setPlane(p: Plane) {
 export function setTool(tool: DrawTool | null) {
   const d = useDraw.getState(), model = useStore.getState().model;
   if (!model) return;
-  useDraw.setState({ tool, start: null, hover: null, typed: "", msg: null, picked: [] });
+  const plane = canDrawOn(tool, d.plane) ? d.plane : firstPlane(model);
+  useDraw.setState({ tool, plane, start: null, hover: null, typed: "", msg: null, picked: [], other: tool === d.tool ? d.other : null });
   if (!tool) return;
   useStore.setState({ mode: "model", view: "3d", boxSelect: false, exploded: 0, isolated: null, maxLevel: null, trace: null, selection: null, multi: [] });
-  if (d.aligned !== planeKey(d.plane)) lookAt(d.plane);
+  if (d.aligned !== planeKey(plane)) lookAt(plane);
 }
 
 /** A new model: its own levels, and nothing left over from the old one. */
 export function resetDrawing(m: Model | null) {
   if (!m) return;
   const base = (m.generator?.support === "pinned" || m.supports[0]?.type === "pinned") ? "pinned" : "fixed";
-  useDraw.setState({ plane: firstPlane(m), aligned: "", start: null, hover: null, typed: "", picked: [], sections: {}, other: null, msg: null, edgeOn: false, base });
+  useDraw.setState({ plane: firstPlane(m), aligned: "", start: null, hover: null, typed: "", picked: [], sections: {}, panel: {}, other: null, msg: null, edgeOn: false, base });
   if (useDraw.getState().tool) lookAt(useDraw.getState().plane);
 }
 
@@ -151,11 +189,69 @@ export function makeMembers(lines: { id?: string; a: Vec3; b: Vec3 }[], kind: Me
   return r.added;
 }
 
+/** The rectangle that two points stand for with the slab or wall tool; null when it is too small or not along the axes. */
+export function panelRect(m: Model, d: Pick<DrawState, "tool" | "plane" | "other" | "masonry">, a: Vec3, b: Vec3): Rect | null {
+  if (byCorners(d.tool, d.plane)) return rectOn(d.plane, a, b);
+  if (d.tool !== "wall" || d.plane.kind !== "level") return null;
+  const z = wallTo(m, d.plane.at, d);
+  return z === null ? null : wallOn(a, b, d.plane.at, z);
+}
+
+/** Slab, concrete wall or masonry between two points, in one step that undo takes back. */
+function makePanel(a: Vec3, b: Vec3): boolean {
+  const s = useStore.getState(), d = useDraw.getState(), m = s.model!, u = U(s.units);
+  const say = (text: string, tone: Message["tone"] = "warn", done = false) => { useDraw.setState({ msg: { text, tone } }); return done; };
+  const len = (v: number) => `${u.f("length", v, 2)} ${u.u("length")}`, m2 = (v: number) => `${(v * u.c("length", 1) ** 2).toFixed(1)} ${u.u("length")}²`;
+  const r = panelRect(m, d, a, b);
+  if (!r) return say(d.tool === "wall" && d.plane.kind === "level" ? (wallTo(m, d.plane.at, d) === null ? "โมเดลมีระดับเดียว เลือกแนวตั้งแล้วลากสี่เหลี่ยมแทน" : "ผนังต้องขนานกับแกน x หรือ y") : "สี่เหลี่ยมเล็กเกินไป ด้านต้องยาวอย่างน้อย 0.10 ม.");
+  const next: Model = JSON.parse(JSON.stringify(m));
+  const show = (key: string) => { if (s.hiddenTypes[key]) s.set({ hiddenTypes: { ...s.hiddenTypes, [key]: false } }); };
+  if (d.tool === "slab") {
+    const { t, material } = panelFor(m, d, "slab");
+    const loads = ([["sdl", d.slabLoads.sdl, "Floor finishes"], ["live", d.slabLoads.live, "Floor live load"]] as const).flatMap(([type, q, label]) => { const c = caseOf(m, type); return q && c ? [{ case: c, q, label }] : []; });
+    const rep = addSlabs(next, r, { t, material, loads });
+    if (rep.blocked.length) return say(`ทับแผ่นพื้น ${rep.blocked.join(", ")} ที่ไม่ใช่สี่เหลี่ยมมุมฉาก จึงไม่ได้เพิ่ม`, "warn", true);
+    if (!rep.added.length) return say("มีแผ่นพื้นอยู่แล้วตรงนี้ ไม่ได้เพิ่มซ้ำ", "info", true);
+    s.commitModel(next);
+    show("slab");
+    if (!s.showSlabs) s.set({ showSlabs: true });
+    const parts = [rep.added.length === 1 ? `เพิ่มพื้น ${rep.added[0]}` : `เพิ่มพื้น ${rep.added.length} แผ่น แบ่งตามแนวคาน`];
+    if (rep.already > 0.01) parts.push(`ข้าม ${m2(rep.already)} ที่มีพื้นอยู่แล้ว`);
+    if (!loads.length) parts.push("มีแค่น้ำหนักตัวเอง");
+    if (rep.open) parts.push(`ขอบ ${rep.open} ด้านไม่มีคานหรือผนังรับ`);
+    if (r.at <= baseLevel(m) + TOL) parts.push("พื้นชั้นล่างสุดคิดเป็นพื้นยก ไม่ได้วางบนดิน");
+    return say(parts.join(" · "), rep.open || r.at <= baseLevel(m) + TOL ? "warn" : "ok", true);
+  }
+  const brick = masonryFor(d);
+  if (brick) {
+    const c = caseOf(m, "sdl");
+    if (!brick.kg) return say("ใส่น้ำหนักผนังต่อตารางเมตรก่อน");
+    if (!c) return say("โมเดลนี้ไม่มีกรณีน้ำหนักบรรทุกคงที่");
+    const rep = addMasonry(next, r, { w: brick.kg * KG, t: brick.t, name: brick.name, case: c });
+    const none = [rep.missing > TOL ? `ยาว ${len(rep.missing)} ไม่มีคานรับ วาดคานก่อน` : "", rep.ground > TOL ? `ยาว ${len(rep.ground)} ตั้งบนดิน ไม่ลงโครงสร้าง` : "", rep.already > 0.01 ? `ข้าม ${m2(rep.already)} ที่มีผนังหรือน้ำหนักผนังอยู่แล้ว` : ""].filter(Boolean);
+    if (!rep.beams.length) return say(`ไม่ได้เพิ่มผนัง · ${none.join(" · ")}`, "warn", true);
+    s.commitModel(next);
+    show("masonry");
+    return say([`ผนังก่อหนัก ${u.w("force", rep.total, 1)} ลงคาน ${rep.beams.length > 3 ? `${rep.beams.length} ท่อน` : rep.beams.join(", ")} (กรณี ${c}) ไม่ช่วยรับแรง`, ...none].join(" · "), rep.missing > TOL ? "warn" : "ok", true);
+  }
+  const { t, material } = panelFor(m, d, "wall");
+  const rep = addWalls(next, r, { t, material, base: d.base });
+  if (rep.blocked.length) return say(`ทับผนัง ${rep.blocked.join(", ")} ที่ไม่ใช่สี่เหลี่ยมมุมฉาก จึงไม่ได้เพิ่ม`, "warn", true);
+  if (!rep.added.length) return say("มีผนังอยู่แล้วตรงนี้ ไม่ได้เพิ่มซ้ำ", "info", true);
+  s.commitModel(next);
+  show("wall");
+  const parts = [rep.added.length === 1 ? `เพิ่มผนัง คสล. ${rep.added[0]}` : `เพิ่มผนัง คสล. ${rep.added.length} แผ่น แบ่งตามชั้นและแนวเสา`];
+  if (rep.already > 0.01) parts.push(`ข้าม ${m2(rep.already)} ที่มีผนังอยู่แล้ว`);
+  parts.push(rep.ground ? "ยังไม่ออกแบบเหล็กผนังและฐานรากใต้ผนัง" : "ยังไม่ออกแบบเหล็กผนัง");
+  return say(parts.join(" · "), "ok", true);
+}
+
 /** End of a line that is being drawn: make the sketch line or the member. False = refused, the start point is kept. */
 export function finishLine(a: Vec3, b: Vec3): boolean {
   const { tool } = useDraw.getState();
   const s = useStore.getState();
   if (!tool || !s.model || dist(a, b) < MIN_LENGTH) return false;
+  if (isPanel(tool)) return makePanel(a, b);
   if (tool !== "sketch") { makeMembers([{ a, b }], tool); return fits(tool, a, b); }
   const next: Model = JSON.parse(JSON.stringify(s.model));
   if (!addSketch(next, a, b)) { useDraw.setState({ msg: { text: "มีเส้นร่างนี้อยู่แล้ว", tone: "info" } }); return true; }

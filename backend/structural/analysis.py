@@ -100,7 +100,10 @@ def analyze(model: dict, n_stations: int = 11) -> dict:
 def _mesh_out(meta):
     if not meta:
         return None
-    return {"size": meta["mesh_size"], "nodes": meta["mesh_nodes"], "groups": meta["groups"]}
+    out = {"size": meta["mesh_size"], "nodes": meta["mesh_nodes"], "groups": meta["groups"]}
+    if meta["wall_base"]:
+        out["wall_base"] = meta["wall_base"]          # wall id -> nodes on the ground that no support of the model holds
+    return out
 
 
 __all__ = ["analyze", "ModelError"]

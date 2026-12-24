@@ -46,7 +46,7 @@ python -m uvicorn structural.api:app --port 8000 --timeout-keep-alive 300
 1. The start screen opens: pick what to model (house, warehouse, building, truss…), open a project, go back to the work saved
    automatically in this browser, or open a tool that needs no model.
 2. Change the sizes in the panel on the left and generate the model, or draw it: pick เสา, คาน, ค้ำยัน or โครงถัก in the toolbar
-   above the 3D view, choose the material and size, then drag a line or click point to point.
+   above the 3D view, choose the material and size, then drag a line or click point to point. พื้น and ผนัง are drawn as rectangles.
 3. Click **CHECK ALL** (or press F6). It analyses the model once, runs every design the model has and lists what passes, what fails
    and what is not covered. Click a line to go to the part.
 4. **ANALYZE** (F5) runs the analysis alone and shows the **Load Path**. Pick a case or combination in the **Load** dropdown.
@@ -70,7 +70,7 @@ Run the solver tests: `cd backend && python -m pytest -q`. Run the drawing tests
 | Where | What it does | Details |
 |---|---|---|
 | Start screen | New model by type, open, recover the autosaved work. Undo / redo: Ctrl+Z, Ctrl+Y | `components/StartDialog.tsx`, `lib/workflow.ts` |
-| Drawing toolbar above the 3D view (แถบเครื่องมือวาด) | Lines become columns, beams, braces or truss members of the chosen material and size, joined to what they meet; or sketch lines first and convert them later. "วาดเอง" on the start screen gives an empty grid | [conventions.md](docs/conventions.md#drawing-members-frontendsrclibdrawts-drawstorets-threedrawlayertsx-componentsdrawbartsx) |
+| Drawing toolbar above the 3D view (แถบเครื่องมือวาด) | Lines become columns, beams, braces or truss members of the chosen material and size, joined to what they meet; or sketch lines first and convert them later. Rectangles become slabs, concrete walls, or masonry walls (a load on the beam below). "วาดเอง" on the start screen gives an empty grid | [conventions.md](docs/conventions.md#drawing-members-frontendsrclibdrawts-drawstorets-threedrawlayertsx-componentsdrawbartsx) |
 | **CHECK ALL** (F6) | One run of analysis, steel, RC beams and columns, footings, slabs, stairs, deflection and drift, seismic rules, and base plates, truss joints and piles once their data are entered. A part without a design is shown as not covered, never as passed | `check_all.py` |
 | Tools → Purlin design (แปเหล็กตัวซี) | Lightest C-lip purlin for dead, live and wind load with sag rods, AISI S100-16 | [purlin.md](docs/tools/purlin.md) |
 | Tools → RC retaining wall (กำแพงกันดิน) | Cantilever wall: stability, soil pressure, stem, heel, toe and key with bars and drawing | [retaining-wall.md](docs/tools/retaining-wall.md) |
