@@ -198,7 +198,7 @@ export function ConnectionsDialog({ onDone }: { onDone: () => void }) {
           <Notes items={[...res.notes, ...res.piles.notes]} />
         </>
       )}
-      <div className="sticky -bottom-4 z-10 mt-3 flex gap-2 bg-ink-900 py-2">
+      <div className="dialog-foot">
         <button className="btn flex-1" onClick={onDone}>{tr("ปิด", "Close")}</button>
         <button className="btn-primary flex-1" disabled={!bp || !pl || busy} onClick={apply}>{busy ? tr("กำลังตรวจ", "Checking") : tr("บันทึกขนาดลงโมเดลและตรวจ", "Save the sizes to the model and check")}</button>
       </div>

@@ -48,7 +48,7 @@ export function WindDialog({ onDone }: { onDone: () => void }) {
     s.set({ log: [...useStore.getState().log, "— Wind loads, DPT 1311-50 (low-rise method) —",
       `V = ${w.V.toFixed(1)} m/s, q = ${w.q.toFixed(3)} kN/m², Iw = ${w.Iw}, Ce = ${w.Ce.toFixed(3)} at h = ${w.h.toFixed(2)} m, roof slope ${w.slope.toFixed(1)}°.`,
       `${w.cases.length} wind load cases added (${w.cases.map((c) => c.id).join(", ")})${w.removed_cases.length ? `, replacing ${w.removed_cases.join(", ")}` : ""}. Combinations rebuilt for every wind case. Run the analysis.`] });
-    s.notify("ok", tr(`เพิ่มกรณีลม ${w.cases.length} กรณีแล้ว วิเคราะห์ใหม่เพื่อดูผล`, `${w.cases.length} wind cases added. Analyse again to see their effect`));
+    s.notify("ok", tr(`เพิ่มกรณีลม ${w.cases.length} กรณีแล้ว วิเคราะห์ใหม่เพื่อดูผล`, `${w.cases.length} wind cases added. Analyze again to see their effect`));
     onDone();
   };
   const w = res?.summary;
@@ -93,7 +93,7 @@ export function WindDialog({ onDone }: { onDone: () => void }) {
                 <tbody>
                   {ZONE_ORDER.filter((z) => c.zones[z]).map((z) => (
                     <tr key={z} className="border-t border-ink-800">
-                      <td className="font-mono text-ink-200">{z}</td>
+                      <td className="num text-ink-200">{z}</td>
                       <td className="text-ink-400">{tp((c.case === 1 ? ZONE_ROLE : ROLE2)[z.replace("E", "")])}{z.endsWith("E") ? tr(" (ช่วงขอบ)", " (end zone)") : ""}</td>
                       <td className="num text-right text-ink-300">{c.zones[z].cpcg.toFixed(2)}</td>
                       <td className={`num text-right ${c.zones[z].p < 0 ? "text-sky-300" : "text-amber-200"}`}>{u.f("areaLoad", c.zones[z].p)}</td>
@@ -109,7 +109,7 @@ export function WindDialog({ onDone }: { onDone: () => void }) {
             <tbody>
               {w.cases.map((c) => (
                 <tr key={c.id} className="border-t border-ink-800">
-                  <td className="font-mono text-ink-200">{c.id}</td><td className="text-ink-400">{c.name.replace(/^Wind /, "")}</td>
+                  <td className="num text-ink-200">{c.id}</td><td className="text-ink-400">{c.name.replace(/^Wind /, "")}</td>
                   {c.resultant.map((f, k) => <td key={k} className="num text-right text-ink-300">{u.f("force", f)}</td>)}
                 </tr>
               ))}
@@ -118,7 +118,7 @@ export function WindDialog({ onDone }: { onDone: () => void }) {
           <Notes items={w.notes} />
         </>
       )}
-      <div className="mt-3 flex gap-2">
+      <div className="dialog-foot">
         <button className="btn flex-1" onClick={onDone}>{tr("ยกเลิก", "Cancel")}</button>
         <button className="btn-primary flex-1" disabled={!res || busy} onClick={apply}>{tr(`เพิ่มกรณีลม ${w?.cases.length ?? ""} กรณี`, `Add ${w?.cases.length ?? ""} wind load cases`)}</button>
       </div>

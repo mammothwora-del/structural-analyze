@@ -106,8 +106,11 @@ function DxfDialog({ onDone }: { onDone: () => void }) {
         {tr("อ่านเส้น LINE และ POLYLINE ในไฟล์ DXF แบบ ASCII ให้วาดโครงเป็น 3 มิติ (หรือรูปด้านในระนาบ X-Z) โดยแกน Z ชี้ขึ้น ชื่อเลเยอร์ที่มีคำว่า COL, BEAM, BRAC หรือ TRUSS ใช้กำหนดชนิด ถ้าไม่มี เส้นตั้งเป็นเสา เส้นราบเป็นคาน เส้นเอียงเป็นค้ำยันปลายหมุน",
           "Reads the LINE and POLYLINE entities of an ASCII DXF. Draw the frame in 3D (or as an elevation in the X-Z plane) with Z up. Layer names containing COL, BEAM, BRAC or TRUSS set the member type; otherwise vertical lines become columns, horizontal lines beams and inclined lines pinned braces.")}
       </p>
-      <input type="file" accept=".dxf" aria-label={tr("ไฟล์ DXF", "DXF file")} className="mb-3 block w-full rounded-md border border-dashed border-ink-600 p-2.5 text-ink-300 file:mr-3 file:rounded-[5px] file:border-0 file:bg-ink-700 file:px-3 file:py-1.5 file:font-semibold file:text-ink-100"
-        onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
+      <label className="mb-3 flex cursor-pointer items-center gap-3 rounded-md border border-dashed border-ink-600 p-2.5 hover:border-ink-500 focus-within:border-accent">
+        <input type="file" accept=".dxf" className="sr-only" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
+        <span className="btn flex shrink-0 items-center gap-2"><Icon name="open" size={17} />{tr("เลือกไฟล์ DXF", "Choose a DXF file")}</span>
+        <span className={`truncate ${file ? "font-semibold text-ink-100" : "text-ink-400"}`}>{file ? file.name : tr("ยังไม่ได้เลือก", "None chosen yet")}</span>
+      </label>
       <div className="mb-3 grid grid-cols-2 gap-2.5">
         <Field label={tr("หน่วยในแบบ", "Drawing units")}>
           <select className="input" value={opt.units} onChange={(e) => set("units", e.target.value)}>
@@ -132,7 +135,7 @@ function DxfDialog({ onDone }: { onDone: () => void }) {
       <div className="mb-3 flex items-start gap-2 rounded-md bg-amber-500/10 px-3 py-2 leading-snug text-amber-200"><Icon name="alert" size={17} className="mt-px" /><span>{tr("หลังนำเข้า หน้าตัดและฐานรองรับเป็นค่าสมมติ และมีแค่น้ำหนักตัวเอง ต้องกำหนดหน้าตัด ฐาน และน้ำหนักจริงก่อนใช้ผล โมเดลที่เปิดอยู่จะถูกแทนที่ ให้บันทึกก่อนถ้ายังต้องใช้",
         "ASSUMED after the import: the sections and supports, with self-weight as the only load. Give the real sections, supports and loads before using any result. The open model is replaced: save it first if you need it.")}</span></div>
       {err && <Fail>{err}</Fail>}
-      <div className="flex justify-end gap-2">
+      <div className="dialog-foot justify-end">
         <button className="btn" onClick={onDone}>{tr("ยกเลิก", "Cancel")}</button>
         <button className="btn-primary flex items-center gap-2" disabled={!file || busy} onClick={run}>{busy && <Spinner />}{busy ? tr("กำลังนำเข้า", "Importing") : tr("นำเข้า", "Import")}</button>
       </div>
@@ -258,7 +261,7 @@ function ReportDialog({ onDone }: { onDone: () => void }) {
         "Each part is labelled INPUT, ASSUMED or CALCULATED. The report does not state that the structure is safe or code-compliant. The steel code and the RC options are the ones of the design step.")}</p>
       </>)}
       {err && <Fail>{err}</Fail>}
-      <div className="flex justify-end gap-2">
+      <div className="dialog-foot justify-end">
         <button className="btn" onClick={onDone}>{tr("ยกเลิก", "Cancel")}</button>
         <button className="btn-primary flex items-center gap-2" disabled={busy} onClick={run}>{busy && <Spinner />}{busy ? (sheet ? tr("กำลังคำนวณ", "Calculating") : tr("กำลังคำนวณและจัดหน้า", "Calculating and writing the PDF")) : sheet ? tr("เปิดรายการคำนวณ", "Open the calculation sheet") : tr("สร้าง PDF", "Create the PDF")}</button>
       </div>

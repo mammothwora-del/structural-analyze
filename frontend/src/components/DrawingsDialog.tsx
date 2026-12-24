@@ -85,7 +85,7 @@ export function DrawingsDialog({ onDone }: { onDone: () => void }) {
           "Parts that fail a check or have no design are drawn in red and listed on sheet S-01, and the set then stays PRELIMINARY whatever status is chosen. Development, hook and lap lengths are calculated. Bar cut-offs, joint shear, seismic hoops, truss gussets, welds and splices are not designed and not drawn; base plates and truss-to-column joints only with the sizes entered in the connections window. The responsible engineer has to check the drawings before use.")}
       </span></div>
       {err && <ErrorBox>{err}</ErrorBox>}
-      <div className="flex justify-end gap-2">
+      <div className="dialog-foot justify-end">
         <button className="btn" onClick={onDone}>{tr("ยกเลิก", "Cancel")}</button>
         <button className="btn-primary" disabled={busy || !Object.values(inc).some(Boolean)} onClick={run}>{busy ? <span className="flex items-center gap-2"><Spinner />{tr("กำลังเขียนแบบ", "Drawing")}</span> : tr("สร้างแบบ PDF", "Create the PDF")}</button>
       </div>

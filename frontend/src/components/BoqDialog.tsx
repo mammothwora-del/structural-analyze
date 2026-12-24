@@ -1,3 +1,4 @@
+import { roleName } from "../lib/names";
 import { useEffect, useState } from "react";
 import { api } from "../lib/api";
 import { download } from "../lib/download";
@@ -83,7 +84,7 @@ export function BoqDialog({ onDone }: { onDone: () => void }) {
               <tbody>
                 {steel.map((r) => (
                   <tr key={r.section} className="border-t border-ink-800" title={`kg/m from ${r.mass_source}; ${r.roles.join(", ")}`}>
-                    <td className="font-mono text-ink-200">{r.section}</td><td className="text-ink-300">{r.description}</td>
+                    <td className="num text-ink-200">{r.section}</td><td className="text-ink-300">{r.description}</td>
                     <td className="num text-right text-ink-400">{r.n}</td><td className="num text-right text-ink-300">{r.length.toFixed(1)}</td>
                     <td className="num text-right text-ink-400">{r.kg_per_m.toFixed(2)}</td><td className="num text-right text-ink-200">{(r.mass_total ?? 0).toFixed(0)}</td>
                     <td className="num text-right text-ink-200">{money(r.cost)}</td>
@@ -111,14 +112,14 @@ export function BoqDialog({ onDone }: { onDone: () => void }) {
               <tbody>
                 {conc.map((r) => (
                   <tr key={r.section} className="border-t border-ink-800">
-                    <td className="font-mono text-ink-200">{r.section}</td><td className="text-ink-300">{r.description}</td><td className="num text-right text-ink-400">{r.n}</td>
+                    <td className="num text-ink-200">{r.section}</td><td className="text-ink-300">{r.description}</td><td className="num text-right text-ink-400">{r.n}</td>
                     <td className="num text-right text-ink-300">{r.length.toFixed(1)}</td><td className="num text-right text-ink-200">{(r.volume ?? 0).toFixed(2)}</td><td className="num text-right text-ink-200">{money(r.cost)}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
           )}
-          {res.by_type.length > 0 && <div className="text-ink-400 mb-2">{tr("แยกตามชนิด", "By member type")}: {res.by_type.map((t) => `${t.role} ${kg(t.mass)}`).join(", ")}</div>}
+          {res.by_type.length > 0 && <div className="text-ink-400 mb-2">{tr("แยกตามชนิด", "By member type")}: {res.by_type.map((t) => `${roleName(t.role)} ${kg(t.mass)}`).join(", ")}</div>}
           {rcOn && (
             <>
               {res.rc && <Notes items={res.notes} />}
@@ -131,7 +132,7 @@ export function BoqDialog({ onDone }: { onDone: () => void }) {
           {!rcOn && <Notes items={res.notes} />}
         </>
       )}
-      <div className="flex gap-2 mt-3 py-2 sticky -bottom-4 z-10 bg-ink-900">
+      <div className="dialog-foot">
         <button className="btn flex-1" onClick={onDone}>{tr("ปิด", "Close")}</button>
         <button className="btn-primary flex-1" disabled={!res || busy || (rcOn && !res.rc && waiting)} onClick={excel}>{busy ? tr("กำลังทำไฟล์", "Preparing") : tr("ดาวน์โหลด Excel (.xlsx)", "Download Excel (.xlsx)")}</button>
       </div>

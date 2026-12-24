@@ -213,7 +213,7 @@ export function CraneTool({ onDone }: { onDone: () => void }) {
         </div>
       )}
       {r && <Notes items={r.notes} />}
-      <div className="sticky -bottom-4 z-10 mt-3 flex gap-2 border-t border-ink-800 bg-ink-900 py-3">
+      <div className="dialog-foot">
         <button className="btn flex-1" onClick={onDone}>{tr("ปิด", "Close")}</button>
         <button className="btn flex-1" disabled={!r || busy || r.status === "not_covered"} onClick={sheet}>{tr("เปิดรายการคำนวณ", "Calculation sheet")}</button>
         <button className="btn-primary flex-1" disabled={!bay || !!err || busy} onClick={apply}>{model?.crane ? tr("แทนที่แรงเครนเดิม", "Replace the crane loads") : tr("เพิ่มแรงเครนในโมเดล", "Add crane loads to the model")}</button>

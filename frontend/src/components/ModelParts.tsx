@@ -136,7 +136,7 @@ export function Sections() {
       </Group>
       <Group id="sections.materials" icon="layers" title={tr("วัสดุ", "Materials")}>
         {Object.entries(model.materials).map(([k, m]) => (
-          <div key={k} className="flex justify-between gap-2 border-t border-ink-800 py-1 text-[12px] first:border-t-0"><span className="text-ink-200">{m.name}</span><span className="num shrink-0 text-ink-400">E {u.f("modulus", m.E / 1000, 0)} {u.u("modulus")}</span></div>
+          <div key={k} className="flex justify-between gap-2 border-t border-ink-800 py-1 text-[12px] first:border-t-0"><span className="text-ink-200">{m.name}</span><span className="num shrink-0 text-ink-400">E {u.f("modulus", m.E, 0)} {u.u("modulus")}</span></div>
         ))}
       </Group>
     </div>

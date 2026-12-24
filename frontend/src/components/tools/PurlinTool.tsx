@@ -229,7 +229,7 @@ export function PurlinTool({ onDone }: { onDone: () => void }) {
                   `Changes ${pur.length} purlins (section ${ids.join(", ")}) and sets their unbraced length to ${u.w("length", sel.strength.Lb)}. Undo takes it back. The 3D model keeps purlins upright, so its own check has no bending parallel to the roof: that part is checked here.`)}
               </div>
             )}
-            <div className="sticky -bottom-4 z-10 mt-3 flex flex-wrap gap-2 border-t border-ink-800 bg-ink-900 py-3">
+            <div className="dialog-foot flex-wrap">
               <button className="btn-primary" onClick={sheet}>{tr("เปิดรายการคำนวณ", "Open the calculation sheet")}</button>
               {pur.length > 0 && <button className="btn" onClick={apply}>{tr("ใช้ขนาดนี้กับแปในโมเดล", "Use this size for the model's purlins")}</button>}
               <button className="btn" onClick={onDone}>{tr("ปิด", "Close")}</button>

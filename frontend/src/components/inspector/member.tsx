@@ -99,7 +99,7 @@ export function EndReleases({ ids }: { ids: string[] }) {
       </div>
       <Note>
         {cur === "custom" && tr("ชิ้นนี้มีการปล่อยปลายที่กำหนดในไฟล์โมเดล ", "Custom releases set in the model file. ")}{cur === "mixed" && tr("ชิ้นที่เลือกยึดปลายไม่เหมือนกัน ", "Selected members have different releases. ")}
-        {tr("ปลายหมุนไม่ถ่ายโมเมนต์ (My, Mz) ชิ้นที่รับแรงแกนอย่างเดียวยังโก่งระหว่างปลายได้ถ้ามีน้ำหนักลงบนชิ้น เปลี่ยนแล้วต้องวิเคราะห์ใหม่", "A pinned end passes no bending moment (My, Mz). An axial-only member still bends between its ends when a load sits on it. Analyse again after a change.")}
+        {tr("ปลายหมุนไม่ถ่ายโมเมนต์ (My, Mz) ชิ้นที่รับแรงแกนอย่างเดียวยังโก่งระหว่างปลายได้ถ้ามีน้ำหนักลงบนชิ้น เปลี่ยนแล้วต้องวิเคราะห์ใหม่", "A pinned end passes no bending moment (My, Mz). An axial-only member still bends between its ends when a load sits on it. Analyze again after a change.")}
       </Note>
     </Group>
   );

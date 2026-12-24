@@ -171,7 +171,7 @@ function DocsStep({ model }: { model: Model }) {
   );
   const todo = (k: "wind" | "seismic") => { const t = check?.todo.find((x) => x.key === k); return t && todoText(t); };
   const list: [Tone, string, string | undefined, (() => void) | null][] = [
-    results && !resultsStale ? (results.ok ? ["ok", tr("วิเคราะห์แล้ว แรงสมดุล", "Analysed, in equilibrium"), undefined, null] : ["bad", tr("โครงสร้างไม่เสถียร", "The structure is unstable"), undefined, () => set({ bottomTab: "warnings", bottomOpen: true })])
+    results && !resultsStale ? (results.ok ? ["ok", tr("วิเคราะห์แล้ว แรงสมดุล", "Analyzed, in equilibrium"), undefined, null] : ["bad", tr("โครงสร้างไม่เสถียร", "The structure is unstable"), undefined, () => set({ bottomTab: "warnings", bottomOpen: true })])
       : ["todo", resultsStale ? tr("โมเดลเปลี่ยน ต้องวิเคราะห์ใหม่", "The model changed: analyse it again") : tr("ยังไม่ได้วิเคราะห์", "Not analysed yet"), undefined, () => runCommand(command("analyze"))],
     !check ? ["todo", checkBusy ? tr("กำลังตรวจทุกส่วน", "Checking every part") : tr("ยังไม่ได้ตรวจทั้งหมด", "Check all has not been run"), undefined, () => runCommand(command("checkall"))]
       : check.counts.fail ? ["bad", tr(`ไม่ผ่าน ${check.counts.fail} ส่วน`, `${check.counts.fail} part${check.counts.fail > 1 ? "s" : ""} over the limit`), undefined, () => set({ bottomTab: "check", bottomOpen: true })]

@@ -50,7 +50,7 @@ export function SeismicDialog({ onDone }: { onDone: () => void }) {
     s.set({ log: [...useStore.getState().log, "— Seismic loads, DPT 1301/1302-61 static method —",
       `W = ${w.W.toFixed(0)} kN, ${w.dirs.map((d) => `${d.dir}: T = ${d.T.toFixed(2)} s, Cs = ${d.Cs.toFixed(4)}, V = ${d.V.toFixed(0)} kN`).join("; ")}.`,
       `${w.cases.length} seismic load cases added (${w.cases.join(", ")})${w.removed_cases.length ? `, replacing ${w.removed_cases.join(", ")}` : ""}, ${w.n_combinations} combinations. Run the analysis.`] });
-    s.notify("ok", tr(`เพิ่มแผ่นดินไหว ${w.cases.length} กรณีแล้ว วิเคราะห์ใหม่เพื่อดูผล`, `${w.cases.length} seismic cases added. Analyse again to see their effect`));
+    s.notify("ok", tr(`เพิ่มแผ่นดินไหว ${w.cases.length} กรณีแล้ว วิเคราะห์ใหม่เพื่อดูผล`, `${w.cases.length} seismic cases added. Analyze again to see their effect`));
     onDone();
   };
   const w = res?.summary;
@@ -159,7 +159,7 @@ export function SeismicDialog({ onDone }: { onDone: () => void }) {
           <Notes items={w.notes} />
         </>
       )}
-      <div className="flex gap-2 mt-3 py-2 sticky -bottom-4 z-10 bg-ink-900">
+      <div className="dialog-foot">
         <button className="btn flex-1" onClick={onDone}>{tr("ยกเลิก", "Cancel")}</button>
         <button className="btn-primary flex-1" disabled={!res || busy} onClick={apply}>{w ? tr(`เพิ่มแผ่นดินไหว ${w.cases.length} กรณี ${w.n_combinations} ชุดรวม`, `Add ${w.cases.length} seismic cases, ${w.n_combinations} combinations`) : tr("เพิ่มกรณีแผ่นดินไหว", "Add the seismic load cases")}</button>
       </div>

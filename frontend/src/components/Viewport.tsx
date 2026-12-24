@@ -85,7 +85,7 @@ function CameraRig({ view, nonce, right, top }: { view: ViewName; nonce: number;
     else {
       // drawing: grid, names and dimensions in the part of the view that the toolbar leaves free
       const [i, j] = view === "top" ? [0, 1] : view === "front" ? [0, 2] : [1, 2], k = 3 - i - j;
-      const lo = [b.min[i] - (view === "top" ? 4.2 : 2.6), b.min[j] - (view === "top" ? 3.2 : 1.6)], hi = [b.max[i] + 1.6, b.max[j] + 1.6];
+      const lo = [b.min[i] - (view === "top" ? 6.4 : 2.6), b.min[j] - (view === "top" ? 5 : 1.6)], hi = [b.max[i] + 1.6, b.max[j] + 1.6];
       const W = size.width - BAR.left - 12, H = Math.max(size.height - BAR.top - 12, 120);
       zoom = Math.min(W / (hi[0] - lo[0]), H / (hi[1] - lo[1]));
       dist = size.height / (2 * zoom * Math.tan((camera.fov ?? 40) * Math.PI / 360));
@@ -134,6 +134,9 @@ export function Viewport() {
   // drawing: the working plane in full, the rest faint
   const drawing = useDraw((d) => d.tool !== null) && mode === "model", plane = useDraw((d) => d.plane), ask = useDraw((d) => d.view);
   useEffect(() => { if (ask.nonce) setView(ask.name); }, [ask]);
+  // the plan or elevation of one level is close to the members of that level: with the whole model back, show all of it
+  const drew = useRef(false);
+  useEffect(() => { if (drew.current && !drawing && cam.view !== "iso") setView(s.boxSelect ? cam.view : "iso"); drew.current = drawing; }, [drawing]);
   useEffect(() => { if (s.boxSelect && useDraw.getState().tool) setTool(null); }, [s.boxSelect]);
   const cut = useMemo(() => (drawing && model ? splitByPlane(model, plane) : null), [drawing, model, plane]);
 

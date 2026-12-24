@@ -53,10 +53,10 @@ function Overview({ model }: { model: Model }) {
       <div className="text-[12.5px] leading-relaxed text-ink-300">{tr("คลิกเสา คาน พื้น หรือจุดต่อในภาพ 3 มิติ แล้วขนาด แรง และผลตรวจของชิ้นนั้นจะมาอยู่ตรงนี้", "Click a column, beam, slab or node in the 3D view. Its size, forces and checks then show here.")}</div>
       {next && (
         <div className="mt-3 rounded-md border border-accent/40 bg-accent/10 p-3">
-          <div className="text-[13px] font-semibold text-ink-100">{next === "analyze" ? (s.resultsStale ? tr("โมเดลเปลี่ยนแล้ว ผลเดิมใช้ไม่ได้", "The model changed: the old results no longer apply") : tr("โมเดลพร้อมวิเคราะห์", "Ready for the analysis")) : tr("วิเคราะห์แล้ว ขั้นต่อไปคือตรวจ", "Analysed. Next: the checks")}</div>
+          <div className="text-[13px] font-semibold text-ink-100">{next === "analyze" ? (s.resultsStale ? tr("โมเดลเปลี่ยนแล้ว ผลเดิมใช้ไม่ได้", "The model changed: the old results no longer apply") : tr("โมเดลพร้อมวิเคราะห์", "Ready for the analysis")) : tr("วิเคราะห์แล้ว ขั้นต่อไปคือตรวจ", "Analyzed. Next: the checks")}</div>
           <div className="mb-2 mt-0.5 text-[12px] leading-snug text-ink-300">{next === "analyze" ? tr("คำนวณแรง การเสียรูป และแรงลงฐานของทุกกรณีน้ำหนัก", "Forces, movements and reactions for every load case") : tr("ตรวจกำลังของทุกส่วนตามมาตรฐานของโมเดล", "Strength of every part to the model's standard")}</div>
           <button className="btn-primary flex w-full items-center justify-center gap-2" disabled={s.busy || s.checkBusy} onClick={() => runCommand(command(next === "analyze" ? "analyze" : "checkall"))}>
-            {s.busy || s.checkBusy ? <Spinner /> : <Icon name={next === "analyze" ? "play" : "checkall"} size={18} mono />}{next === "analyze" ? tr("วิเคราะห์", "Analyse") : tr("ตรวจทั้งหมด", "Check all")}<span className="text-[11.5px] font-normal">{next === "analyze" ? "F5" : "F6"}</span>
+            {s.busy || s.checkBusy ? <Spinner /> : <Icon name={next === "analyze" ? "play" : "checkall"} size={18} mono />}{next === "analyze" ? tr("วิเคราะห์", "Analyze") : tr("ตรวจทั้งหมด", "Check all")}<span className="text-[11.5px] font-normal">{next === "analyze" ? "F5" : "F6"}</span>
           </button>
         </div>
       )}
@@ -81,9 +81,9 @@ function Overview({ model }: { model: Model }) {
           <Row k={tr("ฐานรองรับ", "Supports")} v={model.supports.length} />
           <Row k={tr("กรณี / ชุดรวมน้ำหนัก", "Load cases / combinations")} v={`${model.load_cases.length} / ${model.combinations.length}`} />
         </Group>
-        <Group id="over.pick" icon="boxselect" title={tr("เลือกหลายชิ้นพร้อมกัน", "Select many members")}><QuickSelect model={model} /></Group>
+        {model.elements.length > 0 && <Group id="over.pick" icon="boxselect" title={tr("เลือกหลายชิ้นพร้อมกัน", "Select many members")}><QuickSelect model={model} /></Group>}
         <Group id="over.keys" icon="help" title={tr("ปุ่มลัด", "Keyboard")} open={false}>
-          {([["F5", tr("วิเคราะห์", "Analyse")], ["F6", tr("ตรวจทั้งหมด", "Check all")], ["Ctrl K", tr("ค้นหาคำสั่ง", "Search the commands")], ["1 – 9", tr("เปลี่ยนมุมมองผล", "Change what the 3D view shows")], ["B", tr("ลากกรอบเลือก", "Box select")], ["Ctrl A", tr("เลือกทุกชิ้นที่เห็น", "Select all members shown")], ["Shift", tr("ค้างไว้แล้วคลิก เพื่อเลือกเพิ่ม", "Hold and click to add to the selection")], ["Del", tr("ลบที่เลือก", "Delete the selection")], ["Ctrl Z", tr("ย้อนกลับ", "Undo")], ["Ctrl S", tr("บันทึกโปรเจกต์", "Save the project")]] as const)
+          {([["F5", tr("วิเคราะห์", "Analyze")], ["F6", tr("ตรวจทั้งหมด", "Check all")], ["Ctrl K", tr("ค้นหาคำสั่ง", "Search the commands")], ["1 – 9", tr("เปลี่ยนมุมมองผล", "Change what the 3D view shows")], ["B", tr("ลากกรอบเลือก", "Box select")], ["Ctrl A", tr("เลือกทุกชิ้นที่เห็น", "Select all members shown")], ["Shift", tr("ค้างไว้แล้วคลิก เพื่อเลือกเพิ่ม", "Hold and click to add to the selection")], ["Del", tr("ลบที่เลือก", "Delete the selection")], ["Ctrl Z", tr("ย้อนกลับ", "Undo")], ["Ctrl S", tr("บันทึกโปรเจกต์", "Save the project")]] as const)
             .map(([k, t]) => <div key={k} className="flex items-center justify-between border-b border-ink-800/80 py-1 text-[12.5px] text-ink-300"><span>{t}</span><Key>{k}</Key></div>)}
         </Group>
       </div>

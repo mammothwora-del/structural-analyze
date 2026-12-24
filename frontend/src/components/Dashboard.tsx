@@ -103,7 +103,7 @@ export function Dashboard() {
   if (!model) return null;
   if (!data) return (
     <div className="grid flex-1 place-items-center bg-ink-950">
-      <Empty icon="dashboard" title={tr("ยังไม่มีผลให้สรุป", "Nothing to sum up yet")} action={<button className="btn-primary" onClick={() => runCommand(command("analyze"))}>{tr("วิเคราะห์ (F5)", "Analyse (F5)")}</button>}>
+      <Empty icon="dashboard" title={tr("ยังไม่มีผลให้สรุป", "Nothing to sum up yet")} action={<button className="btn-primary" onClick={() => runCommand(command("analyze"))}>{tr("วิเคราะห์ (F5)", "Analyze (F5)")}</button>}>
         {tr("วิเคราะห์โครงสร้างก่อน แล้วหน้านี้จะรวมน้ำหนักทั้งหมด ค่าสูงสุด และแรงลงฐานไว้ให้", "Run the analysis first. This page then shows the total loads, the largest values and the reactions.")}
       </Empty>
     </div>

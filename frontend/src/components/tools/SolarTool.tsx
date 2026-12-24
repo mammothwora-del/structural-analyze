@@ -127,7 +127,7 @@ export function SolarTool({ onDone }: { onDone: () => void }) {
             <td className="num text-right text-ink-300 pr-2">{g.after ? `+${g.increase.toFixed(2)}` : "–"}</td>
             <td className="text-ink-400">
               {!g.after ? g.reason : g.kind === "slab" ? <span className="text-ink-300">{g.after.slabs?.join(", ")}</span>
-                : <button className="font-mono text-sky-300 hover:underline" title={tr("เลือกในภาพ 3 มิติ (ปิดหน้าต่างนี้ ผลยังอยู่)", "Select it in the 3D view (closes this window, the result is kept)")} onClick={() => show(g.after)}>{g.after.id}</button>}
+                : <button className="text-sky-300 hover:underline" title={tr("เลือกในภาพ 3 มิติ (ปิดหน้าต่างนี้ ผลยังอยู่)", "Select it in the 3D view (closes this window, the result is kept)")} onClick={() => show(g.after)}>{g.after.id}</button>}
               {g.after && <> · {checkName(g.after.check)} · {g.after.combo}</>}
               {g.after && g.not_checked > 0 && <span className="text-amber-300"> · {tr(`ไม่ได้ตรวจ ${g.not_checked}`, `${g.not_checked} not checked`)}: {g.reason}</span>}
             </td>
@@ -218,7 +218,7 @@ export function SolarTool({ onDone }: { onDone: () => void }) {
             <tbody>
               {(allReactions ? res.reactions : res.reactions.slice(0, 8)).map((r) => (
                 <tr key={r.node} className="border-t border-ink-800">
-                  <td className="py-0.5 text-ink-200">{r.at} <span className="text-ink-400 font-mono">{r.node}</span></td><td className="num text-right text-ink-300">{u.f("force", r.before)}</td>
+                  <td className="py-0.5 text-ink-200">{r.at} <span className="text-ink-400">{r.node}</span></td><td className="num text-right text-ink-300">{u.f("force", r.before)}</td>
                   <td className="num text-right text-ink-100">+{u.f("force", r.panels)}</td>{res.reactions.some((x) => x.live_removed) && <td className="num text-right text-ink-300">{u.f("force", r.live_removed)}</td>}
                   <td className="num text-right text-ink-300">{u.f("force", r.after)}</td><td className="num text-right text-ink-300">{r.increase == null ? "–" : `+${(r.increase * 100).toFixed(1)}%`}</td>
                   {windCols.map(([k]) => <td key={k} className="num text-right text-ink-100">{u.f("force", r[k] ?? 0)}</td>)}
@@ -232,7 +232,7 @@ export function SolarTool({ onDone }: { onDone: () => void }) {
           <Notes items={res.notes} />
         </>
       )}
-      <div className="sticky -bottom-4 z-10 mt-3 flex gap-2 border-t border-ink-800 bg-ink-900 py-3">
+      <div className="dialog-foot">
         <button className="btn flex-1" onClick={onDone}>{tr("ปิด", "Close")}</button>
         <button className="btn flex-1" disabled={!res || !!busy} onClick={sheet}>{busy === "sheet" ? tr("กำลังเตรียม", "Preparing") : tr("เปิดรายการคำนวณ", "Open the calculation sheet")}</button>
         <button className="btn-primary flex-1" disabled={!res || !!busy} onClick={apply}>{tr("เพิ่มกรณีน้ำหนัก PV ในโมเดล", "Add the PV load case to the model")}</button>

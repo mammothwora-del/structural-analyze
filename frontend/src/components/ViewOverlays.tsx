@@ -122,8 +122,8 @@ export function NoResults({ stale }: { stale: boolean }) {
       <div className="flex items-center gap-4 px-4 py-3">
         <Icon name="loadpath" size={34} weight={1.3} />
         <div className="max-w-[330px]"><div className="text-[14px] font-semibold text-ink-100">{stale ? tr("โมเดลเปลี่ยนหลังวิเคราะห์ครั้งก่อน", "The model changed since the last analysis") : tr("ยังไม่มีผลวิเคราะห์", "No results yet")}</div>
-          <div className="text-[12.5px] leading-snug text-ink-300">{stale ? tr("ผลเดิมใช้ไม่ได้แล้ว วิเคราะห์อีกครั้งเพื่อดูภาพนี้", "The old results no longer fit. Analyse again to see this view") : tr("วิเคราะห์ก่อน แล้วภาพนี้จะแสดงแรงในโครงสร้าง", "Run the analysis and this view shows the forces in the structure")}</div></div>
-        <button type="button" className="btn-primary flex items-center gap-2 whitespace-nowrap !px-4 !py-2" onClick={() => runCommand(command("analyze"))}><Icon name="play" size={16} mono />{tr("วิเคราะห์", "Analyse")}</button>
+          <div className="text-[12.5px] leading-snug text-ink-300">{stale ? tr("ผลเดิมใช้ไม่ได้แล้ว วิเคราะห์อีกครั้งเพื่อดูภาพนี้", "The old results no longer fit. Analyze again to see this view") : tr("วิเคราะห์ก่อน แล้วภาพนี้จะแสดงแรงในโครงสร้าง", "Run the analysis and this view shows the forces in the structure")}</div></div>
+        <button type="button" className="btn-primary flex items-center gap-2 whitespace-nowrap !px-4 !py-2" onClick={() => runCommand(command("analyze"))}><Icon name="play" size={16} mono />{tr("วิเคราะห์", "Analyze")}</button>
       </div>
     </Middle>
   );
