@@ -1,0 +1,763 @@
+{
+ "name": "Drawn model",
+ "units": {
+  "force": "kN",
+  "length": "m"
+ },
+ "settings": {
+  "standard": "TH",
+  "allowable_bearing": 100,
+  "stress_limit_concrete": 14123.999999999998,
+  "stress_limit_steel": 245000,
+  "slab_model": "shell",
+  "mesh_size": 0.5,
+  "mesh_grading": true
+ },
+ "grid": {
+  "x": [
+   {
+    "name": "1",
+    "pos": 0
+   },
+   {
+    "name": "2",
+    "pos": 4
+   },
+   {
+    "name": "3",
+    "pos": 8
+   }
+  ],
+  "y": [
+   {
+    "name": "A",
+    "pos": 0
+   },
+   {
+    "name": "B",
+    "pos": 4
+   }
+  ],
+  "levels": [
+   {
+    "name": "Base",
+    "z": 0
+   },
+   {
+    "name": "L1",
+    "z": 3
+   }
+  ]
+ },
+ "materials": {
+  "C25/30": {
+   "name": "Concrete C25/30",
+   "kind": "concrete",
+   "E": 31000,
+   "nu": 0.2,
+   "density": 25,
+   "fck": 25
+  },
+  "C30/37": {
+   "name": "Concrete C30/37",
+   "kind": "concrete",
+   "E": 33000,
+   "nu": 0.2,
+   "density": 25,
+   "fck": 30
+  },
+  "C40/50": {
+   "name": "Concrete C40/50",
+   "kind": "concrete",
+   "E": 35000,
+   "nu": 0.2,
+   "density": 25,
+   "fck": 40
+  },
+  "S275": {
+   "name": "Steel S275",
+   "kind": "steel",
+   "E": 210000,
+   "nu": 0.3,
+   "density": 78.5,
+   "fy": 275
+  },
+  "S355": {
+   "name": "Steel S355",
+   "kind": "steel",
+   "E": 210000,
+   "nu": 0.3,
+   "density": 78.5,
+   "fy": 355
+  },
+  "A992": {
+   "name": "Steel ASTM A992",
+   "kind": "steel",
+   "E": 200000,
+   "nu": 0.3,
+   "density": 77,
+   "fy": 345
+  },
+  "TH-fc180": {
+   "name": "Concrete fc'=180 ksc (TH)",
+   "kind": "concrete",
+   "E": 19867.1,
+   "nu": 0.2,
+   "density": 23.5,
+   "fck": 17.65,
+   "standard": "TH"
+  },
+  "TH-fc210": {
+   "name": "Concrete fc'=210 ksc (TH)",
+   "kind": "concrete",
+   "E": 21458.9,
+   "nu": 0.2,
+   "density": 23.5,
+   "fck": 20.59,
+   "standard": "TH"
+  },
+  "TH-fc240": {
+   "name": "Concrete fc'=240 ksc (TH)",
+   "kind": "concrete",
+   "E": 22940.5,
+   "nu": 0.2,
+   "density": 23.5,
+   "fck": 23.54,
+   "standard": "TH"
+  },
+  "TH-fc280": {
+   "name": "Concrete fc'=280 ksc (TH)",
+   "kind": "concrete",
+   "E": 24778.6,
+   "nu": 0.2,
+   "density": 23.5,
+   "fck": 27.46,
+   "standard": "TH"
+  },
+  "TH-fc320": {
+   "name": "Concrete fc'=320 ksc (TH)",
+   "kind": "concrete",
+   "E": 26489.4,
+   "nu": 0.2,
+   "density": 23.5,
+   "fck": 31.38,
+   "standard": "TH"
+  },
+  "SS400": {
+   "name": "Steel SS400 (TIS 1227)",
+   "kind": "steel",
+   "E": 200000,
+   "nu": 0.3,
+   "density": 77,
+   "fy": 245,
+   "standard": "TH"
+  },
+  "SM520": {
+   "name": "Steel SM520 (TIS 1227)",
+   "kind": "steel",
+   "E": 200000,
+   "nu": 0.3,
+   "density": 77,
+   "fy": 355,
+   "standard": "TH"
+  }
+ },
+ "sections": {
+  "COL": {
+   "shape": "rect",
+   "b": 0.25,
+   "h": 0.25,
+   "material": "TH-fc240",
+   "name": "250x250 TH-fc240"
+  },
+  "BM": {
+   "shape": "rect",
+   "b": 0.2,
+   "h": 0.4,
+   "material": "TH-fc240",
+   "name": "200x400 TH-fc240"
+  },
+  "SB": {
+   "shape": "rect",
+   "b": 0.2,
+   "h": 0.3,
+   "material": "TH-fc240",
+   "name": "200x300 TH-fc240"
+  },
+  "SCOL": {
+   "shape": "I",
+   "fab": "rolled",
+   "h": 0.15,
+   "bf": 0.15,
+   "tw": 0.007,
+   "tf": 0.01,
+   "material": "SS400",
+   "name": "H 150x150x7x10 SS400",
+   "catalog": "H 150x150x7x10"
+  },
+  "SBM": {
+   "shape": "I",
+   "fab": "rolled",
+   "h": 0.2,
+   "bf": 0.1,
+   "tw": 0.0055,
+   "tf": 0.008,
+   "material": "SS400",
+   "name": "H 200x100x5.5x8 SS400",
+   "catalog": "H 200x100x5.5x8"
+  },
+  "PUR": {
+   "shape": "lipchannel",
+   "fab": "cold",
+   "h": 0.1,
+   "b": 0.05,
+   "t": 0.0023,
+   "c": 0.02,
+   "material": "SS400",
+   "name": "LC 100x50x20x2.3 SS400",
+   "catalog": "LC 100x50x20x2.3"
+  },
+  "BR": {
+   "shape": "pipe",
+   "fab": "cold",
+   "t": 0.0032,
+   "d": 0.0605,
+   "material": "SS400",
+   "name": "CHS 60.5x3.2 SS400",
+   "catalog": "CHS 60.5x3.2"
+  },
+  "CH": {
+   "shape": "box",
+   "fab": "cold",
+   "h": 0.075,
+   "b": 0.075,
+   "t": 0.0032,
+   "material": "SS400",
+   "name": "SHS 75x75x3.2 SS400",
+   "catalog": "SHS 75x75x3.2"
+  },
+  "WEB": {
+   "shape": "box",
+   "fab": "cold",
+   "h": 0.05,
+   "b": 0.05,
+   "t": 0.0023,
+   "material": "SS400",
+   "name": "SHS 50x50x2.3 SS400",
+   "catalog": "SHS 50x50x2.3"
+  }
+ },
+ "nodes": [
+  {
+   "id": "N1",
+   "x": 0,
+   "y": 0,
+   "z": 0,
+   "level": 0,
+   "grid": "A1"
+  },
+  {
+   "id": "N2",
+   "x": 0,
+   "y": 0,
+   "z": 3,
+   "level": 1,
+   "grid": "A1"
+  },
+  {
+   "id": "N3",
+   "x": 8,
+   "y": 0,
+   "z": 0,
+   "level": 0,
+   "grid": "A3"
+  },
+  {
+   "id": "N4",
+   "x": 8,
+   "y": 0,
+   "z": 3,
+   "level": 1,
+   "grid": "A3"
+  },
+  {
+   "id": "N5",
+   "x": 0,
+   "y": 4,
+   "z": 0,
+   "level": 0,
+   "grid": "B1"
+  },
+  {
+   "id": "N6",
+   "x": 0,
+   "y": 4,
+   "z": 3,
+   "level": 1,
+   "grid": "B1"
+  },
+  {
+   "id": "N7",
+   "x": 8,
+   "y": 4,
+   "z": 0,
+   "level": 0,
+   "grid": "B3"
+  },
+  {
+   "id": "N8",
+   "x": 8,
+   "y": 4,
+   "z": 3,
+   "level": 1,
+   "grid": "B3"
+  },
+  {
+   "id": "N9",
+   "x": 3,
+   "y": 0,
+   "z": 3,
+   "level": 1
+  },
+  {
+   "id": "N10",
+   "x": 3,
+   "y": 4,
+   "z": 3,
+   "level": 1
+  },
+  {
+   "id": "N11",
+   "x": 4,
+   "y": 0,
+   "z": 1.5,
+   "level": 1,
+   "grid": "A2"
+  }
+ ],
+ "elements": [
+  {
+   "id": "C1",
+   "type": "column",
+   "role": "column",
+   "i": "N1",
+   "j": "N2",
+   "section": "COL",
+   "level": 1,
+   "label": "Drawn by hand"
+  },
+  {
+   "id": "C2",
+   "type": "column",
+   "role": "column",
+   "i": "N3",
+   "j": "N4",
+   "section": "COL",
+   "level": 1,
+   "label": "Drawn by hand"
+  },
+  {
+   "id": "C3",
+   "type": "column",
+   "role": "column",
+   "i": "N5",
+   "j": "N6",
+   "section": "COL",
+   "level": 1,
+   "label": "Drawn by hand"
+  },
+  {
+   "id": "C4",
+   "type": "column",
+   "role": "column",
+   "i": "N7",
+   "j": "N8",
+   "section": "COL",
+   "level": 1,
+   "label": "Drawn by hand"
+  },
+  {
+   "id": "B1",
+   "type": "beam",
+   "role": "main",
+   "i": "N2",
+   "j": "N9",
+   "section": "BM",
+   "level": 1,
+   "label": "Drawn by hand"
+  },
+  {
+   "id": "B1-2",
+   "type": "beam",
+   "role": "main",
+   "i": "N9",
+   "j": "N4",
+   "section": "BM",
+   "level": 1,
+   "label": "Drawn by hand"
+  },
+  {
+   "id": "B2",
+   "type": "beam",
+   "role": "main",
+   "i": "N6",
+   "j": "N10",
+   "section": "BM",
+   "level": 1,
+   "label": "Drawn by hand"
+  },
+  {
+   "id": "B2-2",
+   "type": "beam",
+   "role": "main",
+   "i": "N10",
+   "j": "N8",
+   "section": "BM",
+   "level": 1,
+   "label": "Drawn by hand"
+  },
+  {
+   "id": "B3",
+   "type": "beam",
+   "role": "main",
+   "i": "N2",
+   "j": "N6",
+   "section": "BM",
+   "level": 1,
+   "label": "Drawn by hand"
+  },
+  {
+   "id": "B4",
+   "type": "beam",
+   "role": "main",
+   "i": "N4",
+   "j": "N8",
+   "section": "BM",
+   "level": 1,
+   "label": "Drawn by hand"
+  },
+  {
+   "id": "B5",
+   "type": "beam",
+   "role": "secondary",
+   "i": "N9",
+   "j": "N10",
+   "section": "SB",
+   "level": 1,
+   "label": "Drawn by hand",
+   "releases": {
+    "i": [
+     0,
+     0,
+     0,
+     0,
+     1,
+     1
+    ],
+    "j": [
+     0,
+     0,
+     0,
+     1,
+     1,
+     1
+    ]
+   }
+  },
+  {
+   "id": "BR1",
+   "type": "brace",
+   "role": "brace",
+   "i": "N1",
+   "j": "N11",
+   "section": "BR",
+   "level": 1,
+   "label": "Drawn by hand",
+   "releases": {
+    "i": [
+     0,
+     0,
+     0,
+     0,
+     1,
+     1
+    ],
+    "j": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   "design": {
+    "Ky": 2,
+    "Kz": 2,
+    "Lb": 8.54400374531753
+   }
+  },
+  {
+   "id": "BR1-2",
+   "type": "brace",
+   "role": "brace",
+   "i": "N11",
+   "j": "N4",
+   "section": "BR",
+   "level": 1,
+   "label": "Drawn by hand",
+   "releases": {
+    "i": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    "j": [
+     0,
+     0,
+     0,
+     0,
+     1,
+     1
+    ]
+   },
+   "design": {
+    "Ky": 2,
+    "Kz": 2,
+    "Lb": 8.54400374531753
+   }
+  },
+  {
+   "id": "BR2",
+   "type": "brace",
+   "role": "brace",
+   "i": "N2",
+   "j": "N11",
+   "section": "BR",
+   "level": 1,
+   "label": "Drawn by hand",
+   "releases": {
+    "i": [
+     0,
+     0,
+     0,
+     0,
+     1,
+     1
+    ],
+    "j": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   "design": {
+    "Ky": 1.9999999999999996,
+    "Kz": 1.9999999999999996,
+    "Lb": 8.54400374531753
+   }
+  },
+  {
+   "id": "BR3",
+   "type": "brace",
+   "role": "brace",
+   "i": "N11",
+   "j": "N3",
+   "section": "BR",
+   "level": 1,
+   "label": "Drawn by hand",
+   "releases": {
+    "i": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    "j": [
+     0,
+     0,
+     0,
+     0,
+     1,
+     1
+    ]
+   },
+   "design": {
+    "Ky": 2.0000000000000004,
+    "Kz": 2.0000000000000004,
+    "Lb": 8.54400374531753
+   }
+  }
+ ],
+ "slabs": [],
+ "walls": [],
+ "supports": [
+  {
+   "node": "N1",
+   "type": "fixed",
+   "footing": {
+    "B": 1.5,
+    "L": 1.5,
+    "t": 0.45,
+    "type": "isolated",
+    "label": "Footing A1"
+   }
+  },
+  {
+   "node": "N3",
+   "type": "fixed",
+   "footing": {
+    "B": 1.5,
+    "L": 1.5,
+    "t": 0.45,
+    "type": "isolated",
+    "label": "Footing A3"
+   }
+  },
+  {
+   "node": "N5",
+   "type": "fixed",
+   "footing": {
+    "B": 1.5,
+    "L": 1.5,
+    "t": 0.45,
+    "type": "isolated",
+    "label": "Footing B1"
+   }
+  },
+  {
+   "node": "N7",
+   "type": "fixed",
+   "footing": {
+    "B": 1.5,
+    "L": 1.5,
+    "t": 0.45,
+    "type": "isolated",
+    "label": "Footing B3"
+   }
+  }
+ ],
+ "load_cases": [
+  {
+   "id": "DL",
+   "name": "Dead load (self weight)",
+   "type": "dead",
+   "self_weight": true
+  },
+  {
+   "id": "SDL",
+   "name": "Superimposed dead load",
+   "type": "sdl"
+  },
+  {
+   "id": "LL",
+   "name": "Live load",
+   "type": "live"
+  }
+ ],
+ "loads": [
+  {
+   "case": "LL",
+   "kind": "dist",
+   "element": "B1",
+   "direction": [
+    0,
+    0,
+    -1
+   ],
+   "points": [
+    [
+     0,
+     6
+    ],
+    [
+     3,
+     6
+    ]
+   ]
+  },
+  {
+   "case": "LL",
+   "kind": "dist",
+   "element": "B1-2",
+   "direction": [
+    0,
+    0,
+    -1
+   ],
+   "points": [
+    [
+     0,
+     6
+    ],
+    [
+     5,
+     6
+    ]
+   ]
+  }
+ ],
+ "combinations": [
+  {
+   "id": "TH1",
+   "name": "1.4D + 1.7L",
+   "factors": {
+    "DL": 1.4,
+    "SDL": 1.4,
+    "LL": 1.7
+   }
+  },
+  {
+   "id": "THS",
+   "name": "D + L (service)",
+   "factors": {
+    "DL": 1,
+    "SDL": 1,
+    "LL": 1
+   }
+  }
+ ],
+ "generator": {
+  "type": "blank",
+  "x_spans": [
+   4,
+   4
+  ],
+  "y_spans": [
+   4
+  ],
+  "story_heights": [
+   3
+  ],
+  "standard": "TH",
+  "support": "fixed",
+  "footing": {
+   "B": 1.5,
+   "L": 1.5,
+   "t": 0.45
+  },
+  "allowable_bearing": 100,
+  "sections": {
+   "column": "COL",
+   "main": "BM",
+   "secondary": "SB",
+   "rafter": "SBM",
+   "purlin": "PUR",
+   "brace": "BR",
+   "chord": "CH",
+   "web": "WEB"
+  }
+ },
+ "notes": [
+  "Members drawn by hand. The sections listed at the start, the support type and the footing size are starting values, not designed.",
+  "No loads are applied except the self-weight of the members (case DL): add the loads of the project."
+ ]
+}

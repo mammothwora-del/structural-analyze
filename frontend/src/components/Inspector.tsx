@@ -4,7 +4,9 @@ import { COMP_LABEL, fmt, stressLimit, UNITS } from "../lib/display";
 import { supportPressure } from "../lib/footing";
 import { computeFlows, elementTransfers, trace } from "../lib/loadpath";
 import { surfaceStress } from "../lib/shells";
-import type { ForceComp, Load, Model, Results, Stations, Support } from "../lib/types";
+import { fits, removeMembers } from "../lib/draw";
+import { KIND_TH, makeMembers } from "../drawStore";
+import type { ForceComp, Load, Model, Results, Stations, Support, Vec3 } from "../lib/types";
 import { useScene, useStore, useU } from "../store";
 import type { UnitsApi } from "../lib/units";
 import { COMP_KIND } from "../lib/display";
@@ -49,6 +51,7 @@ function EmptyPanel() {
     <div className="text-ink-400 text-xs leading-relaxed">
       <div className="panel-title mb-2">Properties & Results</div>
       <p>Click a member, node or slab in the 3D view to inspect it. Shift/Ctrl-click to multi-select members (or nodes, to add a member between two nodes).</p>
+      <p className="mt-2">To draw members, pick เสา, คาน, ค้ำยัน or โครงถัก in the toolbar above the 3D view.</p>
       <p className="mt-2">To change many members in one go, select them below or with Box select, then change their size in this panel.</p>
       {model && <div className="mt-3 rounded border border-ink-700 bg-ink-950/50 p-2"><QuickSelect model={model} /></div>}
       <p className="mt-3">Keyboard: <span className="num">1–9</span> switch modes, <span className="num">B</span> box select, <span className="num">Ctrl+A</span> select all members shown, <span className="num">Del</span> deletes the selected member(s), <span className="num">Ctrl+Z</span> undo, <span className="num">F5</span> analyze.</p>
@@ -270,7 +273,7 @@ function ElementPanel({ model, results, id }: { model: Model; results: Results |
       <AddMemberLoad ids={[id]} />
       <div className="mt-4 flex gap-1.5">
         <button className="btn" onClick={() => set({ isolated: [id, ...connected.map((c) => c.id)] })}>Isolate</button>
-        <button className="btn text-red-300" onClick={() => { editModel((m) => { m.elements = m.elements.filter((e) => e.id !== id); m.loads = m.loads.filter((l) => l.element !== id); }); set({ selection: null }); }}>Delete</button>
+        <button className="btn text-red-300" onClick={() => { editModel((m) => removeMembers(m, [id])); set({ selection: null }); }}>Delete</button>
       </div>
     </div>
   );
@@ -306,7 +309,7 @@ function AddMemberLoad({ ids }: { ids: string[] }) {
 
 function NodePanel({ model, results, id }: { model: Model; results: Results | null; id: string }) {
   const u = useU();
-  const { loadSel, editModel, multi, set } = useStore();
+  const { loadSel, editModel, multi, set, selectMembers } = useStore();
   const n = model.nodes.find((x) => x.id === id)!;
   const sup = model.supports.find((s) => s.node === id);
   const res = results ? combinedResult(model, results, loadSel) : null;
@@ -351,7 +354,13 @@ function NodePanel({ model, results, id }: { model: Model; results: Results | nu
         {fp.uplift && <div className="text-xs text-fuchsia-300 mt-1">Uplift: part of the footing loses contact — the linear full-contact formula is not valid.</div>}
       </Section>}
       {multi.length === 2 && <Section title="Add member">
-        <button className="btn" onClick={() => editModel((m) => { const k = m.elements.length + 1; m.elements.push({ id: `M${k}`, type: "beam", role: "main", i: multi[0], j: multi[1], section: Object.keys(m.sections)[1] ?? Object.keys(m.sections)[0], label: `User member ${multi[0]}-${multi[1]}` }); })}>Add beam {multi[0]} → {multi[1]}</button>
+        <div className="flex flex-wrap gap-1">
+          {(["column", "beam", "brace", "truss"] as const).map((k) => {
+            const [a, b] = multi.map((x) => { const q = model.nodes.find((v) => v.id === x); return q ? ([q.x, q.y, q.z] as Vec3) : null; });
+            return a && b && fits(k, a, b) ? <button key={k} className="btn" onClick={() => { const made = makeMembers([{ a, b }], k); if (made.length) selectMembers(made); }}>{KIND_TH[k]} / {k}</button> : null;
+          })}
+        </div>
+        <div className="text-[10px] text-ink-400 mt-1">{multi[0]} → {multi[1]}, with the size chosen in the drawing toolbar.</div>
       </Section>}
       <Section title="Add nodal load">
         <div className="grid grid-cols-4 gap-1">
@@ -500,7 +509,7 @@ function MultiPanel({ model }: { model: Model }) {
       <AddMemberLoad ids={els} />
       <div className="mt-4 flex gap-1.5">
         <button className="btn" onClick={() => set({ isolated: els })}>Isolate</button>
-        <button className="btn text-red-300" onClick={() => { editModel((m) => { m.elements = m.elements.filter((e) => !els.includes(e.id)); }); set({ multi: [] }); }}>Delete all</button>
+        <button className="btn text-red-300" onClick={() => { editModel((m) => removeMembers(m, els)); set({ multi: [] }); }}>Delete all</button>
       </div>
     </div>
   );

@@ -58,6 +58,11 @@ thick, stair waist 0.20 m, ground beams 0.20 × 0.55 m, beams under stair landin
   axis and their own division across it, so they share nodes with the panels and beams beside them. Beams and
   columns are split at mesh nodes on them and reported back under their own ids. Slab/wall nodal results are
   averaged per panel.
+* A member under an axis-aligned panel, parallel to its sides, gets a mesh line of its own, and so does every member joint
+  on a panel. A beam added under an existing slab therefore carries the slab exactly as if the slab had been divided at the
+  beam (tested to 1e-5). A member under a slab that is not parallel to its edges is only joined at its ends: warning
+  `beam_not_on_slab`. In tributary mode a slab loads the members on its edges only, so any member inside a panel gets the
+  same warning.
 * Slabs are modelled in the plane of the beam centrelines (no offset, no T-beam action). Wall base nodes get the
   wall's base support.
 
@@ -292,6 +297,34 @@ segments changed the first three buckling factors and the P-Delta amplification 
   of the steel and RC design results (capacities, KL/r, Fe, Fcr, Mp, Lp, Lr, Cb, H1 ratios) without recalculating them;
   only the labels with formulas (for example Fcr = 0.877 Fe when KL/r > 4.71√(E/Fy)) are chosen on the page from those
   values. Colours: yellow + blue = INPUT/ASSUMED, green = CALCULATED by the FEM, black = CALCULATED on the page.
+
+## Drawing members (`frontend/src/lib/draw.ts`, `drawStore.ts`, `three/DrawLayer.tsx`, `components/DrawBar.tsx`)
+The toolbar above the 3D view turns a line into members at once, or keeps it as a sketch line (`model.sketch`) that is
+converted later. Sketch lines are saved with the project but are not analysed (info `sketch_lines` in the analysis).
+
+* **Where the cursor is**: on a working plane (floor plan at a level, elevation on a grid line, or any height or position
+  typed in). In "3 มิติ" there is no plane: only existing joints and members can be picked. The cursor catches, in this order,
+  joints and line ends, grid crossings, middles and crossings of members, a member, a grid line, then steps of the chosen
+  length. Points closer than 1 mm are one point; lines shorter than 50 mm are not drawn.
+* **Joints**: the two ends of a line are always joined to what is there, and a member that an end lies on is divided at that
+  point. With "ต่อจุดตัด" on, the line is also joined to the members that it crosses and the joints that it passes; off, they
+  pass each other without contact (default for braces, so that an X brace is not joined in the middle). Parts that have a
+  member between the same two joints already are left out.
+* **Dividing a member**: the first part keeps the id, the second gets `-2`. The loads are divided at the point (same total, same
+  shape), end releases stay at the old ends. The results do not change (tested).
+* **Columns** run upwards and are divided at the levels. One that reaches the lowest level gets the chosen support and the footing
+  size that most columns have (a starting size, not designed). Other members run along +x, or +y.
+* **Ends**: beams rigid or hinged at the two ends of the drawn line (purlins start hinged), braces and truss members pinned at the
+  two ends of the line. Parts of one line are continuous with each other.
+* **Buckling lengths** (steel design; can be changed per member): beams = length of the part between joints, as in the generated
+  models, i.e. a beam that frames in is taken as lateral support. Columns and braces = the whole drawn length between floors:
+  a joint in between is not taken as a support. Truss members = between the truss members that meet them, in their plane only.
+* **Sizes** are the ones chosen in the toolbar; what it offers first is a starting value, not designed. Members drawn have
+  self-weight only: other loads are put on by hand.
+* Joints that lie on a drawn member without being joined to it, and drawn ends that hold on to nothing, are counted in the
+  toolbar and ringed in the view.
+* The blank model (`type: "blank"`, `backend/structural/blank.py`) has a grid, levels, load cases, combinations and starting
+  sections, and no members.
 
 ## House generator (`type: "house"`, `backend/structural/house.py`)
 * `plan`: one bay map per storey, bottom to top. Row j = Y bay j (row 0 between grid A and B), character i = X bay i:

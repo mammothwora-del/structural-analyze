@@ -11,6 +11,9 @@
   ``"<id>~<k>"`` so that slabs and walls are connected to them along their
   length, not just at the corners. Member loads are re-mapped onto the
   sub-elements;
+* a member that runs under a panel (not along its edges) gets its own mesh line,
+  and so does every member joint on a panel, so a beam added under an existing
+  slab carries that slab without the slab having to be divided by hand;
 * area loads on slabs become shell pressure loads (slab self-weight comes from
   the shell's thickness and density in self-weight cases);
 * wall base nodes get the wall's base support.
@@ -27,7 +30,7 @@ import math
 
 import numpy as np
 
-from .slabs import CONCRETE_DENSITY
+from .slabs import CONCRETE_DENSITY, members_under
 from .solver import element_releases
 
 TOL = 1e-6
@@ -94,6 +97,38 @@ def _subdivide(breaks, h, graded=False):
     return np.array(out)
 
 
+def _member_lines(panels, elements, xyz, breaks):
+    """Add mesh lines for the frame inside the axis-aligned panels: one through every member joint on a panel and one
+    along every member that lies in the plane of a panel parallel to its sides.
+
+    Without them a joint can fall between two mesh lines: the panel would pass over the member without touching it, or
+    a mesh node could land millimetres from the joint and leave a tiny piece of member."""
+    if not elements:
+        return
+    Pi = np.array([xyz[e["i"]] for e in elements])
+    Pj = np.array([xyz[e["j"]] for e in elements])
+    ends = np.unique(np.round(np.vstack([Pi, Pj]), 6), axis=0)
+    extra = [set(), set(), set()]
+    for p in panels:
+        if not p["aa"]:
+            continue
+        n, axes = p["aa"]
+        lo, hi = p["C"].min(axis=0) - TOL, p["C"].max(axis=0) + TOL
+        for q in ends[np.all((ends >= lo) & (ends <= hi), axis=1)]:
+            for a in axes:
+                extra[a].add(round(float(q[a]), 6))
+        flat = (np.abs(Pi[:, n] - p["C"][0, n]) < TOL) & (np.abs(Pj[:, n] - p["C"][0, n]) < TOL)
+        for a, b in (axes, axes[::-1]):              # members along a, at a constant b
+            along = flat & (np.abs(Pi[:, b] - Pj[:, b]) < TOL) & (Pi[:, b] >= lo[b]) & (Pi[:, b] <= hi[b])
+            over = np.minimum(np.maximum(Pi[:, a], Pj[:, a]), hi[a]) - np.maximum(np.minimum(Pi[:, a], Pj[:, a]), lo[a])
+            for k in np.where(along & (over > 1e-3))[0]:
+                extra[b].add(round(float(Pi[k, b]), 6))
+    for a in range(3):
+        for v in sorted(extra[a]):
+            if all(abs(v - w) > 1e-5 for w in breaks[a]):
+                breaks[a].add(v)
+
+
 def build_fe_model(model: dict, slabs_as_shells: bool):
     settings = model.get("settings", {})
     h = float(settings.get("mesh_size", 1.0) or 1.0)
@@ -135,6 +170,7 @@ def build_fe_model(model: dict, slabs_as_shells: bool):
         elif p["oa"]:
             a = p["oa"][1]
             breaks[a].update(round(float(v), 6) for v in p["C"][:, a])
+    _member_lines(panels, model["elements"], xyz, breaks)
     lines = [_subdivide(sorted(b), h, graded) if len(b) > 1 else np.array(sorted(b)) for b in breaks]
 
     node_at = {_key(p): nid for nid, p in xyz.items()}
@@ -258,6 +294,20 @@ def build_fe_model(model: dict, slabs_as_shells: bool):
             subs.append({"id": sub["id"], "s0": sa, "s1": sb, "j": nb})
         split[e["id"]] = {"L": L, "subs": subs}
     out["elements"] = new_elements
+
+    # ---- members under a slab that the mesh does not follow (diagonal, or under a panel with a mapped mesh)
+    ends = {e["id"]: e for e in model["elements"]}
+    for eid, sid, s0, s1 in members_under([p for p in panels if p["kind"] == "slab"], model["elements"], xyz):
+        on = set(groups[sid]["nodes"])
+        e = ends[eid]
+        L = float(np.linalg.norm(xyz[e["j"]] - xyz[e["i"]]))
+        at = [(0.0, e["i"]), *((sb["s1"], sb["j"]) for sb in split.get(eid, {"subs": []})["subs"]), (L, e["j"])]
+        pos = [s0, *sorted(s for s, nid in at if nid in on and s0 < s < s1), s1]
+        if max(b - a for a, b in zip(pos[:-1], pos[1:])) > 1.5 * h + TOL:
+            warnings.append({"level": "warning", "code": "beam_not_on_slab", "element": eid, "message": (
+                f"Member {eid} runs under slab {sid} but is not parallel to its edges, so the slab mesh is not "
+                f"connected to it along its length: the slab passes over it and gives it no load there. Divide the slab "
+                f"along the member if it is meant to carry the slab.")})
     out["shells"] = shells
 
     # ---- loads

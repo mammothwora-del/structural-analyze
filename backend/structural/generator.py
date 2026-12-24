@@ -50,7 +50,8 @@ STEEL_BY_STD = {"TH": "SS400", "EN1990": "S355", "ASCE7": "A992"}
 
 
 def generate(params: dict | None = None) -> dict:
-    """Dispatch to the generator for params['type'] (building | truss2d | warehouse | space_truss | lattice_roof | house)."""
+    """Dispatch to the generator for params['type'] (building | truss2d | warehouse | space_truss | lattice_roof | house |
+    blank)."""
     from .structures import generate_lattice_roof, generate_space_truss, generate_truss2d, generate_warehouse
     t = (params or {}).get("type", "building")
     if t == "building":
@@ -66,6 +67,9 @@ def generate(params: dict | None = None) -> dict:
     if t == "house":
         from .house import generate_house
         return generate_house(params)
+    if t == "blank":
+        from .blank import generate_blank
+        return generate_blank(params)
     raise ValueError(f"Unknown structure type '{t}'")
 
 COMBOS = {

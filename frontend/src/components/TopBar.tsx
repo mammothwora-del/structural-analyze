@@ -3,6 +3,7 @@ import { combinedResult } from "../lib/combine";
 import { download } from "../lib/download";
 import { safeName } from "../lib/project";
 import { useStore } from "../store";
+import { setTool } from "../drawStore";
 import { MODES } from "./Viewport";
 import { SYSTEM_LABEL, type UnitSystem } from "../lib/units";
 
@@ -58,8 +59,12 @@ export function TopBar() {
       ["Show all (end isolation)", () => set({ isolated: null, maxLevel: null })],
     ],
     Model: [
+      ["Blank model, draw it yourself (วาดเอง)…", () => { set({ view: "3d", mode: "model" }); s.startGenerator("blank"); }],
       ["Building generator", () => set({ view: "3d" })],
       ["Model mode", () => set({ mode: "model", view: "3d" })],
+      ["Draw columns (วาดเสา)", () => setTool("column"), !model],
+      ["Draw beams (วาดคาน)", () => setTool("beam"), !model],
+      ["Draw sketch lines, convert later (เส้นร่าง)", () => setTool("sketch"), !model],
     ],
     Loads: [
       ["Load visualisation", () => set({ mode: "loads", view: "3d" })],

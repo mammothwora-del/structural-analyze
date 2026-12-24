@@ -1,0 +1,329 @@
+{
+ "name": "Drawn model",
+ "units": {
+  "force": "kN",
+  "length": "m"
+ },
+ "settings": {
+  "standard": "TH",
+  "allowable_bearing": 100.0,
+  "stress_limit_concrete": 14123.999999999998,
+  "stress_limit_steel": 245000.0,
+  "slab_model": "shell",
+  "mesh_size": 0.5,
+  "mesh_grading": true
+ },
+ "grid": {
+  "x": [
+   {
+    "name": "1",
+    "pos": 0.0
+   },
+   {
+    "name": "2",
+    "pos": 4.0
+   },
+   {
+    "name": "3",
+    "pos": 8.0
+   }
+  ],
+  "y": [
+   {
+    "name": "A",
+    "pos": 0.0
+   },
+   {
+    "name": "B",
+    "pos": 4.0
+   }
+  ],
+  "levels": [
+   {
+    "name": "Base",
+    "z": 0.0
+   },
+   {
+    "name": "L1",
+    "z": 3.0
+   }
+  ]
+ },
+ "materials": {
+  "C25/30": {
+   "name": "Concrete C25/30",
+   "kind": "concrete",
+   "E": 31000.0,
+   "nu": 0.2,
+   "density": 25.0,
+   "fck": 25.0
+  },
+  "C30/37": {
+   "name": "Concrete C30/37",
+   "kind": "concrete",
+   "E": 33000.0,
+   "nu": 0.2,
+   "density": 25.0,
+   "fck": 30.0
+  },
+  "C40/50": {
+   "name": "Concrete C40/50",
+   "kind": "concrete",
+   "E": 35000.0,
+   "nu": 0.2,
+   "density": 25.0,
+   "fck": 40.0
+  },
+  "S275": {
+   "name": "Steel S275",
+   "kind": "steel",
+   "E": 210000.0,
+   "nu": 0.3,
+   "density": 78.5,
+   "fy": 275.0
+  },
+  "S355": {
+   "name": "Steel S355",
+   "kind": "steel",
+   "E": 210000.0,
+   "nu": 0.3,
+   "density": 78.5,
+   "fy": 355.0
+  },
+  "A992": {
+   "name": "Steel ASTM A992",
+   "kind": "steel",
+   "E": 200000.0,
+   "nu": 0.3,
+   "density": 77.0,
+   "fy": 345.0
+  },
+  "TH-fc180": {
+   "name": "Concrete fc'=180 ksc (TH)",
+   "kind": "concrete",
+   "E": 19867.1,
+   "nu": 0.2,
+   "density": 23.5,
+   "fck": 17.65,
+   "standard": "TH"
+  },
+  "TH-fc210": {
+   "name": "Concrete fc'=210 ksc (TH)",
+   "kind": "concrete",
+   "E": 21458.9,
+   "nu": 0.2,
+   "density": 23.5,
+   "fck": 20.59,
+   "standard": "TH"
+  },
+  "TH-fc240": {
+   "name": "Concrete fc'=240 ksc (TH)",
+   "kind": "concrete",
+   "E": 22940.5,
+   "nu": 0.2,
+   "density": 23.5,
+   "fck": 23.54,
+   "standard": "TH"
+  },
+  "TH-fc280": {
+   "name": "Concrete fc'=280 ksc (TH)",
+   "kind": "concrete",
+   "E": 24778.6,
+   "nu": 0.2,
+   "density": 23.5,
+   "fck": 27.46,
+   "standard": "TH"
+  },
+  "TH-fc320": {
+   "name": "Concrete fc'=320 ksc (TH)",
+   "kind": "concrete",
+   "E": 26489.4,
+   "nu": 0.2,
+   "density": 23.5,
+   "fck": 31.38,
+   "standard": "TH"
+  },
+  "SS400": {
+   "name": "Steel SS400 (TIS 1227)",
+   "kind": "steel",
+   "E": 200000.0,
+   "nu": 0.3,
+   "density": 77.0,
+   "fy": 245.0,
+   "standard": "TH"
+  },
+  "SM520": {
+   "name": "Steel SM520 (TIS 1227)",
+   "kind": "steel",
+   "E": 200000.0,
+   "nu": 0.3,
+   "density": 77.0,
+   "fy": 355.0,
+   "standard": "TH"
+  }
+ },
+ "sections": {
+  "COL": {
+   "shape": "rect",
+   "b": 0.25,
+   "h": 0.25,
+   "material": "TH-fc240",
+   "name": "250x250 TH-fc240"
+  },
+  "BM": {
+   "shape": "rect",
+   "b": 0.2,
+   "h": 0.4,
+   "material": "TH-fc240",
+   "name": "200x400 TH-fc240"
+  },
+  "SB": {
+   "shape": "rect",
+   "b": 0.2,
+   "h": 0.3,
+   "material": "TH-fc240",
+   "name": "200x300 TH-fc240"
+  },
+  "SCOL": {
+   "shape": "I",
+   "fab": "rolled",
+   "h": 0.15,
+   "bf": 0.15,
+   "tw": 0.007,
+   "tf": 0.01,
+   "material": "SS400",
+   "name": "H 150x150x7x10 SS400",
+   "catalog": "H 150x150x7x10"
+  },
+  "SBM": {
+   "shape": "I",
+   "fab": "rolled",
+   "h": 0.2,
+   "bf": 0.1,
+   "tw": 0.0055,
+   "tf": 0.008,
+   "material": "SS400",
+   "name": "H 200x100x5.5x8 SS400",
+   "catalog": "H 200x100x5.5x8"
+  },
+  "PUR": {
+   "shape": "lipchannel",
+   "fab": "cold",
+   "h": 0.1,
+   "b": 0.05,
+   "t": 0.0023,
+   "c": 0.02,
+   "material": "SS400",
+   "name": "LC 100x50x20x2.3 SS400",
+   "catalog": "LC 100x50x20x2.3"
+  },
+  "BR": {
+   "shape": "pipe",
+   "fab": "cold",
+   "t": 0.0032,
+   "d": 0.0605,
+   "material": "SS400",
+   "name": "CHS 60.5x3.2 SS400",
+   "catalog": "CHS 60.5x3.2"
+  },
+  "CH": {
+   "shape": "box",
+   "fab": "cold",
+   "h": 0.075,
+   "b": 0.075,
+   "t": 0.0032,
+   "material": "SS400",
+   "name": "SHS 75x75x3.2 SS400",
+   "catalog": "SHS 75x75x3.2"
+  },
+  "WEB": {
+   "shape": "box",
+   "fab": "cold",
+   "h": 0.05,
+   "b": 0.05,
+   "t": 0.0023,
+   "material": "SS400",
+   "name": "SHS 50x50x2.3 SS400",
+   "catalog": "SHS 50x50x2.3"
+  }
+ },
+ "nodes": [],
+ "elements": [],
+ "slabs": [],
+ "walls": [],
+ "supports": [],
+ "load_cases": [
+  {
+   "id": "DL",
+   "name": "Dead load (self weight)",
+   "type": "dead",
+   "self_weight": true
+  },
+  {
+   "id": "SDL",
+   "name": "Superimposed dead load",
+   "type": "sdl"
+  },
+  {
+   "id": "LL",
+   "name": "Live load",
+   "type": "live"
+  }
+ ],
+ "loads": [],
+ "combinations": [
+  {
+   "id": "TH1",
+   "name": "1.4D + 1.7L",
+   "factors": {
+    "DL": 1.4,
+    "SDL": 1.4,
+    "LL": 1.7
+   }
+  },
+  {
+   "id": "THS",
+   "name": "D + L (service)",
+   "factors": {
+    "DL": 1.0,
+    "SDL": 1.0,
+    "LL": 1.0
+   }
+  }
+ ],
+ "generator": {
+  "type": "blank",
+  "x_spans": [
+   4.0,
+   4.0
+  ],
+  "y_spans": [
+   4.0
+  ],
+  "story_heights": [
+   3.0
+  ],
+  "standard": "TH",
+  "support": "fixed",
+  "footing": {
+   "B": 1.5,
+   "L": 1.5,
+   "t": 0.45
+  },
+  "allowable_bearing": 100.0,
+  "sections": {
+   "column": "COL",
+   "main": "BM",
+   "secondary": "SB",
+   "rafter": "SBM",
+   "purlin": "PUR",
+   "brace": "BR",
+   "chord": "CH",
+   "web": "WEB"
+  }
+ },
+ "notes": [
+  "Members drawn by hand. The sections listed at the start, the support type and the footing size are starting values, not designed.",
+  "No loads are applied except the self-weight of the members (case DL): add the loads of the project."
+ ]
+}

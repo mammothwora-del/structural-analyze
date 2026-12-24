@@ -11,10 +11,12 @@ import { checkAll, rememberStandard, takeRecovery, type CheckAllResult, type Rec
 
 export type Selection = { kind: "element" | "node" | "slab" | "wall"; id: string } | null;
 
-export type StructType = "house" | "building" | "truss2d" | "warehouse" | "space_truss" | "lattice_roof";
+export type StructType = "blank" | "house" | "building" | "truss2d" | "warehouse" | "space_truss" | "lattice_roof";
 
 interface State {
   model: Model | null;
+  /** counts the models opened or generated: the camera then frames the whole model. An edit does not move the camera. */
+  fit: number;
   results: Results | null;
   resultsStale: boolean;
   busy: boolean;
@@ -90,6 +92,8 @@ interface State {
   selectMembers: (ids: string[], add?: boolean) => void;
   setModel: (m: Model, keepResults?: boolean) => void;
   editModel: (fn: (m: Model) => void) => void;
+  /** editModel for a changed copy that is made already */
+  commitModel: (next: Model) => void;
   undo: () => void;
   redo: () => void;
   startGenerator: (t: StructType, by?: "user" | "startup") => void;
@@ -119,9 +123,11 @@ export const projectSettings = (s: Pick<State, "units" | "steelCode" | "rcOption
   ({ units: s.units, steelCode: s.steelCode, rcOptions: s.rcOptions, report: s.reportInfo, deflection: s.deflSettings, boq: s.boqSettings });
 
 const clone = <T,>(x: T): T => JSON.parse(JSON.stringify(x));
+/** Undo or redo across a "Generate" brings back another structure. */
+const other = (a: Model, b: Model) => a.name !== b.name || JSON.stringify(a.generator) !== JSON.stringify(b.generator);
 
 export const useStore = create<State>((set, get) => ({
-  model: null, results: null, resultsStale: false, busy: false, error: null, backendOk: null,
+  model: null, fit: 0, results: null, resultsStale: false, busy: false, error: null, backendOk: null,
   mode: "model", view: "3d", loadSel: "DL", selection: null, multi: [], boxSelect: false,
   forceComp: "My", shellComp: "vm", deformScale: 50, animate: true, showLabels: false, showSlabs: true,
   showDims: true, labelSize: (() => { try { return Math.min(3, Math.max(0.6, +(localStorage.getItem("labelSize") ?? 1) || 1)); } catch { return 1; } })(),
@@ -138,23 +144,27 @@ export const useStore = create<State>((set, get) => ({
     if (all.length === 1) set({ selection: { kind: "element", id: all[0] }, multi: [] });
     else set({ selection: null, multi: all });
   },
-  setModel: (m, keepResults = false) => set({ ...NO_STAB, model: m, results: keepResults ? get().results : null, resultsStale: false, trace: null, selection: null }),
+  setModel: (m, keepResults = false) => set({ ...NO_STAB, model: m, fit: get().fit + 1, results: keepResults ? get().results : null, resultsStale: false, trace: null, selection: null }),
   editModel: (fn) => {
     const m = get().model;
     if (!m) return;
     const next = clone(m);
     fn(next);
-    set({ ...NO_STAB, model: next, history: [...get().history.slice(-30), m], future: [], resultsStale: !!get().results, trace: null });
+    get().commitModel(next);
+  },
+  commitModel: (next) => {
+    const m = get().model;
+    if (m) set({ ...NO_STAB, model: next, history: [...get().history.slice(-30), m], future: [], resultsStale: !!get().results, trace: null });
   },
   undo: () => {
-    const { history: h, model, future } = get();
+    const { history: h, model, future, fit } = get();
     if (!h.length || !model) return;
-    set({ ...NO_STAB, model: h[h.length - 1], history: h.slice(0, -1), future: [...future, model], resultsStale: !!get().results, trace: null });
+    set({ ...NO_STAB, model: h[h.length - 1], fit: other(h[h.length - 1], model) ? fit + 1 : fit, history: h.slice(0, -1), future: [...future, model], resultsStale: !!get().results, trace: null });
   },
   redo: () => {
-    const { history, model, future: f } = get();
+    const { history, model, future: f, fit } = get();
     if (!f.length || !model) return;
-    set({ ...NO_STAB, model: f[f.length - 1], future: f.slice(0, -1), history: [...history, model], resultsStale: !!get().results, trace: null });
+    set({ ...NO_STAB, model: f[f.length - 1], fit: other(f[f.length - 1], model) ? fit + 1 : fit, future: f.slice(0, -1), history: [...history, model], resultsStale: !!get().results, trace: null });
   },
   startGenerator: (t, by = "user") => set({ genType: t, genKey: get().genKey + 1, genRun: by }),
   generate: async (params, startup = false) => {
@@ -163,7 +173,7 @@ export const useStore = create<State>((set, get) => ({
     if (!startup) rememberStandard(params.standard);
     try {
       const m = await api.generate(params);
-      set({ ...NO_STAB, model: m, results: null, resultsStale: false, selection: null, trace: null, isolated: null, mode: "model", pristine: startup ? m : pristine,
+      set({ ...NO_STAB, model: m, fit: get().fit + 1, results: null, resultsStale: false, selection: null, trace: null, isolated: null, mode: "model", pristine: startup ? m : pristine,
         // undo brings back the model that this one replaces (the program's own start model is not worth keeping)
         history: old && old !== pristine ? [...history.slice(-30), old] : [], future: [],
         log: [...get().log, `New model "${m.name}": ${m.elements.length} members${m.slabs.length ? `, ${m.slabs.length} slab panels` : ""}${m.walls?.length ? `, ${m.walls.length} walls` : ""}, ${m.supports.length} supports.`] });

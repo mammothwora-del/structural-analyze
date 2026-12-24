@@ -15,6 +15,8 @@ const DARK = {
   selected: "#3fb6ff", neutral: "#5b6b7e", untraced: "#2a3442", noValue: "#3a4656",
   slab: "#8fa3b8", wall: "#a7b4c2", footing: "#6b7a8c", node: "#c8d3df", hinge: "#ffffff",
   support: "#29d17a", supportGlow: "#0c4d2b", meshEdge: "#0b0f14", diagramLine: "#ffffff", fade: "#1b2430",
+  // drawing: lines that are not members yet, member ends that nothing holds, joints that touch a member without being joined
+  sketch: "#f3a6e8", loose: "#ffc53d", unjoined: "#ff4d6d",
   // applied loads
   loadArea: "#ff9d3b", loadNodal: "#ff4d6d", loadLine: "#ffd166",
   tributaryLow: "#5a4326", tributaryHigh: "#f0a14a", tributaryOpacity: 0.3,
@@ -39,6 +41,7 @@ const LIGHT: Scene = {
   selected: "#0a84ff", neutral: "#93a2b2", untraced: "#d3dbe4", noValue: "#b7c2ce",
   slab: "#7d93a9", wall: "#8796a6", footing: "#8b99a8", node: "#3d4f62", hinge: "#1c2a38",
   support: "#12a05a", supportGlow: "#000000", meshEdge: "#0b0f14", diagramLine: "#1c2a38", fade: "#dfe6ed",
+  sketch: "#b0359c", loose: "#b86e00", unjoined: "#d6204a",
   loadArea: "#e06c00", loadNodal: "#d6204a", loadLine: "#b88a00",
   tributaryLow: "#f0cf9f", tributaryHigh: "#cf6f0a", tributaryOpacity: 0.45,
   sky: "#ffffff", ground: "#c4ced8", ambient: 1.7, key: 1.6, fill: 0.8,

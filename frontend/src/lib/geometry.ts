@@ -58,6 +58,11 @@ export function modelBounds(model: Model) {
     const p = [n.x, n.y, n.z];
     for (let k = 0; k < 3; k++) { min[k] = Math.min(min[k], p[k]); max[k] = Math.max(max[k], p[k]); }
   }
+  // the grid too: a model that is being drawn has a grid before it has members
+  const g = model.grid;
+  if (g) for (const [k, list] of [g.x.map((l) => l.pos), g.y.map((l) => l.pos), g.levels.map((l) => l.z)].entries()) {
+    for (const v of list) { min[k] = Math.min(min[k], v); max[k] = Math.max(max[k], v); }
+  }
   if (!isFinite(min[0])) return { min: [0, 0, 0] as Vec3, max: [10, 10, 10] as Vec3, center: [5, 5, 5] as Vec3, size: 10 };
   const center: Vec3 = [(min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2];
   return { min, max, center, size: Math.max(max[0] - min[0], max[1] - min[1], max[2] - min[2], 1) };

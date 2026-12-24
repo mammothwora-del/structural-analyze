@@ -3,6 +3,7 @@ import { defaultStandard, hideStart, rememberStandard, startHidden, type Standar
 import { useStore, type StructType } from "../store";
 
 const MODELS: [StructType, string, string, string][] = [
+  ["blank", "วาดเอง", "Draw it yourself", "ลากเส้นในภาพ 3 มิติ เส้นกลายเป็นเสา คาน ค้ำยัน หรือโครงถัก ตามวัสดุและขนาดที่เลือก"],
   ["house", "บ้านพักอาศัย", "House", "คาน เสา พื้น บันได ระเบียง หลังคาโครงเหล็ก วาดผังแต่ละชั้นได้"],
   ["building", "อาคาร คสล. หลายชั้น", "Multi-storey RC building", "หอพัก อาคารพาณิชย์ สำนักงาน มีผนังรับแรงเฉือนได้"],
   ["warehouse", "โกดัง โรงงาน โครงเหล็ก", "Steel warehouse", "โครงถักหรือพอร์ทัลเฟรม หลายช่วง มีค้ำยันหลังคาและผนัง"],
@@ -51,7 +52,7 @@ export function StartDialog({ onDone }: { onDone: () => void }) {
           </select>
         </label>
       </div>
-      <div className="grid grid-cols-4 gap-2 mb-3">
+      <div className="grid grid-cols-5 gap-2 mb-3">
         {MODELS.map(([t, th, en, text]) => <Card key={t} title={th} sub={en} text={text} onClick={() => make(t)} disabled={!s.backendOk} />)}
       </div>
       <div className="panel-title mb-1.5">เครื่องมือเฉพาะเรื่อง ไม่ต้องสร้างโมเดล / Quick tools</div>
@@ -69,7 +70,7 @@ export function StartDialog({ onDone }: { onDone: () => void }) {
         }} />
       </div>
       <div className="rounded-md border border-ink-700 bg-ink-850 px-3 py-2 text-ink-300 leading-relaxed">
-        <b className="text-ink-200">ลำดับการทำงาน</b> สร้างโมเดลและปรับขนาดที่แถบซ้าย จากนั้นเติมแรงลมและแรงแผ่นดินไหวที่เมนู Loads กดปุ่ม <b>CHECK ALL</b> (F6) เพื่อตรวจทุกส่วนในครั้งเดียว
+        <b className="text-ink-200">ลำดับการทำงาน</b> สร้างโมเดลและปรับขนาดที่แถบซ้าย หรือวาดเพิ่มด้วยแถบเครื่องมือเหนือภาพ 3 มิติ จากนั้นเติมแรงลมและแรงแผ่นดินไหวที่เมนู Loads กดปุ่ม <b>CHECK ALL</b> (F6) เพื่อตรวจทุกส่วนในครั้งเดียว
         แก้ส่วนที่ไม่ผ่าน แล้วทำรายการคำนวณ แบบ A3 และ BOQ ที่เมนู Export ขนาดเริ่มต้นทุกตัวเป็นค่าตั้งต้น ไม่ใช่ค่าที่ออกแบบแล้ว
       </div>
       <div className="flex items-center justify-between mt-3">
