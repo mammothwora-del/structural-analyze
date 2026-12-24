@@ -1196,7 +1196,7 @@ def _inside(p, C) -> bool:
 CLAUSES = [                       # (clause, English, Thai): in the standard, not checked here
     ("2.3.5", "dual systems: the frame alone takes at least 25 % of the seismic force", "ระบบผสม: โครงต้านแรงดัดต้องรับได้อย่างน้อย 25 % ของแรงแผ่นดินไหว"),
     ("2.5.3, 5.2.9.4.5", "overstrength forces of columns under walls that stop above the ground", "แรงคูณกำลังส่วนเกินของเสาใต้กำแพงที่ไม่ต่อเนื่อง"),
-    ("2.11.5, 5.2.2 (ค)", "members outside the seismic system under the design displacement", "ชิ้นส่วนที่ไม่เป็นส่วนของระบบต้านแผ่นดินไหว ภายใต้การเคลื่อนที่ออกแบบ"),
+    ("2.11.5, 5.2.2", "members outside the seismic system under the design displacement", "ชิ้นส่วนที่ไม่เป็นส่วนของระบบต้านแผ่นดินไหว ภายใต้การเคลื่อนที่ออกแบบ"),
     ("5.2.3, 5.2.4", "seismic details of piles", "รายละเอียดเหล็กเสริมเสาเข็ม"),
     ("5.2.5", "columns beside masonry walls (short columns); masonry is not in the model", "เสาที่ติดกับผนังอิฐก่อ (เสาสั้น) เพราะโมเดลไม่มีผนังอิฐ"),
     ("5.2.7.4.3, 5.2.9.4.1 (1)", "spiral columns", "เสาปลอกเกลียว"),

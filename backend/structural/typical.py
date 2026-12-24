@@ -217,6 +217,14 @@ def types_of(model: dict, ds: dict) -> dict | None:
     return (ds.get("eqd") or {}).get("types") or (member_types(model, ds["rc"]) if ds.get("rc") else None)
 
 
+def with_eq_walls(wln: dict | None, eqd: dict | None) -> dict | None:
+    """The wall design with the boundary elements of the seismic details: the same walls."""
+    if not wln or not (eqd or {}).get("walls"):
+        return wln
+    eq = {g["name"]: g for g in eqd["walls"]}
+    return {**wln, "groups": [eq.get(g["name"], g) for g in wln["groups"]]}
+
+
 def typical_sheet(model: dict, rc=None, fdn=None, sdn=None, stn=None, errors=(), wln=None, wfn=None, eqd=None) -> dict:
     """Collect the finished designs into categories; ``figs`` of every item are rebar_draw.Fig objects."""
     parts, excluded = {}, []
@@ -288,9 +296,7 @@ def design_all(model: dict, rc_options: dict | None = None, results: dict | None
     from .ductile import ductile_design, wanted
     if (out["rc"] or out["wln"]) and wanted(model):
         run("eqd", "Seismic details", lambda: ductile_design(model, None, res, out, rc_options))
-    if (out["eqd"] or {}).get("walls") and out["wln"]:                               # the same walls, with their boundary elements
-        eq = {g["name"]: g for g in out["eqd"]["walls"]}
-        out["wln"] = {**out["wln"], "groups": [eq.get(g["name"], g) for g in out["wln"]["groups"]]}
+    out["wln"] = with_eq_walls(out["wln"], out["eqd"])
     return out
 
 
@@ -344,4 +350,4 @@ def to_thai(text: str) -> str:
     return text
 
 
-__all__ = ["paper_rows", "to_thai", "typical_details", "typical_sheet", "member_types", "types_of", "design_all", "NOTES", "TITLES"]
+__all__ = ["paper_rows", "to_thai", "typical_details", "typical_sheet", "member_types", "types_of", "with_eq_walls", "design_all", "NOTES", "TITLES"]

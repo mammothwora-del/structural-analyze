@@ -679,8 +679,8 @@ def rc_design(model: dict, options: dict | None = None, results: dict | None = N
         "Forces from the linear analysis (uncracked stiffness); shear taken at its maximum, not at d from the support (conservative).",
         "The smallest bar set that passes is chosen, so utilisations close to 1.0 are expected: they show the provided "
         "bars are just enough, not that the member is overloaded.",
-        "Not designed: deflection and crack control, bar anchorage / laps / curtailment, beam-column joints, seismic detailing "
-        "(DPT 1301/1302). Slabs, stairs, walls and footings have designs of their own.",
+        "Not designed here: deflection and crack control, bar anchorage / laps / curtailment. Seismic hoops and beam-column joints (DPT 1301/1302), slabs, stairs, "
+        "walls and footings have designs of their own.",
     ]
     return {"code": "EIT1008", "code_name": "EIT 1008-38 (strength design, ACI 318-95 based)", "combinations": [c for c, _ in combos],
             "members": members, "options": opt,

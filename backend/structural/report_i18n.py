@@ -287,6 +287,17 @@ TH: dict[str, str] = {
     "Wall {name}: {members}": "ผนัง {name}: {members}",
     "Wall design notes and assumptions": "หมายเหตุและสมมติฐานการออกแบบผนัง",
     "Notes and assumptions for the footings under walls": "หมายเหตุและสมมติฐานการออกแบบฐานรากใต้ผนัง",
+    "Seismic reinforcement details: DPT 1301/1302-61 chapter 5.2": "รายละเอียดเหล็กเสริมต้านแผ่นดินไหว: มยผ. 1301/1302-61 บทที่ 5.2",
+    "EQD_INTRO": "ระดับความเหนียวของโครงต้านแรงดัด: {frame} กำแพง: {wall} {why} เหล็กในหัวข้อนี้ใช้แทนเหล็กจากการออกแบบชิ้นส่วนในกรณีที่ต่างกัน อัตราส่วนคือแรงที่ต้องการต่อกำลังที่มี",
+    "Column below / above": "เสาล่าง / เสาบน", "Hoops": "เหล็กปลอก", "Boundary elements": "ชิ้นส่วนขอบเขต",
+    "{part} {name}: all checks": "{part} {name}: ผลตรวจทุกข้อ",
+    "Seismic details: notes and assumptions": "หมายเหตุและสมมติฐานรายละเอียดต้านแผ่นดินไหว",
+    "Clauses of the standard that are not checked": "ข้อของมาตรฐานที่ยังไม่ได้ตรวจ",
+    "The seismic details could not run: {e}": "ออกแบบรายละเอียดต้านแผ่นดินไหวไม่ได้: {e}",
+    "Seismic details only as listed in their section, with the clauses of DPT 1301/1302-61 that are not checked.":
+        "รายละเอียดเหล็กเสริมต้านแผ่นดินไหวตรวจเฉพาะรายการในหัวข้อนั้น ซึ่งระบุข้อของ มยผ. 1301/1302-61 ที่ยังไม่ได้ตรวจไว้ด้วย",
+    "RC walls and the footings under them only as listed in their sections; lintels and deep beams, sliding and settlement of footings are not checked.":
+        "ผนัง คสล. และฐานรากใต้ผนังตรวจเฉพาะรายการในหัวข้อนั้น ไม่ได้ตรวจคานทับหลังและคานลึก การเลื่อนไถลและการทรุดตัวของฐานราก",
     "RC walls and the footings under them only as listed in their sections; ductile (seismic) detailing of walls, lintels and deep beams, "
     "sliding and settlement of footings are not checked.":
         "ผนัง คสล. และฐานรากใต้ผนังตรวจเฉพาะรายการในหัวข้อนั้น ไม่ได้ตรวจรายละเอียดเหนียวต้านแผ่นดินไหวของผนัง คานทับหลังและคานลึก การเลื่อนไถลและการทรุดตัวของฐานราก",
