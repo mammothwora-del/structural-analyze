@@ -20,12 +20,15 @@ const WORDS: [RegExp, string][] = [
   [/^Column /, "เสา "], [/^King post /, "ดั้ง "], [/^Hip rafter overhang /, "ตะเฆ่สันส่วนยื่น "], [/^Hip rafter /, "ตะเฆ่สัน "], [/^Rafter overhang /, "จันทันส่วนยื่น "], [/^Rafter /, "จันทัน "],
   [/^Fascia /, "เชิงชาย "], [/^Purlin /, "แป "], [/^Eave strut /, "อะเส "], [/^Floor slab /, "พื้น "], [/^Slab /, "พื้น "], [/^Stair /, "บันได "],
   [/^Roof brace /, "ค้ำยันหลังคา "], [/^Wall brace /, "ค้ำยันผนัง "], [/^Vertical brace /, "ค้ำยันแนวดิ่ง "], [/^Bottom-chord tie /, "ตัวยึดคอร์ดล่าง "],
-  [/^Truss (F\d+) chord /, "คอร์ดโครงถัก $1 "], [/^Truss (F\d+) web /, "ตัวแทรกโครงถัก $1 "], [/^chord /, "คอร์ด "], [/^web /, "ตัวแทรก "],
+  [/^Truss (F[\d.]+) chord /, "คอร์ดโครงถัก $1 "], [/^Truss (F[\d.]+) web /, "ตัวแทรกโครงถัก $1 "], [/^chord /, "คอร์ด "], [/^web /, "ตัวแทรก "],
+  [/^purlin /, "แป "], [/^truss /, "โครงถัก "], [/^(main_beam|main|beam) /, "คาน "], [/^(secondary_beam|secondary) /, "คานรอง "], [/^ground_beam /, "คานคอดิน "], [/^column /, "เสา "], [/^joint /, "จุดต่อ "],
   [/^Bottom chord$/, "คอร์ดล่าง"], [/^Top chord$/, "คอร์ดบน"], [/^Diagonal$/, "เส้นทแยง"], [/^Arch member$/, "ซี่โค้ง"], [/^Edge member$/, "คานขอบ"], [/^Longitudinal member$/, "เส้นตามยาว"],
   // parts of a label
   [/ landing beam$/, " คานชานพัก"], [/ landing$/, " ชานพัก"], [/\bflight (\d)/, "ช่วงที่ $1"], [/\bstorey (\d)/g, "ชั้น $1"], [/\bfloor (\d)/g, "ชั้น $1"], [/\bbay /, "ช่วง "], [/\broof (\d)/g, "หลังคา $1"], [/ line ([A-Z])$/, " แนว $1"], [/ Roof$/, " ชั้นหลังคา"],
   // models
-  [/^Generated building$/, "อาคารจากแบบสำเร็จ"], [/^Generated house$/, "บ้านจากแบบสำเร็จ"],
+  [/^Generated building$/, "อาคารจากแบบสำเร็จ"], [/^Generated house$/, "บ้านจากแบบสำเร็จ"], [/^Drawn model$/, "โมเดลที่วาดเอง"],
+  [/^Warehouse ([\d.]+ × [\d.]+) m \(portal frame\)$/, "โกดัง $1 ม. (พอร์ทัลเฟรม)"], [/^Warehouse ([\d.]+ × [\d.]+) m \((.*) trusses\)$/, "โกดัง $1 ม. (โครงถักแบบ $2)"], [/แบบ pitched\)$/, "แบบ Pratt)"], [/แบบ howe roof\)$/, "แบบ Howe)"],
+  [/^Space truss ([\d.]+ × [\d.]+) m$/, "หลังคาโครงถัก 3 มิติ $1 ม."], [/^Barrel vault ([\d.]+ × [\d.]+) m \((.*)\)$/, "หลังคาโค้ง $1 ม. ($2)"], [/^Dome (Ø[\d.]+) m \((.*)\)$/, "โดม $1 ม. ($2)"], [/^([A-Z]\w*) truss ([\d.]+) m$/, "โครงถัก $1 ช่วง $2 ม."],
 ];
 
 export function shownName(name: string | undefined | null): string {

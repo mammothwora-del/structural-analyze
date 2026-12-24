@@ -61,7 +61,7 @@ function Overview({ model }: { model: Model }) {
         </div>
       )}
       <div className="mt-3">
-        {worst.length > 0 && (
+        {worst.length > 0 && s.mode !== "design" && (
           <Group id="over.worst" icon="checkall" title={tr("ชิ้นที่รับแรงใกล้ขีดจำกัดที่สุด", "Closest to the limit")}>
             {worst.map(([id, v]) => (
               <button key={id} type="button" className="flex w-full items-center gap-2 rounded px-1 py-1 text-left text-[12.5px] hover:bg-ink-800" onClick={() => s.set({ selection: { kind: "element", id }, multi: [] })}>

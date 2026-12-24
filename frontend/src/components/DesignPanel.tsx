@@ -8,6 +8,7 @@ import { tp, tr, type Pair } from "../lib/lang";
 import { useStore, useU } from "../store";
 import { Icon } from "./icons";
 import { Group, Segments, Spinner } from "./ui";
+import { checkName } from "../lib/checks";
 
 export const CODE_OPTIONS: [string, Pair][] = [
   ["", ["ตามมาตรฐานของโมเดล", "From the model's standard"]],
@@ -89,7 +90,7 @@ function Summary({ r }: { r: SteelDesignResult | RcDesignResult }) {
           {worst.map((m) => (
             <tr key={m.id} onClick={() => set({ selection: { kind: "element", id: m.id }, multi: [] })} className="cursor-pointer border-t border-ink-800 hover:bg-ink-800">
               <td className="py-0.5 text-ink-200">{m.id}</td>
-              <td className="text-ink-400 truncate max-w-[120px]" title={m.governing ? `${m.governing.name}, ${m.governing.clause}, ${m.governing.combo}` : ""}>{m.governing?.name}</td>
+              <td className="text-ink-400 truncate max-w-[120px]" title={m.governing ? `${checkName(m.governing.name)}, ${m.governing.clause}, ${m.governing.combo}` : ""}>{checkName(m.governing?.name)}</td>
               <td className={`num text-right ${m.util! > 1 ? "text-red-300" : m.util! > 0.9 ? "text-amber-200" : "text-ink-200"}`}>{m.util!.toFixed(2)}</td>
             </tr>
           ))}

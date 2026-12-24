@@ -4,6 +4,7 @@ import { safeName } from "../../lib/project";
 import { tr } from "../../lib/lang";
 import { useStore } from "../../store";
 import { Icon } from "../icons";
+import { checkName } from "../../lib/checks";
 
 /** Shared pieces of the practical tools' dialogs. */
 export const Field = ({ label, children, hint }: { label: string; children: ReactNode; hint?: string }) => (
@@ -53,11 +54,11 @@ export function CheckTable({ checks }: { checks: ToolCheck[] }) {
   const n = (v: number) => Math.abs(v).toLocaleString(undefined, { maximumFractionDigits: Math.abs(v) >= 100 ? 0 : 2 });
   return (
     <table className="mb-1 w-full">
-      <thead className="text-ink-400"><tr><th className="text-left font-medium">{tr("ข้อที่ตรวจ", "Check")}</th><th className="text-right font-medium">{tr("แรง / กำลัง", "Demand / capacity")}</th><th className="text-right font-medium">{tr("อัตราส่วน", "Ratio")}</th></tr></thead>
+      <thead className="text-ink-400"><tr><th className="text-left font-medium">{tr("ข้อที่ตรวจ", "Check")}</th><th className="text-right font-medium">{tr("แรง / กำลัง", "Demand / capacity")}</th><th className="pl-3 text-right font-medium">{tr("อัตราส่วน", "Ratio")}</th></tr></thead>
       <tbody>
         {checks.map((c) => (
           <tr key={c.id} className="border-t border-ink-800">
-            <td className="py-1 text-ink-200">{c.name}{(c.clause || c.where) && <span className="block text-[11.5px] text-ink-400">{[c.clause, c.where].filter(Boolean).join(", ")}</span>}</td>
+            <td className="py-1 text-ink-200">{checkName(c.name)}{(c.clause || c.where) && <span className="block text-[11.5px] text-ink-400">{[c.clause, checkName(c.where)].filter(Boolean).join(", ")}</span>}</td>
             <td className="num text-right text-ink-300 whitespace-nowrap pl-2">{n(c.demand)} / {n(c.capacity)} {c.unit}</td>
             <td className={`num w-14 text-right font-semibold ${c.ratio > 1 ? "text-red-300" : c.ratio > 0.9 ? "text-amber-300" : "text-emerald-300"}`}>{c.ratio.toFixed(2)}</td>
           </tr>

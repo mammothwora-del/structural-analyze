@@ -40,7 +40,7 @@ function Redraw() {
 const BAR = { top: 118, left: 58 };
 
 /** Moves the point that is looked at (c) and gives the distance (or zoom) at which the model with its dimensions fills the free part of the view. */
-function frame(model: Model, c: THREE.Vector3, dir: THREE.Vector3, size: { width: number; height: number }, fov: number) {
+function frame(model: Model, c: THREE.Vector3, dir: THREE.Vector3, size: { width: number; height: number }, fov: number, free: { right: number; top: number }) {
   const b = modelBounds(model), { showDims, labelSize } = useStore.getState(), k = Math.max(1, labelSize), pts: THREE.Vector3[] = [];
   for (const x of [b.min[0], b.max[0]]) for (const y of [b.min[1], b.max[1]]) for (const z of [b.min[2] - 0.6, b.max[2]]) pts.push(new THREE.Vector3(x, y, z));
   if (model.grid && showDims) {                               // the dimension lines of GridLines (three/Overlays.tsx)
@@ -48,7 +48,7 @@ function frame(model: Model, c: THREE.Vector3, dir: THREE.Vector3, size: { width
     for (const y of [b.min[1], b.max[1]]) pts.push(new THREE.Vector3(b.min[0] - 5.7 * k, y, b.min[2] - 0.8 * k));
   }
   const fwd = dir.clone().negate(), right = fwd.clone().cross(new THREE.Vector3(0, 0, 1)).normalize(), up = right.clone().cross(fwd);
-  const [l, r, t, m] = [58, 24, 30, 24], W = Math.max(size.width, 200), H = Math.max(size.height, 200);   // kept free at the edges, px
+  const W = Math.max(size.width, 200), H = Math.max(size.height, 200), [l, r, t, m] = [58, Math.min(free.right, W * 0.3), free.top, 24];   // kept free at the edges, px
   const wide = 1 - (l + r) / W, high = 1 - (t + m) / H, tx = (l - r) / W, ty = (m - t) / H;
   const tv = Math.tan(fov * Math.PI / 360), th = tv * W / H;
   let dist = b.size * 2.3, zoom = 1;
@@ -65,11 +65,12 @@ function frame(model: Model, c: THREE.Vector3, dir: THREE.Vector3, size: { width
   return { dist, zoom };
 }
 
-function CameraRig({ view, nonce }: { view: ViewName; nonce: number }) {
+/** `right` and `top`: width of the colour scale and height of the heading that lie over the picture, px. */
+function CameraRig({ view, nonce, right, top }: { view: ViewName; nonce: number; right: number; top: number }) {
   const { camera, controls, size } = useThree() as unknown as { size: { width: number; height: number }; camera: THREE.Camera & { zoom: number; fov?: number; isOrthographicCamera?: boolean; updateProjectionMatrix: () => void }; controls: { target: THREE.Vector3; update: () => void } | null };
   const fit = useStore((s) => s.fit);
-  // not on every change of the model: the camera must stay where it is while members are drawn
-  useEffect(() => {
+  const put = useRef<THREE.Vector3 | null>(null);             // where this component left the camera
+  const place = () => {
     const model = useStore.getState().model;
     if (!model) return;
     const b = modelBounds(model);
@@ -80,7 +81,7 @@ function CameraRig({ view, nonce }: { view: ViewName; nonce: number }) {
     };
     let dist = d, zoom = 900 / (b.size * 1.5);
     const straight = !!useDraw.getState().tool && view !== "iso";
-    if (!straight) ({ dist, zoom } = frame(model, c, dirs[view].clone().normalize(), size, camera.fov ?? 40));
+    if (!straight) ({ dist, zoom } = frame(model, c, dirs[view].clone().normalize(), size, camera.fov ?? 40, { right, top }));
     else {
       // drawing: grid, names and dimensions in the part of the view that the toolbar leaves free
       const [i, j] = view === "top" ? [0, 1] : view === "front" ? [0, 2] : [1, 2], k = 3 - i - j;
@@ -99,7 +100,15 @@ function CameraRig({ view, nonce }: { view: ViewName; nonce: number }) {
     if (camera.isOrthographicCamera) { camera.zoom = zoom; camera.updateProjectionMatrix(); }
     if (controls) { controls.target.copy(c); controls.update(); }
     else camera.lookAt(c);
-  }, [view, nonce, fit, controls]);
+    put.current = camera.position.clone();
+  };
+  // not on every change of the model: the camera must stay where it is while members are drawn
+  useEffect(place, [view, nonce, fit, controls]);
+  // a panel or the colour scale opened: fit again, unless the user has turned or moved the picture
+  useEffect(() => {
+    const at = put.current;
+    if (at && !useDraw.getState().tool && camera.position.distanceTo(at) < 1e-3 * at.length()) place();
+  }, [size.width, size.height, right, top]);
   return null;
 }
 
@@ -143,7 +152,7 @@ export function Viewport() {
         <OrbitControls makeDefault enableDamping dampingFactor={0.12}
           mouseButtons={{ LEFT: THREE.MOUSE.ROTATE, MIDDLE: drawing ? THREE.MOUSE.ROTATE : THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN }} />
         <Redraw />
-        <CameraRig view={cam.view} nonce={cam.nonce + (ortho ? 1000 : 0)} />
+        <CameraRig view={cam.view} nonce={cam.nonce + (ortho ? 1000 : 0)} right={showResults && display ? 212 : 24} top={mode === "model" ? 30 : 62} />
         <ambientLight intensity={c.ambient} />
         <directionalLight position={[-30, -40, 60]} intensity={c.key} />
         <directionalLight position={[40, 30, 20]} intensity={c.fill} />

@@ -1,3 +1,4 @@
+import { shownName } from "./lib/names";
 import { create } from "zustand";
 import { api } from "./lib/api";
 import type { PathDir, TraceResult } from "./lib/loadpath";
@@ -225,7 +226,7 @@ export const useStore = create<State>((set, get) => ({
         // undo brings back the model that this one replaces (the program's own start model is not worth keeping)
         history: old && old !== pristine ? [...history.slice(-30), old] : [], future: [],
         log: [...get().log, `New model "${m.name}": ${m.elements.length} members${m.slabs.length ? `, ${m.slabs.length} slab panels` : ""}${m.walls?.length ? `, ${m.walls.length} walls` : ""}, ${m.supports.length} supports.`] });
-      if (!startup) get().notify("ok", tr(`สร้าง "${m.name}" แล้ว: ${m.elements.length} ชิ้นส่วน`, `Made "${m.name}": ${m.elements.length} members`),
+      if (!startup) get().notify("ok", tr(`สร้างแล้ว: ${shownName(m.name)}, ${m.elements.length} ชิ้นส่วน`, `Made "${m.name}": ${m.elements.length} members`),
         old && old !== pristine ? { label: tr("เอาโมเดลเดิมคืน", "Bring the old model back"), run: () => get().undo() } : undefined);
     } catch (e) {
       set({ error: String((e as Error).message) });
@@ -260,10 +261,16 @@ export const useStore = create<State>((set, get) => ({
     set({ checkBusy: true, checkError: null, bottomTab: "check", bottomOpen: true });
     try {
       const { results, ...check } = await checkAll(m, get().steelCode || undefined, get().rcOptions, get().deflSettings);
-      if (get().model !== m) { set({ checkError: "The model changed during the check: run it again." }); return; }
+      if (get().model !== m) { set({ checkError: tr("โมเดลเปลี่ยนระหว่างตรวจ ให้ตรวจใหม่", "The model changed during the check: run it again.") }); return; }
       const want = baseLoad(get().loadSel);
       set({ check, results, resultsStale: false, pdelta: null, trace: null, loadSel: results.cases[want] || m.combinations.some((c) => c.id === want) ? want : m.load_cases[0]?.id,
         log: [...get().log, "— Check of every part —", ...check.rows.map((r) => `${r.label}: ${r.status === "ok" ? "pass" : r.status === "fail" ? `${r.n_fail} of ${r.n} over the limit` : `not covered (${r.not_covered[0] ?? ""})`}${r.max_util != null ? `, max ${r.max_util.toFixed(2)}` : ""}`), ...check.errors.map((e) => `[ERROR] ${e}`)] });
+      // the next step, with every member in the colour of its ratio; someone who is making documents stays there
+      const worst = check.rows.filter((r) => r.part === "steel" || r.action === "rc").sort((a, b) => (b.max_util ?? 0) - (a.max_util ?? 0))[0];
+      if (results.ok && get().step !== "docs") {
+        set({ step: "design", mode: "design", view: "3d", designTab: worst?.part === "steel" || !worst ? "steel" : "rc" });
+        await (worst ? worst.part === "steel" ? get().runSteel() : get().runRc() : undefined);
+      }
     } catch (e) {
       const msg = String((e as Error).message);
       set({ checkError: msg, log: [...get().log, `[ERROR] Check failed: ${msg}`] });

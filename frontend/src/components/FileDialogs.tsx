@@ -65,7 +65,7 @@ export function FileDialogs() {
     rebar: ["rc", tr("เหล็กเสริมฐานราก พื้น บันได ผนัง", "Bars of footings, slabs, stairs and walls"), tr("ออกแบบ แก้เหล็กเอง และดูแบบขยาย", "Design them, set your own bars, see the details"), "l", <RebarDialog onDone={close} />],
     purlin: ["purlin", tr("ออกแบบแป เหล็กตัวซี", "Purlin design, lip channel"), tr("เครื่องมือแยก ไม่ต้องมีโมเดล", "Separate tool: no model needed"), "l", <PurlinTool onDone={close} />],
     wall: ["retaining", tr("กำแพงกันดิน คสล.", "RC cantilever retaining wall"), tr("เครื่องมือแยก ไม่ต้องมีโมเดล", "Separate tool: no model needed"), "l", <WallTool onDone={close} />],
-    solar: ["solar", tr("ติดโซลาร์บนหลังคาเดิม", "Solar panels on an existing roof"), tr("ตรวจแปเดิมเมื่อมีแผงเพิ่ม ไม่ต้องมีโมเดล", "Checks the old purlins with the panels on. No model needed"), "l", <SolarTool onDone={close} />],
+    solar: ["solar", tr("ติดโซลาร์บนหลังคาเดิม", "Solar panels on an existing roof"), tr("ตรวจโมเดลที่เปิดอยู่ ก่อนและหลังมีแผง", "Checks the open model before and after the panels"), "l", <SolarTool onDone={close} />],
     crane: ["crane", tr("เครนโรงงาน: คานรางและแรงลงเสา", "Overhead crane: runway beam and column loads"), tr("เครื่องมือแยก ไม่ต้องมีโมเดล", "Separate tool: no model needed"), "l", <CraneTool onDone={close} />],
   };
   if (dialog === "start") return <Home onDone={close} />;

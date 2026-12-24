@@ -5,6 +5,7 @@ import type { Model } from "../../lib/types";
 import { useStore, useU } from "../../store";
 import { Spinner } from "../ui";
 import { ErrorBox, Field, Head, Notes, Num, Select } from "./kit";
+import { checkName } from "../../lib/checks";
 
 const STATUS: Record<SeismicCheck["status"], [Pair, string]> = {
   ok: [["ผ่าน", "PASS"], "bg-emerald-500/15 text-emerald-300"], note: [["หมายเหตุ", "NOTE"], "bg-sky-500/15 text-sky-300"], fail: [["ไม่ผ่าน", "FAIL"], "bg-red-500/15 text-red-300"], not_covered: [["ไม่ได้ตรวจ", "NOT CHECKED"], "bg-amber-500/15 text-amber-300"],
@@ -95,7 +96,7 @@ export function SeismicDialog({ onDone }: { onDone: () => void }) {
         <Field label={tr("ความสำคัญ I", "Importance I")}><Select value={String(p.I)} onChange={(v) => set({ I: +v })} options={[["1", tr("I, II: 1.0 ทั่วไป", "I, II: 1.0, ordinary")], ["1.25", tr("III: 1.25 ชุมนุมคน โรงเรียน", "III: 1.25, assembly, schools")], ["1.5", tr("IV: 1.5 โรงพยาบาล อาคารจำเป็น", "IV: 1.5, hospitals, essential")]]} /></Field>
         <div className="col-span-2"><Field label={tr("ระบบรับแรงด้านข้าง", "Lateral system")}><Select value={p.system} onChange={(v) => set({ system: v, R: null, Cd: null, omega0: null })}
           options={[["auto", tr("อัตโนมัติ: โครงข้อแข็งธรรมดาตามวัสดุเสา", "Auto: ordinary frame of the column material")], ...Object.entries(systems).map(([k, v]) => [k, `${v.name}, R ${v.R} [${allowedText(v.allowed)}]`] as [string, string])]} />
-          <div className="mt-0.5 text-[11px]">{tr("[ ] = ประเภทการออกแบบที่ตาราง 2.3-1 ให้ใช้ได้, * = จำกัดความสูง และใช้ 1.4E ในประเภท ง", "[ ] = design categories where Table 2.3-1 allows it; * = height limit and 1.4 E in ง")}</div></Field></div>
+          <div className="mt-0.5 text-[11px]">{tr("[ ] = ประเภทการออกแบบที่ตาราง 2.3-1 ให้ใช้ได้, * = จำกัดความสูง และใช้ 1.4E ในประเภท ง", "[ ] = design categories where Table 2.3-1 allows it; * = height limit and 1.4 E in")}</div></Field></div>
         <Field label="R"><Num value={p.R ?? sys?.R ?? null} step={0.5} min={1} allowNull placeholder={tr("อัตโนมัติ", "auto")} onChange={(v) => set({ R: v })} /></Field>
         <Field label="Cd"><Num value={p.Cd ?? sys?.Cd ?? null} step={0.5} min={1} allowNull placeholder={tr("อัตโนมัติ", "auto")} onChange={(v) => set({ Cd: v })} /></Field>
         <Field label={tr("น้ำหนักจรที่รวมใน W (%)", "Live load in W (%)")}><Num value={p.live_share * 100} step={5} min={0} max={100} onChange={(v) => set({ live_share: (v ?? 0) / 100 })} /></Field>
@@ -110,7 +111,7 @@ export function SeismicDialog({ onDone }: { onDone: () => void }) {
       </div>
       <div className="space-y-1 mb-2">
         {chk("torsion", tr("แรงบิดโดยบังเอิญ: แรงแต่ละชั้นเยื้องศูนย์กลางมวล 5 % ทั้งสองข้าง", "Accidental torsion: storey forces 5 % off the centre of mass, both sides"))}
-        {tri("orthogonal", tr("รวมแรง 100 % ของทิศหนึ่งกับ 30 % ของอีกทิศ", "100 % of one direction with 30 % of the other"), tr("เมื่อเป็นประเภท ง", "category ง"))}
+        {tri("orthogonal", tr("รวมแรง 100 % ของทิศหนึ่งกับ 30 % ของอีกทิศ", "100 % of one direction with 30 % of the other"), tr("เมื่อเป็นประเภท ง", "category"))}
         {tri("vertical", tr("ผลแนวดิ่ง ± 0.2·S_DS·D (ASCE 7 ไม่มีใน มยผ.)", "Vertical effect ± 0.2·S_DS·D (ASCE 7, not in the DPT text)"), tr("เฉพาะ ASCE 7", "ASCE 7 only"))}
         {chk("replace", `${tr("แทนที่กรณีแผ่นดินไหวเดิม", "Replace the existing seismic cases")} (${model.load_cases.filter((c) => c.type === "seismic").map((c) => c.id).join(", ") || tr("ไม่มี", "none")})`)}
       </div>
@@ -128,7 +129,7 @@ export function SeismicDialog({ onDone }: { onDone: () => void }) {
           <table className="w-full mb-2">
             <tbody>{w.checks.map((c) => (
               <tr key={c.key} className="border-t border-ink-800 align-top">
-                <td className="py-0.5 pr-2 whitespace-nowrap text-ink-200">{c.name} <span className="text-ink-400">[{c.clause}]</span></td>
+                <td className="py-0.5 pr-2 whitespace-nowrap text-ink-200">{checkName(c.name)} <span className="text-ink-400">[{c.clause}]</span></td>
                 <td className="py-0.5 pr-2 whitespace-nowrap"><span className={`tag ${STATUS[c.status][1]}`}>{tp(STATUS[c.status][0])}</span></td>
                 <td className={`py-0.5 ${c.status === "fail" ? "text-red-200" : "text-ink-300"}`}>{c.text}</td></tr>
             ))}</tbody>

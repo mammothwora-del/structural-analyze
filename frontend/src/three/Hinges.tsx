@@ -2,7 +2,7 @@ import { useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { elementReleases, isHinged } from "../lib/geometry";
 import type { Model } from "../lib/types";
-import { useScene } from "../store";
+import { useScene, useStore } from "../store";
 import { usePositions, useVisibleElements } from "./Members";
 
 /** Hinge symbols (small spheres) at member ends whose bending moments are released. */
@@ -11,9 +11,12 @@ export function Hinges({ model }: { model: Model }) {
   const elements = useVisibleElements(model);
   const pos = usePositions(model);
   const ref = useRef<THREE.InstancedMesh>(null!);
+  const { selection, multi } = useStore();
+  const picked = useMemo(() => new Set([...(selection?.kind === "element" ? [selection.id] : []), ...multi]), [selection, multi]);
   const pts = useMemo(() => {
     const out: { p: THREE.Vector3; r: number }[] = [];
     for (const e of elements) {
+      if (e.truss && !picked.has(e.id)) continue;            // both ends of a truss member are pinned anyway
       const [ri, rj] = elementReleases(e);
       if (!isHinged(ri) && !isHinged(rj)) continue;
       const a = new THREE.Vector3(...pos.get(e.i)!), b = new THREE.Vector3(...pos.get(e.j)!);
@@ -25,7 +28,7 @@ export function Hinges({ model }: { model: Model }) {
       if (isHinged(rj)) out.push({ p: b.clone().addScaledVector(dir, -off), r });
     }
     return out;
-  }, [elements, pos]);
+  }, [elements, pos, picked]);
   useLayoutEffect(() => {
     if (!ref.current) return;
     const m = new THREE.Matrix4();

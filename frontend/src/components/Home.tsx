@@ -70,7 +70,7 @@ export function Home({ onDone }: { onDone: () => void }) {
             <button type="button" className={`${row} flex-1`} disabled={off} onClick={() => s.set({ dialog: "dxf" })}><Icon name="dxf" size={26} weight={1.4} /><span className="leading-snug"><b className="block text-[14px] font-semibold text-ink-100">{tr("นำเข้าเส้นจาก DXF", "Import lines from DXF")}</b><span className="text-[12px] text-ink-400">{tr("เส้นในแบบ CAD เป็นโครงสร้าง", "CAD lines become members")}</span></span></button>
           </div>
         </div>
-        <h2 className="mb-2 mt-7 text-[16px] font-semibold text-ink-100">{tr("ออกแบบชิ้นเดียว ไม่ต้องสร้างโมเดล", "One part only, without a model")}</h2>
+        <h2 className="mb-2 mt-7 text-[16px] font-semibold text-ink-100">{tr("เครื่องมือเฉพาะงาน", "Tools for one job")}</h2>
         <div className="grid grid-cols-4 gap-3 max-[900px]:grid-cols-2">
           {TOOLS.map((id) => {
             const c = command(id), why = c.off?.(s);

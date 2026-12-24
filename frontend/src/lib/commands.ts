@@ -135,7 +135,7 @@ export const COMMANDS: Command[] = [
   dialog("wind", "wind", "wind", "loads", ["แรงลม มยผ. 1311-50", "Wind, Thai DPT 1311-50"], ["คำนวณแรงลมตามขนาดอาคาร แล้วใส่เป็นกรณีน้ำหนัก", "Works out the wind on this building and adds it as load cases"], "ลม", ["แรงลม", "Wind"]),
   dialog("seismic", "seismic", "seismic", "loads", ["แรงแผ่นดินไหว มยผ. 1301/1302-61", "Seismic, Thai DPT 1301/1302-61"], ["แรงแผ่นดินไหวตามจังหวัดและชั้นดิน แล้วใส่เป็นกรณีน้ำหนัก", "Earthquake forces from the province and soil, added as load cases"], "earthquake quake", ["แผ่นดินไหว", "Seismic"]),
   dialog("crane", "crane", "crane", "loads", ["คานรางเครน", "Crane runway"], ["ออกแบบคานราง แล้วใส่แรงเครนลงเสาโกดัง", "Runway beam design, and the crane loads on the warehouse columns"], "เครน โรงงาน overhead", undefined, true),
-  dialog("solar", "solar", "solar", "loads", ["โซลาร์บนหลังคา", "Solar panels"], ["เทียบโครงสร้างเดิมก่อนและหลังติดแผง", "Compares the structure before and after the panels"], "โซลาร์เซลล์ pv roof", ["โซลาร์", "Solar"]),
+  dialog("solar", "solar", "solar", "loads", ["โซลาร์บนหลังคา", "Solar panels"], ["ตรวจโมเดลที่เปิดอยู่ ก่อนและหลังติดแผง", "Checks the open model before and after the panels"], "โซลาร์เซลล์ pv roof", ["โซลาร์", "Solar"]),
   table("cases", "cases", "loads", ["กรณีน้ำหนัก", "Load cases"], ["รายชื่อกรณีน้ำหนักและผลรวมแรง", "List of the load cases and their totals"], "", needModel),
   table("combos", "combo", "loads", ["ชุดรวมน้ำหนัก", "Combinations"], ["แก้ตัวคูณ หรือเพิ่มชุดรวมใหม่", "Change the factors or add a combination"], "ตัวคูณ factor uls", needModel),
 

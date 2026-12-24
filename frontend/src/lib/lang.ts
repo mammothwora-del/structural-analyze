@@ -1,7 +1,8 @@
 /**
  * Language of the screen. Every text on the screen is written as a pair next to where it is used: tr("ไทย", "English").
  * The components read the language while they draw, and App draws the whole tree again when it changes, so there is no
- * dictionary to keep in step. Texts from the server (names of checks, clauses, notes, warnings) stay as the server sends them.
+ * dictionary to keep in step. From the server, names of generated parts (lib/names.ts) and of checks (lib/checks.ts) are
+ * translated for the screen; notes, warnings and clause numbers stay as the server sends them.
  */
 export type Lang = "th" | "en";
 export type Pair = readonly [th: string, en: string];

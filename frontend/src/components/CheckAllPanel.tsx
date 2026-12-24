@@ -6,6 +6,7 @@ import type { CheckRow } from "../lib/workflow";
 import { useStore } from "../store";
 import { Icon, type IconName } from "./icons";
 import { Spinner } from "./ui";
+import { partCheck } from "../lib/checks";
 
 const TAG: Record<CheckRow["status"], [Pair, string]> = {
   ok: [["ผ่าน", "PASS"], "bg-emerald-500/15 text-emerald-300"], fail: [["ไม่ผ่าน", "FAIL"], "bg-red-500/15 text-red-300"], not_covered: [["ไม่ครอบคลุม", "NOT COVERED"], "bg-amber-500/15 text-amber-300"],
@@ -24,7 +25,7 @@ export function openCheck(r: CheckRow, element?: string | null) {
   else if (r.action === "seismic") s.set({ dialog: "seismic" });
   else if (r.action === "footings" || r.action === "slabs" || r.action === "stairs" || r.action === "walls" || r.action === "wall_footings") s.set({ dialog: "rebar", rebarTab: r.action });
   else {
-    s.set({ mode: "design", designTab: r.action, view: "3d" });
+    s.set({ mode: "design", step: "design", designTab: r.action, view: "3d" });
     if (r.action === "steel" && !s.steel) s.runSteel();
     if (r.action === "rc" && !s.rc) s.runRc();
     if (r.action === "defl" && !s.defl) s.runDefl();
@@ -34,7 +35,7 @@ export function openCheck(r: CheckRow, element?: string | null) {
 function Row({ r }: { r: CheckRow }) {
   const [text, cls] = TAG[r.status];
   const u = r.max_util, it = r.failing[0] ?? r.worst;
-  const why = r.status === "not_covered" ? r.not_covered[0] : r.part === "analysis" ? r.failing[0]?.detail ?? tr("เสถียร มีฐานรองรับ แรงสมดุลทุกกรณีน้ำหนัก", "stable, supported, in equilibrium for every load case") : it ? `${it.name}: ${it.detail}` : "";
+  const why = r.status === "not_covered" ? partCheck(r.not_covered[0] ?? "") : r.part === "analysis" ? r.failing[0]?.detail ?? tr("เสถียร มีฐานรองรับ แรงสมดุลทุกกรณีน้ำหนัก", "stable, supported, in equilibrium for every load case") : it ? partCheck(`${it.name}: ${it.detail}`) : "";
   return (
     <tr className="cursor-pointer border-t border-ink-800 hover:bg-ink-800" onClick={() => openCheck(r)} title={tr("คลิกเพื่อเปิดผลออกแบบของส่วนนี้", "Click to open the design of this part")}>
       <td className="whitespace-nowrap text-ink-100"><button type="button" className="flex items-center gap-2 text-left"><Icon name={PART_ICON[r.part] ?? "member"} size={18} />{partLabel(r.label)}</button></td>
@@ -48,7 +49,7 @@ function Row({ r }: { r: CheckRow }) {
           </span>
         )}
       </td>
-      <td className="w-full max-w-0 truncate text-ink-400" title={r.status === "not_covered" ? r.not_covered.join("\n") : r.failing.map((f) => `${f.name}: ${f.detail}`).join("\n") || why}>{why}</td>
+      <td className="w-full max-w-0 truncate text-ink-400" title={r.status === "not_covered" ? r.not_covered.map(partCheck).join("\n") : r.failing.map((f) => partCheck(`${f.name}: ${f.detail}`)).join("\n") || why}>{why}</td>
     </tr>
   );
 }

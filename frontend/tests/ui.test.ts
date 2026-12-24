@@ -1,0 +1,56 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+import { checkName, partCheck } from "../src/lib/checks";
+import { applyLang, type Lang } from "../src/lib/lang";
+import { shownName, todoText } from "../src/lib/names";
+import { nextAction, STEPS, stepStatus, type Progress } from "../src/lib/steps";
+import type { Model, Results } from "../src/lib/types";
+
+const setLang = (l: Lang) => { (globalThis as { document?: unknown }).document ??= { documentElement: {} }; applyLang(l); };
+const blank = () => JSON.parse(readFileSync("../backend/tests/data/blank_model.json", "utf8")) as Model;
+const P = (d: Partial<Progress>): Progress => ({ model: null, results: null, resultsStale: false, busy: false, check: null, checkBusy: false, steel: null, rc: null, defl: null, ...d });
+const drawn = () => { const m = blank(); m.elements = [{ id: "B1" } as Model["elements"][0]]; return m; };
+const solved = (ok = true) => ({ ok } as Results);
+const checked = (status: "ok" | "fail" | "not_covered", fail = 0) => ({ status, counts: { ok: 1, fail, not_covered: status === "not_covered" ? 1 : 0 } } as unknown as Progress["check"]);
+
+test("the button that the screen puts forward: analyse, then check, then none", () => {
+  assert.equal(nextAction(P({})), null);
+  assert.equal(nextAction(P({ model: blank() })), null);                                   // nothing drawn yet
+  assert.equal(nextAction(P({ model: drawn() })), "analyze");
+  assert.equal(nextAction(P({ model: drawn(), results: solved() })), "check");
+  assert.equal(nextAction(P({ model: drawn(), results: solved(), resultsStale: true })), "analyze");
+  assert.equal(nextAction(P({ model: drawn(), results: solved(false) })), null);           // unstable: neither button helps
+  assert.equal(nextAction(P({ model: drawn(), results: solved(), check: checked("ok") })), null);
+});
+
+test("a part that is not covered is never shown as a pass", () => {
+  const s = (d: Partial<Progress>) => stepStatus("design", P({ model: drawn(), results: solved(), ...d })).tone;
+  assert.equal(s({}), "todo");
+  assert.equal(s({ steel: {} }), "warn");                                                  // one part only
+  assert.equal(s({ check: checked("ok") }), "ok");
+  assert.equal(s({ check: checked("not_covered") }), "warn");
+  assert.equal(s({ check: checked("fail", 2) }), "bad");
+  assert.equal(stepStatus("results", P({ model: drawn(), results: solved(false) })).tone, "bad");
+  assert.equal(stepStatus("results", P({ model: drawn(), results: solved(), resultsStale: true })).tone, "warn");
+  for (const st of STEPS) assert.ok(stepStatus(st.id, P({})).text);
+});
+
+test("names of the generators and of the checks follow the language, numbers and clauses stay", () => {
+  setLang("th");
+  assert.equal(shownName("Dead load (self weight)"), "น้ำหนักตัวเองของโครงสร้าง");
+  assert.equal(shownName("Warehouse 20 × 30 m (pitched trusses)"), "โกดัง 20 × 30 ม. (โครงถักแบบ Pratt)");
+  assert.equal(shownName("บ้านคุณแดง"), "บ้านคุณแดง");
+  assert.equal(shownName("House of Daeng"), "House of Daeng");                             // typed by the user
+  assert.equal(checkName("Compression, flexural (minor axis)"), "แรงอัด, การโก่งเดาะดัด (แกนรอง)");
+  assert.equal(checkName("Shear (ties, 2 legs)"), "แรงเฉือน (เหล็กปลอกเสา 2 ขา)");
+  assert.equal(checkName("Flexure, negative (top bars)"), "โมเมนต์ลบ (เหล็กบน)");
+  assert.equal(partCheck("Column B2 storey 1: Axial + biaxial bending (P-M, load contour)"), "เสา B2 ชั้น 1: แรงแกนร่วมกับโมเมนต์ดัดสองแกน (P-M)");
+  const pile = partCheck("pile in tension 14.2 kN under factored loads (TH5): the pile's tension capacity and its connection to the cap are not checked; the cap then bends upwards (3.1 kN·m) and its top bars are not designed");
+  assert.match(pile, /14\.2 kN.*TH5.*ยังไม่ได้ตรวจ.*3\.1 kN·m.*ยังไม่ได้ออกแบบ/);
+  assert.ok(!/[a-z]{4}/.test(pile));
+  setLang("en");
+  assert.equal(shownName("Dead load (self weight)"), "Dead load (self weight)");
+  assert.equal(checkName("Shear (ties, 2 legs)"), "Shear (ties, 2 legs)");
+  assert.equal(todoText({ key: "wind", text: "x" }), "x");
+});

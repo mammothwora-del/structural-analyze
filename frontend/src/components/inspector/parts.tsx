@@ -9,6 +9,7 @@ import { dropAreaLoads } from "../../lib/panels";
 import type { Load, Model, SteelCheck } from "../../lib/types";
 import type { UnitsApi } from "../../lib/units";
 import { useStore, useU } from "../../store";
+import { checkName } from "../../lib/checks";
 
 export const Row = ({ k, v, unit, title }: { k: ReactNode; v: ReactNode; unit?: string; title?: string }) => (
   <div title={title} className="flex items-baseline justify-between gap-2 border-b border-ink-800/80 py-[3px] text-[12.5px]">
@@ -67,7 +68,7 @@ export function CheckTable({ checks, u, place }: { checks: SteelCheck[]; u: Unit
           const tip = [`${c.clause} · ${c.combo}${place ? ` · x = ${u.f("length", c.x, 2)} ${u.u("length")}` : ""}`, ...Object.entries(c.detail).map(([k, v]) => `${k} = ${typeof v === "number" ? ((Math.abs(v) < 1e-3 && v !== 0) || Math.abs(v) > 1e5 ? v.toExponential(3) : v.toFixed(3)) : v}`)].join("\n");
           return (
             <tr key={c.id} className="border-t border-ink-800 align-top" title={tip}>
-              <td className="py-1 text-ink-200">{c.name}<div className="text-[11px] text-ink-500">{c.clause}{c.combo ? `, ${c.combo}` : ""}</div></td>
+              <td className="py-1 text-ink-200">{checkName(c.name)}<div className="text-[11px] text-ink-500">{c.clause}{c.combo ? `, ${c.combo}` : ""}</div></td>
               <td className="num whitespace-nowrap py-1 text-right text-ink-300">{f.d} / {f.cap}<div className="text-[11px] text-ink-500">{f.unit}</div></td>
               <td className={`num py-1 pl-1.5 text-right font-semibold ${c.ratio > 1 ? "text-red-300" : c.ratio > 0.9 ? "text-amber-300" : "text-ink-100"}`}>{c.ratio.toFixed(2)}</td>
             </tr>

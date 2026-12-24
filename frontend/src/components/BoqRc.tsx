@@ -105,7 +105,7 @@ export function BoqRc({ r, o, set, currency }: { r: RcBoqResult; o: RcBoqOptions
               ))}
             </tbody>
           </table>
-          <div className="text-ink-400 mb-2">{tr("ระยะทาบ ระยะฝังปลาย และเศษเหล็กไม่ได้ออกแบบ จึงเป็น 0 จนกว่าจะใส่เปอร์เซ็นต์เอง", "Laps (ระยะทาบ), end anchorage and waste are not designed, so they are 0 until you enter your own percentage.")}</div>
+          <div className="text-ink-400 mb-2">{tr("ระยะทาบ ระยะฝังปลาย และเศษเหล็กไม่ได้ออกแบบ จึงเป็น 0 จนกว่าจะใส่เปอร์เซ็นต์เอง", "Laps, end anchorage and waste are not designed, so they are 0 until you enter your own percentage.")}</div>
         </>
       )}
 
@@ -113,10 +113,10 @@ export function BoqRc({ r, o, set, currency }: { r: RcBoqResult; o: RcBoqOptions
       <div className="grid grid-cols-4 gap-2 mb-2">
         <Field label={tr("เผื่อคอนกรีต (%)", "Concrete waste (%)")}><Num value={o.concrete_allow ?? null} step={1} min={0} max={100} allowNull placeholder="0" onChange={(v) => set({ concrete_allow: v ?? undefined })} /></Field>
         <Field label={tr("เผื่อไม้แบบ (%)", "Formwork extra (%)")}><Num value={o.formwork_allow ?? null} step={1} min={0} max={100} allowNull placeholder="0" onChange={(v) => set({ formwork_allow: v ?? undefined })} /></Field>
-        <Field label={tr("ลวดผูกเหล็ก (กก./ตัน)", "Tie wire (kg/t)")} hint={tr("กิโลกรัมต่อเหล็กเสริมหนึ่งตัน", "ลวดผูกเหล็ก, kg per ton of bars")}><Num value={o.tie_wire ?? null} step={1} min={0} allowNull placeholder={tr("ยังไม่ใส่", "none")} onChange={(v) => set({ tie_wire: v })} /></Field>
-        <Field label={tr("ตะปู (กก./ตร.ม.)", "Nails (kg/m²)")} hint={tr("กิโลกรัมต่อไม้แบบหนึ่งตารางเมตร", "ตะปู, kg per m² of formwork")}><Num value={o.nails ?? null} step={0.05} min={0} allowNull placeholder={tr("ยังไม่ใส่", "none")} onChange={(v) => set({ nails: v })} /></Field>
-        <Field label={tr("คอนกรีตหยาบ (ซม.)", "Lean concrete (cm)")} hint={tr("ใต้ฐานราก กว้างกว่าฐานข้างละ 5 ซม.", "คอนกรีตหยาบ under the footings, 5 cm wider on each side")}><Num value={o.lean != null ? o.lean * 100 : null} step={1} min={0} max={100} allowNull placeholder={String(+(r.options.lean_used * 100).toFixed(1))} onChange={(v) => set({ lean: v == null ? null : v / 100 })} /></Field>
-        <Field label={tr("ทรายรองพื้น (ซม.)", "Sand bedding (cm)")} hint={tr("ใต้คอนกรีตหยาบ", "ทรายรองพื้น under the lean concrete")}><Num value={o.sand != null ? o.sand * 100 : null} step={1} min={0} max={200} allowNull placeholder={tr("ยังไม่ใส่", "none")} onChange={(v) => set({ sand: v == null ? undefined : v / 100 })} /></Field>
+        <Field label={tr("ลวดผูกเหล็ก (กก./ตัน)", "Tie wire (kg/t)")} hint={tr("กิโลกรัมต่อเหล็กเสริมหนึ่งตัน", "Tie wire, kg per ton of bars")}><Num value={o.tie_wire ?? null} step={1} min={0} allowNull placeholder={tr("ยังไม่ใส่", "none")} onChange={(v) => set({ tie_wire: v })} /></Field>
+        <Field label={tr("ตะปู (กก./ตร.ม.)", "Nails (kg/m²)")} hint={tr("กิโลกรัมต่อไม้แบบหนึ่งตารางเมตร", "Nails, kg per m² of formwork")}><Num value={o.nails ?? null} step={0.05} min={0} allowNull placeholder={tr("ยังไม่ใส่", "none")} onChange={(v) => set({ nails: v })} /></Field>
+        <Field label={tr("คอนกรีตหยาบ (ซม.)", "Lean concrete (cm)")} hint={tr("ใต้ฐานราก กว้างกว่าฐานข้างละ 5 ซม.", "Lean concrete under the footings, 5 cm wider on each side")}><Num value={o.lean != null ? o.lean * 100 : null} step={1} min={0} max={100} allowNull placeholder={String(+(r.options.lean_used * 100).toFixed(1))} onChange={(v) => set({ lean: v == null ? null : v / 100 })} /></Field>
+        <Field label={tr("ทรายรองพื้น (ซม.)", "Sand bedding (cm)")} hint={tr("ใต้คอนกรีตหยาบ", "Sand bed under the lean concrete")}><Num value={o.sand != null ? o.sand * 100 : null} step={1} min={0} max={200} allowNull placeholder={tr("ยังไม่ใส่", "none")} onChange={(v) => set({ sand: v == null ? undefined : v / 100 })} /></Field>
         <Field label={tr("ความลึกขุดดิน (ม.)", "Excavation depth (m)")} hint={tr("จากผิวดินถึงก้นหลุม", "ground surface to the bottom of the pit")}><Num value={o.exc_depth ?? null} step={0.1} min={0} max={20} allowNull placeholder={tr("ยังไม่ใส่", "none")} onChange={(v) => set({ exc_depth: v })} /></Field>
         <Field label={tr("ระยะทำงานรอบฐาน (ม.)", "Working space (m)")} hint={tr("แต่ละข้างของฐาน", "on each side of the footing")}><Num value={o.exc_margin ?? null} step={0.1} min={0} max={5} allowNull placeholder="0" onChange={(v) => set({ exc_margin: v ?? undefined })} /></Field>
       </div>

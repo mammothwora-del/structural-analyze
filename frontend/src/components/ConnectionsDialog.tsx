@@ -5,6 +5,7 @@ import { tp, tr, type Pair } from "../lib/lang";
 import { useStore } from "../store";
 import { Icon } from "./icons";
 import { ErrorBox, Head, Notes } from "./tools/kit";
+import { checkName } from "../lib/checks";
 
 const KSC = 0.0980665; // MPa per ksc
 
@@ -49,7 +50,7 @@ function Checks({ checks }: { checks: ConnCheck[] }) {
       <tbody>
         {checks.map((c) => (
           <tr key={c.name} className="border-t border-ink-800" title={`${c.clause}${c.note ? ` — ${c.note}` : ""}`}>
-            <td className="text-ink-300">{c.name}</td><td className="text-ink-400">{c.combo}</td>
+            <td className="text-ink-300">{checkName(c.name)}</td><td className="text-ink-400">{c.combo}</td>
             <td className="num text-right text-ink-300">{fmt(c.demand)} / {fmt(c.capacity)} {c.unit === "ratio" ? "" : c.unit}</td>
             <td className={`num text-right ${c.ratio > 1 ? "text-red-300" : "text-ink-200"}`}>{c.ratio.toFixed(2)}</td>
           </tr>

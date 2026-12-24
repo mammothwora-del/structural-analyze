@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "test": "esbuild tests/draw.test.ts tests/panels.test.ts --bundle --platform=node --format=esm --outdir=dist-tests --out-extension:.js=.mjs --log-level=warning && node --test dist-tests/draw.test.mjs dist-tests/panels.test.mjs"
+    "test": "esbuild tests/draw.test.ts tests/panels.test.ts tests/ui.test.ts --bundle --platform=node --format=esm --outdir=dist-tests --out-extension:.js=.mjs --log-level=warning && node --test dist-tests/draw.test.mjs dist-tests/panels.test.mjs dist-tests/ui.test.mjs"
   },
   "dependencies": {
     "@fontsource/ibm-plex-mono": "5.3.2",
