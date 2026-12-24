@@ -178,7 +178,13 @@ segments changed the first three buckling factors and the P-Delta amplification 
 | Connections, net section, web crippling, open-section torsion, seismic detailing | **Not** checked |
 | RC beam and column reinforcement (EIT 1008-38 / ACI 318-95) | Calculated for the listed clauses (verified against hand calculations); members outside them reported **not covered** |
 | RC column slenderness | **Assumed** nonsway (braced), k = 1.0, Lu = member length |
-| RC deflection, cracking, anchorage, joints, seismic detailing, walls | **Not** designed |
+| RC deflection, cracking, anchorage, joints, seismic detailing | **Not** designed |
+| RC wall bars and checks (straight walls of the shell model; ACI 318-95 14, 11.10, 10.12 as the base of EIT 1008-38) | Calculated for the listed clauses (verified against hand calculations and one published slender-wall example); the clause numbers were **not compared with the printed EIT text**; thickness is model **input** |
+| RC walls: cover 20 mm, two layers from 200 mm, 2-DB16 at free ends, μ = 0.6 at joints, averaging over 1 m, cross walls as side support | **Assumed**, editable except the last |
+| Lintels, deep beams, ductile (boundary element) detailing of walls, openings that are not in the model, second-order analysis over kLu/r = 100 | **Not** designed; such walls are reported **not covered** |
+| Footings under RC walls (strips on soil, pile caps along the walls) | Calculated: width, thickness, bars and pile positions are chosen by the program; allowable bearing, pile size and safe load are **input** |
+| Rigid footing under walls, openings up to 2.5 m bridged by the footing | **Assumed** |
+| Sliding and settlement of wall footings, piles in tension, soil stiffness | **Not** checked |
 | RC footing bottom bars and checks (spread footings, pile caps; EIT 1008-38 / ACI 318-95) | Calculated for the listed clauses (verified against hand calculations); footing sizes are model **input** |
 | Footing bar spacing limits 10-30 cm, 90° hooks at every bar end, lean concrete, pile head embedment, FS overturning 1.5 | **Assumed** practice values, editable |
 | Pile capacity, settlement, sliding, deep pile caps (strut-and-tie), top bars under uplift, combined footings | **Not** checked |
@@ -201,7 +207,7 @@ segments changed the first three buckling factors and the P-Delta amplification 
 | Concrete, formwork and bars of the RC work (BOQ) | Calculated by the rules of `docs/tools/rc-boq.md` (tested against the measured union of the solids); laps, anchorage and waste are **input** in % |
 | Sizes and weights that the drawing toolbar offers first (sections, 120 mm slab, 200 mm wall, footings, masonry kg/m²) | **Assumed** starting values, not designed |
 | Masonry walls | A line load on the beam below; no stiffness or strength is counted (**assumed**) |
-| Force under concrete walls on the ground (Foundation loads table, CHECK ALL) | Calculated; no footing is designed for it, nor reinforcement for the wall |
+| Force under concrete walls on the ground (Foundation loads table) | Calculated |
 | Lip channel members and purlins (AISI S100-16 LRFD) | Calculated; top flange braced by screwed sheeting and sag rods that stop twist are **assumed** (`docs/tools/purlin.md`) |
 | RC cantilever retaining wall | Calculated from the soil values the user types (`docs/tools/retaining-wall.md`) |
 | Overhead crane loads and runway beam | Calculated; impact, lateral and longitudinal percentages are ASCE 7 defaults, editable; fatigue **not** checked (`docs/tools/crane.md`) |
@@ -347,11 +353,11 @@ x, y and z axes; the shortest side is 0.10 m. "4x3" + Enter gives the size.
   then has its own weight only). Sides without a beam or wall under them are counted in the message.
 * A slab on the lowest level is a suspended slab like any other. Slabs on grade are not modelled.
 * **Concrete walls** are shell elements that carry vertical and horizontal load. On the lowest level they stand on a line of supports
-  (fixed, pinned or none). Reinforcement of walls and strip footings are **not designed**: CHECK ALL shows both as not covered. The
-  force under each wall, between the column supports, is listed in the Foundation loads table (`wall_base_loads`); together with
+  (fixed, pinned or none). Their bars and the footings under them are designed (see [RC wall design](#rc-wall-design-structuralwall_designpy)
+  and the section after it) and CHECK ALL covers both. The force under each wall, between the column supports, is listed in the Foundation loads table (`wall_base_loads`); together with
   the supports it is the whole load of the model (tested). The share of a wall and of the columns at its ends is that of a base
-  that does not settle: a column at the free corner of two walls can even show a small uplift. Design the footing of the wall
-  together with those columns.
+  that does not settle: a column at the free corner of two walls can even show a small uplift. That is why
+  the program designs the footing of the wall together with those columns.
 * **Masonry** is a line load w × height in the superimposed dead load case on the first level beam at or below its foot, and
   nothing else: no stiffness, no strength, no infill effect on sway. The height is the one drawn: beam depth and openings are not
   taken off. A part without a beam under it is reported and not added; on the lowest level it stands on the ground and loads
@@ -473,6 +479,38 @@ Tests: `frontend/tests/panels.test.ts` (rules), `backend/tests/test_draw_panels.
 - Panels with the same size, thickness, kind and support/continuity pattern form one type (SL1, SL2, ...) designed for
   the envelope of the group. Drawings (`slab_draw.py`) show one bar of each set with its spread and length.
 
+## RC wall design (`structural/wall_design.py`)
+- A wall is one storey of panels side by side in a vertical plane; a column on the line divides it. Walls with the same length, thickness, height
+  and concrete form one type (WL1, WL2, ...). Thickness is model input, bars are chosen; options in `model.wall_design` (grade, bars, cover, spacing
+  limits, layers, μ of the joint, averaging width).
+- **In-plane forces**: N, V and M on every horizontal line of the mesh from the nodal forces of the shell elements above that line, so they are in exact
+  equilibrium with the loads (tested). Columns at the ends keep their own forces and design.
+- **Out-of-plane forces**: M, N and V per metre from the FEM, averaged over strips 1 m wide; |Mxy| is added (Wood-Armer).
+- **Strength**: strain compatibility with every vertical bar (10.2, 10.3), 0.8 P0 cap, φ as for tied columns; in the plane, across it, and the sum of
+  both ratios (linear contour, conservative). Across the wall the moment is magnified (10.12) with Cm = 1, at least the eccentricity 1.5 cm + 0.03 h, and the
+  EI of the PCA notes for walls with little steel. Unsupported height = from floor to floor (a slab along half of the wall or a beam from the
+  side), k = 1.0, or 2.0 when the top is free. Between two cross walls (each at least a fifth of that height long) that are closer than the floors, their
+  distance counts instead (ASSUMED after 14.5.3). kLu/r over 100 is not covered. The empirical formula 14.5.2 is shown beside it as a hand check.
+- **Shear**: in the plane 11.10 (Vc = 0.53 √fc' h d with d = 0.8 lw, reduced under net tension; horizontal bars for the rest, φVn at most 2.65 √fc' h d), across the
+  wall 11.3, joint at the foot by shear friction 11.7 with 0.9 D.
+- **Minimum steel** 14.3: SD40 (4000 ksc) is below the 60 000 psi of the lower values, so 0.0015 vertical and 0.0025 horizontal. Spacing at most 3 h and
+  45 cm; two layers above 25 cm (the program starts at 20 cm); 2-DB16 at free ends and beside openings.
+- **Not covered** (listed with the reason, never passed): panels that span between supports (lintels, deep beams), walls shorter than 4 h, not vertical, or
+  too slender. **Not designed**: boundary elements and other ductile details for earthquakes, bearing under single beams, openings not in the model.
+
+## Footings under RC walls (`structural/wall_footing.py`)
+- Walls with a base support that meet, and the columns on their lines, share one footing (WF1, ...): these columns have no pad of their own in the footing
+  design, the pile checks, the drawings and the quantities. Openings up to 2.5 m between two walls of a line are bridged by the footing. Walls that
+  meet at another angle than 90° are not covered.
+- Type as for the columns: strips on soil, or piles in 2 to 3 rows along the walls. The program takes the smallest width, thickness and pile group that passes every
+  check; values typed in (`model.wall_footing`: B, t, rows, pile_step) are kept and checked.
+- **Rigid footing**: the wall is a deep beam along it. Soil pressure is linear over the union of the strips (where two strips cross the area counts once), without
+  tension (cells of the plan area, tested against the closed form); pile loads follow from the equilibrium of the group (tested).
+- **Checks**: service bearing or pile load, overturning FS 1.5, one-way shear across and along, punching of columns and piles, bending across at the wall face
+  and along the strip (ends and openings, there with top bars), minimum steel, spacing, anchorage, depth above the bars (15.7), wall bars into the footing.
+- Without an allowable bearing pressure no width is chosen, without a safe pile load the piles are "not checked", a pile in tension is "not covered".
+- **Not checked**: sliding (H / N is shown), settlement, soil stiffness, tie beams, footings that run into another footing (reported as an error).
+
 ## RC stair design (`structural/stair_design.py`)
 - A stair is the set of panels with `role` stair/landing labelled "<stair> flight n" / "<stair> landing" (house
   generator dog-leg stairs). Each flight with its half of the landing is one strip spanning along the run from the floor
@@ -539,14 +577,15 @@ the model. `include` turns the parts on and off:
 - **ASSUMED**: plan positions are the member centrelines of the model (no eccentricity); the top of RC beams is at the floor level;
   lap positions, the first stirrup at 50 mm, ties through the joints and lean concrete are practice.
 - **Not drawn because not designed**: bar cut-offs (beam bars are constant along a type), joint shear, seismic hoops, gussets, web welds,
-  splices, RC wall reinforcement, and base plates or truss-to-column joints without entered sizes. ACI 318-95 12.11.2 is not checked.
+  splices, lintels over openings in RC walls, and base plates or truss-to-column joints without entered sizes. ACI 318-95 12.11.2 is not checked.
 - **Open points**: a part whose check fails is red with its ratio (`N.G. 1.20`); a part the design does not cover is red `NOT COVERED`
   or `NOT DESIGNED`. Spans over the default deflection limits are listed too. All are listed on S-01, and any one of them keeps every sheet at "PRELIMINARY - NOT FOR CONSTRUCTION",
   whatever issue status was chosen. "Issued for construction" is the user's statement, not a check by the program.
 - **Title block**: empty fields print as a line to fill in by hand; no name is made up.
 - **Floors and roofs**: beams with the role main/secondary go on floor plans, all other horizontal and sloping members on roof plans. Members
   without a role (DXF) are floor beams only at a level that has slabs, concrete beams or beams in two directions.
-- Equal frames share one elevation, titled with all their grid names. Walls are drawn in plan only.
+- Equal frames (also with equal footings) share one elevation, titled with all their grid names. RC walls show with their mark (WL) on plans and elevations,
+  the footings under them (WF) on the foundation plan, the piling plan and the elevations.
 
 Tests: `tests/test_drawings.py` (paper size, true sizes, marks, open points, title block, other model types, API),
 `tests/test_drawing_details.py` (bar lengths by hand, anchorage, beam and column lines, piece weights against the BOQ, trusses, piles,
@@ -599,7 +638,7 @@ Corrected because of it (`tests/test_recheck2.py`, `tests/test_recheck3.py`). Re
   pressure of the factored loads; toe shear on piles left out the water uplift; stem height with a sloping back; a deep key raised the sliding
   safety without limit. Runway beams used C_b = 1.0 with the wheels on the top flange and 245 MPa above 16 mm. RC columns split at a crane
   bracket lost their slenderness. The largest solar panel load ignored members that fail from the extra uplift. The foundation load table
-  showed one direction of the earthquake. CHECK ALL had no line for piles, base plates, truss joints and RC walls.
+  showed one direction of the earthquake. CHECK ALL had no line for piles, base plates, truss joints and RC walls (walls are designed since, see above).
 
 On the safe side before: central-band check of footings, roof area past gable ends, partial phi of columns between tension and compression.
 

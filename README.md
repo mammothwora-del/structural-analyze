@@ -70,8 +70,8 @@ Run the solver tests: `cd backend && python -m pytest -q`. Run the drawing tests
 | Where | What it does | Details |
 |---|---|---|
 | Start screen | New model by type, open, recover the autosaved work. Undo / redo: Ctrl+Z, Ctrl+Y | `components/StartDialog.tsx`, `lib/workflow.ts` |
-| Drawing toolbar above the 3D view (แถบเครื่องมือวาด) | Lines become columns, beams, braces or truss members of the chosen material and size, joined to what they meet; or sketch lines first and convert them later. Rectangles become slabs, concrete walls, or masonry walls (a load on the beam below). "วาดเอง" on the start screen gives an empty grid | [conventions.md](docs/conventions.md#drawing-members-frontendsrclibdrawts-drawstorets-threedrawlayertsx-componentsdrawbartsx) |
-| **CHECK ALL** (F6) | One run of analysis, steel, RC beams and columns, footings, slabs, stairs, deflection and drift, seismic rules, and base plates, truss joints and piles once their data are entered. A part without a design is shown as not covered, never as passed | `check_all.py` |
+| Drawing toolbar above the 3D view (แถบเครื่องมือวาด) | Lines become columns, beams, braces or truss members of the chosen material and size, joined to what they meet; or sketch lines first and convert them later. Rectangles become slabs, concrete walls (with design of bars and footings), or masonry walls (a load on the beam below). "วาดเอง" on the start screen gives an empty grid | [conventions.md](docs/conventions.md#drawing-members-frontendsrclibdrawts-drawstorets-threedrawlayertsx-componentsdrawbartsx) |
+| **CHECK ALL** (F6) | One run of analysis, steel, RC beams and columns, footings, slabs, stairs, RC walls and the footings under them, deflection and drift, seismic rules, and base plates, truss joints and piles once their data are entered. A part without a design is shown as not covered, never as passed | `check_all.py` |
 | Tools → Purlin design (แปเหล็กตัวซี) | Lightest C-lip purlin for dead, live and wind load with sag rods, AISI S100-16 | [purlin.md](docs/tools/purlin.md) |
 | Tools → RC retaining wall (กำแพงกันดิน) | Cantilever wall: stability, soil pressure, stem, heel, toe and key with bars and drawing | [retaining-wall.md](docs/tools/retaining-wall.md) |
 | Tools → Overhead crane (เครนโรงงาน) | Runway beam, column loads, and crane load cases written to a warehouse model | [crane.md](docs/tools/crane.md) |
@@ -386,7 +386,7 @@ follows ACI 318-95 strength design; the equations use kgf, cm and ksc as in Thai
   magnification with k = 1.0 assumed, ties (16 db, 48 tie diameters, least dimension) and shear with axial load.
 - Click a member to see the bars drawn in its section, the stirrups / ties and every check with its clause.
 - Not designed: deflection and cracking, anchorage / laps / curtailment, beam-column joints, seismic detailing,
-  slabs, walls, footings, circular or spiral columns. If the combinations are not the Thai ones, the app says so.
+  circular or spiral columns (slabs, stairs, walls and footings have designs of their own, see `docs/conventions.md`). If the combinations are not the Thai ones, the app says so.
 - **Verification** (`tests/test_rc_design.py`, 9 tests): beta1 and rho_b (0.0262 for fc' 240 ksc, SD40), the
   singly reinforced section, a strain-compatibility point worked by hand, the column axial limit and phi, the
   moment magnifier, and a simply supported beam (bars, stirrup spacing, phi Vn) worked by hand. 155 tests in total.
@@ -443,6 +443,7 @@ follows ACI 318-95 strength design; the equations use kgf, cm and ksc as in Thai
 backend/structural/   solver.py (FEM) · shell.py (MITC4 shell) · mesh.py (slab/wall meshing) · slabs.py (tributary) · generator.py · analysis.py · api.py
                       stability.py · steel_design.py · rc_design.py · dxf_import.py · report.py (PDF)
                       check_all.py · column_loads.py · seismic.py · purlin.py · coldformed.py · retaining_wall.py · crane.py · solar.py · rc_quantities.py
+                      footing_design.py · slab_design.py · stair_design.py · wall_design.py · wall_footing.py · typical.py · drawings.py
 backend/tests/        benchmark + integration tests
 frontend/src/         React + TypeScript + React Three Fiber
   lib/loadpath.ts     load path from element forces (flows, transfers, tracing)

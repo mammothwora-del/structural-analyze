@@ -630,7 +630,7 @@ def rc_design(model: dict, options: dict | None = None, results: dict | None = N
         "The smallest bar set that passes is chosen, so utilisations close to 1.0 are expected: they show the provided "
         "bars are just enough, not that the member is overloaded.",
         "Not designed: deflection and crack control, bar anchorage / laps / curtailment, beam-column joints, seismic detailing "
-        "(DPT 1301/1302), slabs, walls and footings.",
+        "(DPT 1301/1302). Slabs, stairs, walls and footings have designs of their own.",
     ]
     return {"code": "EIT1008", "code_name": "EIT 1008-38 (strength design, ACI 318-95 based)", "combinations": [c for c, _ in combos],
             "members": members, "options": opt,
