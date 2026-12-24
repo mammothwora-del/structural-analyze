@@ -3,6 +3,7 @@ import { useState } from "react";
 import { command, openTable, runCommand } from "../lib/commands";
 import { combinedResult } from "../lib/combine";
 import { tr } from "../lib/lang";
+import { shownName, todoText } from "../lib/names";
 import type { Step } from "../lib/steps";
 import type { Model } from "../lib/types";
 import { pdeltaId, useScene, useStore, useU } from "../store";
@@ -73,13 +74,13 @@ function LoadList({ model }: { model: Model }) {
         <div className="space-y-0.5">
           {model.load_cases.map((c) => {
             const a = live?.cases[c.id]?.equilibrium.applied, big = a && (Math.abs(a[2]) >= Math.hypot(a[0], a[1]) ? a[2] : Math.hypot(a[0], a[1]));
-            return <Row key={c.id} id={c.id} name={c.name} icon={caseIcon(c.type, c.id)} right={big != null ? u.w("force", Math.abs(big), 0) : undefined} />;
+            return <Row key={c.id} id={c.id} name={shownName(c.name)} icon={caseIcon(c.type, c.id)} right={big != null ? u.w("force", Math.abs(big), 0) : undefined} />;
           })}
         </div>
       </Group>
       <Group id="loads.combos" icon="combo" title={tr("ชุดรวมน้ำหนัก", "Combinations")} tag={<span className="num text-[12px] text-ink-500">{model.combinations.length}</span>}>
         <div className="space-y-0.5">
-          {model.combinations.map((c) => <Row key={c.id} id={c.id} name={c.name} icon="combo" />)}
+          {model.combinations.map((c) => <Row key={c.id} id={c.id} name={shownName(c.name)} icon="combo" />)}
           {pdelta && <Row id={pdeltaId(pdelta.load)} name={tr("ผลอันดับสอง P-Delta", "Second-order result (P-Delta)")} icon="buckling" />}
         </div>
       </Group>
@@ -100,7 +101,7 @@ function LoadsStep({ model }: { model: Model }) {
         <div className="mb-1 text-[13px] font-semibold text-ink-100">{tr("กำลังแสดง", "Shown now")}: {loadSel}</div>
         {cases.map(([id, f]) => {
           const lc = model.load_cases.find((c) => c.id === id);
-          return <div key={id} className="flex justify-between gap-2"><span><b className="num font-semibold text-ink-100">{f} × {id}</b> {lc?.name}</span><span className="num shrink-0 text-ink-400">{lc?.self_weight && tr("น้ำหนักตัวเอง + ", "self-weight + ")}{tr(`${items(id)} รายการ`, `${items(id)} items`)}</span></div>;
+          return <div key={id} className="flex justify-between gap-2"><span><b className="num font-semibold text-ink-100">{f} × {id}</b> {shownName(lc?.name)}</span><span className="num shrink-0 text-ink-400">{lc?.self_weight && tr("น้ำหนักตัวเอง + ", "self-weight + ")}{tr(`${items(id)} รายการ`, `${items(id)} items`)}</span></div>;
         })}
         <div className="mt-2 grid grid-cols-3 gap-1 border-t border-ink-700 pt-2 text-[11.5px]">
           {([[sc.loadArea, tr("ลงพื้น", "on slabs")], [sc.loadLine, tr("ลงคาน", "on members")], [sc.loadNodal, tr("ลงจุด", "at points")]] as const).map(([c, l]) => <span key={l} className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full" style={{ background: c }} />{l}</span>)}
@@ -168,7 +169,7 @@ function DocsStep({ model }: { model: Model }) {
   const field = (k: "project" | "engineer" | "owner" | "location" | "license", label: string) => (
     <label className="mb-2 block text-[12px] text-ink-300">{label}<input className="input mt-0.5" value={info[k] ?? ""} onChange={(e) => set({ reportInfo: { ...info, [k]: e.target.value } })} /></label>
   );
-  const todo = (k: "wind" | "seismic") => check?.todo.find((t) => t.key === k)?.text;
+  const todo = (k: "wind" | "seismic") => { const t = check?.todo.find((x) => x.key === k); return t && todoText(t); };
   const list: [Tone, string, string | undefined, (() => void) | null][] = [
     results && !resultsStale ? (results.ok ? ["ok", tr("วิเคราะห์แล้ว แรงสมดุล", "Analysed, in equilibrium"), undefined, null] : ["bad", tr("โครงสร้างไม่เสถียร", "The structure is unstable"), undefined, () => set({ bottomTab: "warnings", bottomOpen: true })])
       : ["todo", resultsStale ? tr("โมเดลเปลี่ยน ต้องวิเคราะห์ใหม่", "The model changed: analyse it again") : tr("ยังไม่ได้วิเคราะห์", "Not analysed yet"), undefined, () => runCommand(command("analyze"))],
@@ -195,7 +196,7 @@ function DocsStep({ model }: { model: Model }) {
       {field("engineer", tr("วิศวกรผู้ออกแบบ", "Engineer"))}
       {more ? <>{field("license", tr("เลขทะเบียน กว.", "Licence number"))}{field("owner", tr("เจ้าของงาน", "Owner"))}{field("location", tr("สถานที่ก่อสร้าง", "Location"))}</>
         : <button className="text-[12.5px] font-medium text-accent hover:underline" onClick={() => setMore(true)}>{tr("เลขทะเบียน เจ้าของ สถานที่", "Licence, owner, location")}</button>}
-      <div className="mt-3 border-t border-ink-800 pt-3 text-[11.5px] leading-snug text-ink-400">{tr(`เลือกเอกสารที่แถบเครื่องมือด้านบน ใช้กับโมเดล "${model.name}" ผลจากโปรแกรมต้องให้วิศวกรผู้รับผิดชอบตรวจก่อนใช้งาน`, `Pick a document in the tools above. It is made from the model "${model.name}". The engineer in charge must review the results before they are used`)}</div>
+      <div className="mt-3 border-t border-ink-800 pt-3 text-[11.5px] leading-snug text-ink-400">{tr(`เลือกเอกสารที่แถบเครื่องมือด้านบน ใช้กับโมเดล "${shownName(model.name)}" ผลจากโปรแกรมต้องให้วิศวกรผู้รับผิดชอบตรวจก่อนใช้งาน`, `Pick a document in the tools above. It is made from the model "${shownName(model.name)}". The engineer in charge must review the results before they are used`)}</div>
     </>
   );
 }

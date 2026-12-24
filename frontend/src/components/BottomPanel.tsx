@@ -70,7 +70,7 @@ function Status() {
       {what && <span className="max-w-[180px] truncate">{tr("เลือกอยู่", "Selected")} <b className="font-semibold text-ink-100">{what}</b></span>}
       <label className="flex items-center gap-1.5">{tr("หน่วย", "Units")}
         <select className="input !w-auto !py-0.5" value={s.units} onChange={(e) => { const v = e.target.value as UnitSystem; s.set({ units: v }); try { localStorage.setItem("units", v); } catch { /* storage unavailable */ } }}>
-          {(Object.keys(SYSTEM_LABEL) as UnitSystem[]).map((k) => <option key={k} value={k}>{SYSTEM_LABEL[k]}</option>)}
+          {(Object.keys(SYSTEM_LABEL) as UnitSystem[]).map((k) => <option key={k} value={k}>{tp(SYSTEM_LABEL[k])}</option>)}
         </select>
       </label>
       <span className="flex items-center gap-1.5 pr-1.5" title={s.backendOk ? tr("ตัวคำนวณทำงานอยู่ในเครื่องนี้", "The solver is running on this computer") : tr("ต่อกับตัวคำนวณไม่ได้ เปิด run.bat หรือ run.sh ใหม่", "The solver does not answer: start run.bat or run.sh again")}>

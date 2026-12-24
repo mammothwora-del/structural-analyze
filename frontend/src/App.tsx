@@ -86,15 +86,13 @@ export default function App() {
       )}
       <div className="flex min-h-0 flex-1">
         <LeftPanel />
-        <div className="flex min-w-0 flex-1 flex-col">
-          <main className="relative flex min-h-0 flex-1 flex-col">
-            {view === "3d" ? <Viewport /> : view === "dashboard" ? <Dashboard /> : <TypicalView />}
-            <Notices />
-          </main>
-          <BottomPanel />
-        </div>
+        <main className="relative flex min-w-0 flex-1 flex-col">
+          {view === "3d" ? <Viewport /> : view === "dashboard" ? <Dashboard /> : <TypicalView />}
+          <Notices />
+        </main>
         <Inspector />
       </div>
+      <BottomPanel />
       <FileDialogs />
       {searchOpen && <CommandSearch />}
       <input id="open-project" type="file" accept=".sproj,.json" className="hidden" onChange={async (e) => {

@@ -1,0 +1,60 @@
+/**
+ * Names that the generators write into a new model (load cases, labels of members, name of the model) in the language of
+ * the screen. Only what is shown changes: the model and the report keep the text of the generator, and a name that the
+ * user typed is not touched.
+ */
+import { lang } from "./lang";
+
+const WORDS: [RegExp, string][] = [
+  // load cases
+  [/^Dead load \(self weight\)$/, "น้ำหนักตัวเองของโครงสร้าง"],
+  [/^Superimposed dead load \(finishes, walls, roof covering\)$/, "น้ำหนักคงที่เพิ่ม (วัสดุตกแต่ง ผนัง หลังคา)"],
+  [/^Superimposed dead load \(roof\)$/, "น้ำหนักคงที่เพิ่ม (หลังคา)"],
+  [/^Superimposed dead load$/, "น้ำหนักคงที่เพิ่ม (วัสดุตกแต่ง ผนัง)"],
+  [/^Roof live load$/, "น้ำหนักจรบนหลังคา"], [/^Live load$/, "น้ำหนักจร"],
+  [/^Wind ([+-][XY]) \(simplified net pressure.*\)$/, "ลมทิศ $1 (แบบย่อ)"],
+  [/^Seismic ([+-][XY]) \(ELF, Cs=(.*)\)$/, "แผ่นดินไหวทิศ $1 (Cs = $2)"],
+  [/^Seismic ([XY]) \(DPT 1301\/1302, /, "แผ่นดินไหวทิศ $1 (มยผ. 1301/1302, "],
+  // members, slabs, walls
+  [/^Ground beam /, "คานคอดิน "], [/^Main beam /, "คานหลัก "], [/^Secondary beam /, "คานรอง "], [/^Ridge beam /, "อกไก่ "], [/^Roof beam on posts /, "คานรับหลังคาบนดั้ง "], [/^Beam /, "คาน "],
+  [/^Column /, "เสา "], [/^King post /, "ดั้ง "], [/^Hip rafter overhang /, "ตะเฆ่สันส่วนยื่น "], [/^Hip rafter /, "ตะเฆ่สัน "], [/^Rafter overhang /, "จันทันส่วนยื่น "], [/^Rafter /, "จันทัน "],
+  [/^Fascia /, "เชิงชาย "], [/^Purlin /, "แป "], [/^Eave strut /, "อะเส "], [/^Floor slab /, "พื้น "], [/^Slab /, "พื้น "], [/^Stair /, "บันได "],
+  [/^Roof brace /, "ค้ำยันหลังคา "], [/^Wall brace /, "ค้ำยันผนัง "], [/^Vertical brace /, "ค้ำยันแนวดิ่ง "], [/^Bottom-chord tie /, "ตัวยึดคอร์ดล่าง "],
+  [/^Truss (F\d+) chord /, "คอร์ดโครงถัก $1 "], [/^Truss (F\d+) web /, "ตัวแทรกโครงถัก $1 "], [/^chord /, "คอร์ด "], [/^web /, "ตัวแทรก "],
+  [/^Bottom chord$/, "คอร์ดล่าง"], [/^Top chord$/, "คอร์ดบน"], [/^Diagonal$/, "เส้นทแยง"], [/^Arch member$/, "ซี่โค้ง"], [/^Edge member$/, "คานขอบ"], [/^Longitudinal member$/, "เส้นตามยาว"],
+  // parts of a label
+  [/ landing beam$/, " คานชานพัก"], [/ landing$/, " ชานพัก"], [/\bflight (\d)/, "ช่วงที่ $1"], [/\bstorey (\d)/g, "ชั้น $1"], [/\bfloor (\d)/g, "ชั้น $1"], [/\bbay /, "ช่วง "], [/\broof (\d)/g, "หลังคา $1"], [/ line ([A-Z])$/, " แนว $1"], [/ Roof$/, " ชั้นหลังคา"],
+  // models
+  [/^Generated building$/, "อาคารจากแบบสำเร็จ"], [/^Generated house$/, "บ้านจากแบบสำเร็จ"],
+];
+
+export function shownName(name: string | undefined | null): string {
+  if (!name) return "";
+  return lang() === "en" ? name : WORDS.reduce((s, [a, b]) => s.replace(a, b), name);
+}
+
+/** Parts of CHECK ALL (label from the server) in the language of the screen, with their icon. */
+const PARTS: Record<string, string> = {
+  "Analysis: stability and equilibrium": "การวิเคราะห์: เสถียรภาพและสมดุล", "Steel members": "ชิ้นส่วนเหล็ก", "RC columns": "เสา คสล.", "RC beams": "คาน คสล.", "Footings": "ฐานราก", "Slabs": "พื้น", "Stairs": "บันได",
+  "Base plates and anchors": "แผ่นฐานและสลักยึด", "Truss joints": "จุดต่อโครงถัก", "Piles": "เสาเข็ม", "RC walls": "ผนัง คสล.", "Footings under walls": "ฐานรากใต้ผนัง",
+  "Deflection of beams": "การแอ่นของคาน", "Deflection of trusses": "การแอ่นของโครงถัก", "Drift of columns": "การเซของเสา", "Seismic rules, DPT 1301/1302-61": "ข้อกำหนดแผ่นดินไหว มยผ. 1301/1302-61",
+};
+export const partLabel = (label: string) => (lang() === "en" ? label : PARTS[label] ?? label);
+
+/** What CHECK ALL found missing in the model. */
+export function todoText(t: { key: "wind" | "seismic" | "connections"; text: string }): string {
+  if (lang() === "en") return t.text;
+  const out: string[] = [];
+  if (t.key === "wind") out.push(/only a simplified/.test(t.text) ? "มีแค่กรณีลมแบบย่อ ควรคิดแรงลมตาม มยผ. 1311-50" : "ยังไม่มีกรณีแรงลม คิดตาม มยผ. 1311-50 ได้");
+  if (t.key === "seismic") {
+    if (/only a user-coefficient/.test(t.text)) out.push("มีแค่แรงแผ่นดินไหวที่ใส่สัมประสิทธิ์เอง ถ้าพื้นที่อยู่ในกฎกระทรวงต้องคิดตาม มยผ. 1301/1302-61");
+    if (/no seismic case/.test(t.text)) out.push("ยังไม่มีกรณีแผ่นดินไหว ต้องมีถ้าพื้นที่อยู่ในกฎกระทรวง");
+    const old = /Combination (\S+)(?: and (\d+) more)? from an older version/.exec(t.text);
+    if (old) out.push(`ชุดรวม ${old[1]}${old[2] ? ` และอีก ${old[2]} ชุด` : ""} มาจากรุ่นเก่า ใช้ 1.2D + 1.0L + 1.0E แต่ มยผ. 1301/1302-61 ข้อ 2.5.2 ให้ใช้ 0.75(1.4D + 1.7L) + 1.0E ให้คิดแรงแผ่นดินไหวใหม่ หรือสร้างโมเดลใหม่`);
+  }
+  if (t.key === "connections") {
+    if (/Connections \(base plates/.test(t.text)) out.push("ยังไม่ได้ใส่จุดต่อ (แผ่นฐาน จุดต่อโครงถัก) จึงยังไม่ได้ตรวจ");
+    if (/piles are not entered/.test(t.text)) out.push("ยังไม่ได้ใส่จำนวนและกำลังรับน้ำหนักปลอดภัยของเสาเข็ม จึงยังไม่ได้ตรวจแรงลงเข็ม");
+  }
+  return out.join(" ") || t.text;
+}

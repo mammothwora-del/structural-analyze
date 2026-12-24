@@ -7,7 +7,7 @@ import { combinedResult } from "../lib/combine";
 import { displayValues } from "../lib/display";
 import { modelBounds } from "../lib/geometry";
 import { computeFlows } from "../lib/loadpath";
-import type { Mode } from "../lib/types";
+import type { Mode, Model } from "../lib/types";
 import { useScene, useStore } from "../store";
 import { ForceDiagrams } from "../three/Diagrams";
 import { FlowParticles, PathLabels, TributaryPanels } from "../three/LoadPath";
@@ -39,6 +39,32 @@ function Redraw() {
 /** Height of the options of the drawing tool, and width of the view buttons (px): kept free in the straight views. */
 const BAR = { top: 118, left: 58 };
 
+/** Moves the point that is looked at (c) and gives the distance (or zoom) at which the model with its dimensions fills the free part of the view. */
+function frame(model: Model, c: THREE.Vector3, dir: THREE.Vector3, size: { width: number; height: number }, fov: number) {
+  const b = modelBounds(model), { showDims, labelSize } = useStore.getState(), k = Math.max(1, labelSize), pts: THREE.Vector3[] = [];
+  for (const x of [b.min[0], b.max[0]]) for (const y of [b.min[1], b.max[1]]) for (const z of [b.min[2] - 0.6, b.max[2]]) pts.push(new THREE.Vector3(x, y, z));
+  if (model.grid && showDims) {                               // the dimension lines of GridLines (three/Overlays.tsx)
+    for (const x of [b.min[0], b.max[0]]) pts.push(new THREE.Vector3(x, b.min[1] - 4.4 * k, b.min[2] - 0.8 * k));
+    for (const y of [b.min[1], b.max[1]]) pts.push(new THREE.Vector3(b.min[0] - 5.7 * k, y, b.min[2] - 0.8 * k));
+  }
+  const fwd = dir.clone().negate(), right = fwd.clone().cross(new THREE.Vector3(0, 0, 1)).normalize(), up = right.clone().cross(fwd);
+  const [l, r, t, m] = [58, 24, 30, 24], W = Math.max(size.width, 200), H = Math.max(size.height, 200);   // kept free at the edges, px
+  const wide = 1 - (l + r) / W, high = 1 - (t + m) / H, tx = (l - r) / W, ty = (m - t) / H;
+  const tv = Math.tan(fov * Math.PI / 360), th = tv * W / H;
+  let dist = b.size * 2.3, zoom = 1;
+  for (let n = 0; n < 8; n++) {
+    const X = [Infinity, -Infinity], Y = [Infinity, -Infinity];
+    for (const p of pts) {
+      const v = p.clone().sub(c), z = Math.max(v.dot(fwd) + dist, 0.05 * dist), x = v.dot(right) / (z * th), y = v.dot(up) / (z * tv);
+      X[0] = Math.min(X[0], x); X[1] = Math.max(X[1], x); Y[0] = Math.min(Y[0], y); Y[1] = Math.max(Y[1], y);
+    }
+    c.addScaledVector(right, ((X[0] + X[1]) / 2 - tx) * dist * th).addScaledVector(up, ((Y[0] + Y[1]) / 2 - ty) * dist * tv);
+    dist = Math.max(dist * Math.max((X[1] - X[0]) / 2 / wide, (Y[1] - Y[0]) / 2 / high), 2);
+  }
+  zoom = H / (2 * dist * tv);
+  return { dist, zoom };
+}
+
 function CameraRig({ view, nonce }: { view: ViewName; nonce: number }) {
   const { camera, controls, size } = useThree() as unknown as { size: { width: number; height: number }; camera: THREE.Camera & { zoom: number; fov?: number; isOrthographicCamera?: boolean; updateProjectionMatrix: () => void }; controls: { target: THREE.Vector3; update: () => void } | null };
   const fit = useStore((s) => s.fit);
@@ -53,7 +79,9 @@ function CameraRig({ view, nonce }: { view: ViewName; nonce: number }) {
       iso: new THREE.Vector3(-0.9, -1.25, 0.8), top: new THREE.Vector3(0, -0.001, 1), front: new THREE.Vector3(0, -1, 0.0001), right: new THREE.Vector3(1, 0, 0.0001),
     };
     let dist = d, zoom = 900 / (b.size * 1.5);
-    if (useDraw.getState().tool && view !== "iso") {
+    const straight = !!useDraw.getState().tool && view !== "iso";
+    if (!straight) ({ dist, zoom } = frame(model, c, dirs[view].clone().normalize(), size, camera.fov ?? 40));
+    else {
       // drawing: grid, names and dimensions in the part of the view that the toolbar leaves free
       const [i, j] = view === "top" ? [0, 1] : view === "front" ? [0, 2] : [1, 2], k = 3 - i - j;
       const lo = [b.min[i] - (view === "top" ? 4.2 : 2.6), b.min[j] - (view === "top" ? 3.2 : 1.6)], hi = [b.max[i] + 1.6, b.max[j] + 1.6];

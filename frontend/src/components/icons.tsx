@@ -1,9 +1,9 @@
 /**
  * Icons of the program, on a 24 x 24 grid. Two colours with a meaning: the structure is drawn in the colour of the text,
  * what acts on it or comes out of it (load, force, bars, movement) in the colour of the loads in the 3D view.
- *   s = lines of the structure, a = lines of the action, f = faint fill, d = dots (bars, bolts) in the action colour
+ *   s = lines of the structure, a = lines of the action, f = faint fill, F = strong fill, d = dots (bars, bolts) in the action colour
  */
-interface Glyph { s?: string; a?: string; f?: string; d?: [number, number, number][] }
+interface Glyph { s?: string; a?: string; f?: string; F?: string; d?: [number, number, number][] }
 
 export const GLYPHS = {
   /* ---- general */
@@ -109,9 +109,9 @@ export const GLYPHS = {
 
   /* ---- view */
   iso: { s: "m12 3 8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9" },
-  top: { s: "m12 3 8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9", f: "m12 3 8 4.5L12 12 4 7.5z" },
-  front: { s: "m12 3 8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9", f: "m4 7.5 8 4.5v9l-8-4.5z" },
-  side: { s: "m12 3 8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9", f: "m12 12 8-4.5v9L12 21z" },
+  top: { s: "m12 3 8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9", F: "m12 3 8 4.5L12 12 4 7.5z" },
+  front: { s: "m12 3 8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9", F: "m4 7.5 8 4.5v9l-8-4.5z" },
+  side: { s: "m12 3 8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9", F: "m12 12 8-4.5v9L12 21z" },
   persp: { s: "M3 5.5 21 9v6L3 18.5zM9 6.7v10.6M15 7.8v8.4M3 12h18" },
   ortho: { s: "M4 5h16v14H4zM9.3 5v14M14.7 5v14M4 12h16" },
   labels: { s: "M4 7.5V17M2.5 9 4 7.5M8 9.4a2.3 2.3 0 1 1 4 1.7L8 17h4.4M16 8h4l-2.4 3.4a2.8 2.8 0 1 1-2 4.8" },
@@ -127,6 +127,7 @@ export function Icon({ name, size = 18, mono, className = "", weight = 1.6 }: { 
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={weight} strokeLinecap="round" strokeLinejoin="round" aria-hidden className={`shrink-0 ${className}`}>
       {g.f && <path d={g.f} fill="currentColor" fillOpacity={0.24} stroke="none" />}
+      {g.F && <path d={g.F} fill="currentColor" stroke="none" />}
       {g.s && <path d={g.s} />}
       {g.a && <path d={g.a} className={act} />}
       {g.d?.map(([x, y, r], k) => r > 0 && <circle key={k} cx={x} cy={y} r={r} fill="currentColor" stroke="none" className={act} />)}
