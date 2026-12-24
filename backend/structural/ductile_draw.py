@@ -112,8 +112,8 @@ def joint_plan(J: dict, col: dict, beams: dict) -> Fig:
         else:
             F.rect(-w, s * b / 2, w, s * (b / 2 + out), w=0.8, fill="#ffffff")
             _zig(F, -w, s * (b / 2 + out), w, s * (b / 2 + out))
-            F.text(w, s * (b / 2 + out * 0.6), f" {name}", size=6, bold=True, anchor="start")
-            F.text(w, s * (b / 2 + out * 0.6), f" b {2 * w * 1000:.0f}", size=5.5, color=HIDDEN, anchor="start", dy_pt=7)
+            F.text(w + 0.04 * h, s * (b / 2 + out * 0.6), name, size=6, bold=True, anchor="start")
+            F.text(w + 0.04 * h, s * (b / 2 + out * 0.6), f"b {2 * w * 1000:.0f}", size=5.5, color=HIDDEN, anchor="start", dy_pt=7)
     F.rect(-h / 2, -b / 2, h / 2, b / 2, w=1.2, fill=FILL)
     ds, db = BARS[rb["tie_bar"]][0] / 100, rb["sketch"][0][2]
     e = col["cover"] + ds / 2
