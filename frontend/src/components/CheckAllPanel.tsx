@@ -12,7 +12,7 @@ const TAG: Record<CheckRow["status"], [Pair, string]> = {
   ok: [["ผ่าน", "PASS"], "bg-emerald-500/15 text-emerald-300"], fail: [["ไม่ผ่าน", "FAIL"], "bg-red-500/15 text-red-300"], not_covered: [["ไม่ครอบคลุม", "NOT COVERED"], "bg-amber-500/15 text-amber-300"],
 };
 const PART_ICON: Record<string, IconName> = {
-  analysis: "axial", steel: "section", rc_column: "column", rc_beam: "beam", footings: "footing", slabs: "slab", stairs: "stair", walls: "wall", wall_footings: "wallfooting", base_plate: "joint", truss_column: "truss", piles: "foundation", defl: "deflection", seismic: "seismic",
+  analysis: "axial", steel: "section", rc_column: "column", rc_beam: "beam", footings: "footing", slabs: "slab", stairs: "stair", walls: "wall", wall_footings: "wallfooting", base_plate: "joint", truss_column: "truss", piles: "foundation", defl: "deflection", seismic: "seismic", ductile_beam: "hoops", ductile_column: "hoops", ductile_joint: "hoops", ductile_wall: "hoops", ductile: "hoops",
 };
 
 /** Open the panel or dialog where the part of this row is designed, with the worst member selected. */
@@ -23,7 +23,7 @@ export function openCheck(r: CheckRow, element?: string | null) {
   if (r.action === "warnings") s.set({ bottomTab: "warnings" });
   else if (r.action === "connections") s.set({ dialog: "connections" });
   else if (r.action === "seismic") s.set({ dialog: "seismic" });
-  else if (r.action === "footings" || r.action === "slabs" || r.action === "stairs" || r.action === "walls" || r.action === "wall_footings") s.set({ dialog: "rebar", rebarTab: r.action });
+  else if (r.action === "footings" || r.action === "slabs" || r.action === "stairs" || r.action === "walls" || r.action === "wall_footings" || r.action === "ductile") s.set({ dialog: "rebar", rebarTab: r.action });
   else {
     s.set({ mode: "design", step: "design", designTab: r.action, view: "3d" });
     if (r.action === "steel" && !s.steel) s.runSteel();
@@ -68,7 +68,7 @@ export function CheckAllPanel() {
         <div className="mb-1.5 flex items-center gap-3">
           <button className="btn-primary flex items-center gap-2 !py-1" disabled={checkBusy} onClick={() => runCheckAll()}>{checkBusy ? <Spinner /> : <Icon name="checkall" size={17} mono />}{checkBusy ? tr("กำลังตรวจ", "Checking") : check ? tr("ตรวจอีกครั้ง", "Check again") : tr("ตรวจทั้งหมด (F6)", "Check everything (F6)")}</button>
           {head && <span className={`flex items-center gap-1.5 text-[13.5px] font-semibold ${head[2]}`}><Icon name={head[0]} size={18} />{head[1]}</span>}
-          {!check && !checkBusy && <span className="text-ink-400">{tr("วิเคราะห์ แล้วตรวจเหล็ก คสล. ฐานราก พื้น บันได ผนัง จุดต่อ และการแอ่น ในครั้งเดียว", "Runs the analysis, then the steel, RC, footing, slab, stair, wall, connection and deflection checks in one go")}</span>}
+          {!check && !checkBusy && <span className="text-ink-400">{tr("วิเคราะห์ แล้วตรวจเหล็ก คสล. ฐานราก พื้น บันได ผนัง เหล็กต้านแผ่นดินไหว จุดต่อ และการแอ่น ในครั้งเดียว", "Runs the analysis, then the steel, RC, footing, slab, stair, wall, seismic detail, connection and deflection checks in one go")}</span>}
           {checkBusy && <span className="text-ink-400">{tr("โมเดลที่มีพื้นหลายแผ่นอาจใช้ 10 ถึง 20 วินาที", "A model with many slabs can take 10 to 20 seconds")}</span>}
         </div>
         {checkError && <div className="rounded-md border border-red-500/40 bg-red-500/10 px-2.5 py-1.5 text-red-200">{checkError}</div>}

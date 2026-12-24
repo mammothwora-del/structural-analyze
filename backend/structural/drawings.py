@@ -5,8 +5,9 @@ details, steel sections, pieces, trusses and entered joints (drawing_steel.py), 
 The model is analysed and designed again for the set, so marks (F1, B-1, SL1, ...) and bars are those of the designs and the
 same as on the typical details page (typical.py). Parts that fail a check or have no design are drawn in red with "N.G." or
 "NOT DESIGNED", listed on the first sheet, and keep the set at PRELIMINARY. So do beam bars whose hooks do not fit in the
-column (detailing.py). Bar cut-offs, joint shear, gussets and web welds are not designed: they are not drawn, and the notes
-say so.
+column (detailing.py). Hoops, joints and boundary elements for earthquakes come from ductile.py and have their own sheet
+(drawing_seismic.py) when the model asks for them. Bar cut-offs, gussets and web welds are not designed: they are not drawn,
+and the notes say so; the same holds for joint shear and seismic hoops of a model without a seismic level.
 """
 from __future__ import annotations
 
@@ -33,7 +34,7 @@ def _design(model, rc_options, steel_code):
     from .analysis import analyze
     from .sections import MATERIALS
     from .steel_design import steel_design
-    from .typical import design_all, member_types
+    from .typical import design_all, types_of
     res = analyze(model)
     ds = {**design_all(model, rc_options, res), "res": res}
     mats = {**MATERIALS, **model.get("materials", {})}
@@ -59,7 +60,7 @@ def _design(model, rc_options, steel_code):
             ds["conn"] = connection_checks(model, res)
         except (ValueError, KeyError) as exc:
             ds["errors"].append(f"Base plates and joints: {exc}")
-    return ds, steel, member_types(model, ds["rc"]) if ds["rc"] else None, defl
+    return ds, steel, types_of(model, ds), defl
 
 
 def open_points(ctx: Ctx, ds: dict, steel: dict | None, defl: dict | None = None) -> list[str]:
@@ -79,6 +80,8 @@ def open_points(ctx: Ctx, ds: dict, steel: dict | None, defl: dict | None = None
         out += [f"{n['label']}: NOT DESIGNED, {n['reason']}" for n in left[:12]]
         if len(left) > 12:
             out.append(f"{label}: {len(left) - 12} more NOT DESIGNED, see the design pages of the program")
+    from .drawing_seismic import seismic_points
+    out += seismic_points(ds.get("eqd"))
     if nc:
         out.append(f"{len(nc)} steel members NOT COVERED by the design: {', '.join(nc[:8])}{' ...' if len(nc) > 8 else ''}")
     bare = [s for s in ctx.model.get("slabs", []) if s["id"] not in ctx.slab_mark]
@@ -112,8 +115,10 @@ def open_points(ctx: Ctx, ds: dict, steel: dict | None, defl: dict | None = None
 
 
 def _notes(ctx, ds, steel, lang) -> list[str]:
-    from .typical import NOTES
+    from .typical import EQ_NOTES, NOTES
     th = lang == "th"
+    eq = ds.get("eqd") or {}
+    hoops, eq_walls = any(t["rebar"].get("hoop") for k in ("beams", "columns") for t in eq.get(k, [])), bool(eq.get("walls"))
     o = (ds.get("rc") or {}).get("options") or {}
     out = []
 
@@ -134,9 +139,9 @@ def _notes(ctx, ds, steel, lang) -> list[str]:
     if ds.get("wln") and ds["wln"]["groups"]:
         w = ds["wln"]["options"]
         add(f"RC walls (WL): bars {w['grade']} from the forces of the analysis, clear cover {float(w['cover']) * 1000:.0f} mm, outer bars horizontal. Lintels, deep beams, bars at "
-            "openings that are not in the model and seismic boundary elements are not designed.",
+            "openings that are not in the model" + (" are not designed. Boundary elements for earthquakes: see the sheets SEISMIC DETAILS." if eq_walls else " and seismic boundary elements are not designed."),
             f"ผนัง คสล. (WL): เหล็ก {w['grade']} ตามแรงจากการวิเคราะห์ ระยะหุ้ม {float(w['cover']) * 1000:.0f} มม. เหล็กนอนอยู่ด้านนอก ยังไม่ได้ออกแบบคานทับหลัง คานลึก "
-            "เหล็กเสริมรอบช่องเปิดที่ไม่มีในโมเดล และ boundary element ต้านแผ่นดินไหว")
+            + ("และเหล็กเสริมรอบช่องเปิดที่ไม่มีในโมเดล ชิ้นส่วนขอบเขตต้านแผ่นดินไหวดูแผ่นรายละเอียดเหล็กเสริมต้านแผ่นดินไหว" if eq_walls else "เหล็กเสริมรอบช่องเปิดที่ไม่มีในโมเดล และ boundary element ต้านแผ่นดินไหว"))
     if ds.get("wfn") and ds["wfn"]["groups"]:
         add("Footings under walls (WF): width, thickness, bars" + (" and pile positions" if ds["wfn"]["type"] == "piles" else "") + " chosen by the program. Lean concrete and pile embedment are practice (assumed). "
             "Sliding and settlement are not checked.",
@@ -149,8 +154,14 @@ def _notes(ctx, ds, steel, lang) -> list[str]:
             f"ตรวจชิ้นส่วนเหล็กตาม {steel.get('code_name', '')} " + ("แผ่นรองเสาและจุดต่อที่เสาเขียนตามขนาดที่ป้อนในโปรแกรม " if any(on.values()) else
             "ยังไม่ได้ป้อนขนาดแผ่นรองเสาและจุดต่อในโปรแกรม (Analyze, Connections) จึงไม่ได้เขียน ") + "ยังไม่ได้ออกแบบแผ่นประกับ รอยเชื่อมเหล็กค้ำยันโครงถัก และรอยต่อความยาว")
     if ds.get("rc") or ds.get("sdn"):
-        out.extend(n[1 if th else 0] for k, n in enumerate(NOTES) if k != 2)
-    if ds.get("rc"):
+        out.extend(n[1 if th else 0] for k, n in enumerate(EQ_NOTES if hoops else NOTES) if k != 2)
+    if ds.get("rc") and hoops:
+        lv = eq["levels"]
+        add(f"Seismic details to DPT 1301/1302-61 chapter 5.2 (frame: {lv['frame']}, walls: {lv['wall']}): hoops, joints and their checks are on the sheets SEISMIC DETAILS, with the clauses that are not checked. "
+            "Beam bars are constant along the span. Development, hook and lap lengths are calculated (ACI 318-95, chapter 12). Bar cut-offs are not designed. Bar bends are practice (assumed).",
+            f"รายละเอียดต้านแผ่นดินไหวตาม มยผ. 1301/1302-61 บทที่ 5.2 (โครง: {lv['frame_th']} กำแพง: {lv['wall_th']}) เหล็กปลอก ข้อต่อ ผลตรวจ และข้อที่ยังไม่ได้ตรวจ ดูแผ่นรายละเอียดเหล็กเสริมต้านแผ่นดินไหว "
+            "เหล็กคานใช้เท่ากันตลอดช่วง ระยะฝัง ของอ และระยะทาบคำนวณตาม ACI 318-95 บทที่ 12 ยังไม่ได้ออกแบบการตัดเหล็ก การดัดปลายเหล็กเขียนตามแนวปฏิบัติ (สมมติ)")
+    elif ds.get("rc"):
         add("Beam bars are constant along the span. Development, hook and lap lengths are calculated (ACI 318-95, chapter 12) and the hooks at beam ends are "
             "compared with the column size. Bar cut-offs, joint shear and seismic hoops are not designed. Lap positions and bar bends are practice (assumed).",
             "เหล็กคานใช้เท่ากันตลอดช่วง ระยะฝัง ของอ และระยะทาบคำนวณตาม ACI 318-95 บทที่ 12 และเทียบของอที่ปลายคานกับขนาดเสาแล้ว "
@@ -370,7 +381,8 @@ def _wall_table(ctx, ds, marks: set):
             rb, e = g["rebar"], g["rebar"]["ends"]
             if g["status"] != "ok":
                 red.add(len(rows))
-            rows.append([g["name"], f"{g['t'] * 1000:.0f}", [f"V {_s(rb['v'])}", f"H {_s(rb['h'])}"], "E.F." if rb["layers"] == 2 else "1 LAYER", f"{e['n']}-{e['bar']}" if e else "-"])
+            rows.append([g["name"], f"{g['t'] * 1000:.0f}", [f"V {_s(rb['v'])}", f"H {_s(rb['h'])}"], "E.F." if rb["layers"] == 2 else "1 LAYER",
+                         [f"{q['n']}-{q['bar']} HOOPED" for q in (g.get("boundary") or {}).get("zones", [])] or (f"{e['n']}-{e['bar']}" if e else "-")])
     return table("RC WALLS (V / H = vertical / horizontal)", [("Mark", 10), ("t", 7), ("Bars (m)", 22), ("Layers", 12), ("Wall ends", 14)], rows, red=red) if rows else None
 
 
@@ -525,7 +537,7 @@ def _plans(ctx: Ctx, ds: dict, inc: dict, keys: set, flat: bool) -> list[Sheet]:
             what = ("แปลนคานและพื้น", "FLOOR FRAMING PLAN") if f["slabs"] else ("แปลนคาน", "BEAM PLAN")
             leg = [(_sw_line(), "Beam at true width"), *([(_sw_line(dash=(1.2, 0.7)), "Beam below this level, mark in ( ): " + ", ".join(f"EL {z:+.2f}" for z in sorted({round(float(m.a[2]), 2) for m in f["mid"]})[:4]))] if f["mid"] else []),
                    (_sw_box("#3b4452"), "Column going up"), (_sw_box("#ffffff", dash=(0.8, 0.5)), "Column ending at this level"), *([(_sw_box("#c9ced6"), "RC wall, mark and thickness")] if f["walls"] else []), nogood]
-            see = [("beams", "Beam bars, elevations"), ("columns", "Column bars, elevations"), ("slabs", "Slab and stair details"), ("walls", "Wall bars"), ("standard", "Hooks, laps, cover")]
+            see = [("beams", "Beam bars, elevations"), ("columns", "Column bars, elevations"), ("slabs", "Slab and stair details"), ("walls", "Wall bars"), ("standard", "Hooks, laps, cover"), ("seismic", "Seismic hoops, joints")]
             sheets.append(_plan_sheet(f"{what[0]} {f['name']} ระดับ {f['z']:+.2f}", f"{what[1]} {f['name']} (EL {f['z']:+.3f})",
                                       floor_plan(ctx, f, f"{what[1]} {f['name']}  EL {f['z']:+.3f}"),
                                       [_member_table(ms), _slab_table(ctx, f["slabs"]), _wall_table(ctx, ds, {t for w in f["walls"] for t in w[2].split()}), _legend(leg), _see(keys, see)], "framing"))
@@ -601,9 +613,12 @@ def build_drawings(model: dict, rc_options: dict | None = None, steel_code: str 
     if inc["members"] and types:
         late = column_sheets(ctx, ds, stacks) + beam_sheets(ctx, ds, lines)
         std = standard_sheet(ctx, ds, lang) if late else []
+    if inc["members"]:
+        from .drawing_seismic import seismic_sheets
+        late += seismic_sheets(ctx, ds, lang)
     if inc["details"]:
         from .typical import typical_sheet
-        ty = typical_sheet(model, None, ds["fdn"], ds["sdn"], ds["stn"], wln=ds["wln"], wfn=ds["wfn"])
+        ty = typical_sheet(model, None, ds["fdn"], ds["sdn"], ds["stn"], wln=ds["wln"], wfn=ds["wfn"], eqd=ds.get("eqd"))
         late += [Sheet(*q) for q in _detail_sheets(ty["categories"])]
     if inc["steel"]:
         late += steel_sheets(ctx, ds.get("conn"))
@@ -621,7 +636,8 @@ def build_drawings(model: dict, rc_options: dict | None = None, steel_code: str 
     forced = bool(points)
     st = (STATUS["preliminary"] if forced else STATUS[status], RED if forced or status == "preliminary" else INK)
     th = lang == "th"
-    left = ([("การตัดเหล็ก", "bar cut-offs"), ("แรงเฉือนในจุดต่อ", "joint shear"), ("รายละเอียดต้านแผ่นดินไหว", "seismic detailing")] if types else []) + \
+    hoops = any(t["rebar"].get("hoop") for t in (types or {}).get("beams", []))
+    left = ([("การตัดเหล็ก", "bar cut-offs")] + ([] if hoops else [("แรงเฉือนในจุดต่อ", "joint shear"), ("รายละเอียดต้านแผ่นดินไหว", "seismic detailing")]) if types else []) + \
         ([("แผ่นประกับ รอยเชื่อม และรอยต่อเหล็ก", "steel gussets, welds and splices")] if steel else [])
     left += [("แผ่นรองเสาและจุดต่อที่เสา", "base plates and joints at columns")] if steel and not ds.get("conn") else []
     left = left or [("จุดต่อ", "joints")]

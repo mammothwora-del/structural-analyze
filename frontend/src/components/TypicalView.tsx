@@ -38,7 +38,7 @@ export function TypicalView() {
   const makePdf = async () => {
     setPdf(true); setErr(null);
     try {
-      const only = Object.fromEntries(["model", "loads", "analysis", "members", "stability", "steel", "rc", "footings", "slabs", "stairs", "deflection", "boq"].map((k) => [k, false]));
+      const only = Object.fromEntries(["model", "loads", "analysis", "members", "stability", "steel", "rc", "footings", "slabs", "stairs", "walls", "ductile", "deflection", "boq"].map((k) => [k, false]));
       const lang = reportInfo.lang ?? (model.settings.standard === "TH" ? "th" : "en");
       const blob = await api.report({ model, include: { ...only, typical: true }, rc_options: rcOptions, lang,
         project: { title: model.name, project: reportInfo.project, engineer: reportInfo.engineer } });
@@ -54,7 +54,7 @@ export function TypicalView() {
         {res && <span className="tag bg-emerald-500/15 text-emerald-300">CALCULATED</span>}
         {res && <span className="text-ink-400">{res.summary.n} types · ok {res.summary.ok} · fail {res.summary.fail}</span>}
         <div className="flex-1" />
-        <button className="btn" onClick={() => set({ dialog: "rebar" })}>Options (footings, slabs, stairs, walls)…</button>
+        <button className="btn" onClick={() => set({ dialog: "rebar" })}>Options (footings, slabs, stairs, walls, seismic)…</button>
         <button className="btn" onClick={() => set({ dialog: "drawings" })}>Drawings, A3 (PDF)…</button>
         <button className="btn-primary" disabled={!res || pdf || !res.categories.length} onClick={makePdf}>{pdf ? "Writing the PDF…" : "PDF of this page"}</button>
       </div>

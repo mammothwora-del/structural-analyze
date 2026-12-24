@@ -44,6 +44,8 @@ export interface Model {
   slab_design?: Partial<SlabOptions>;
   stair_design?: Partial<StairOptions>;
   wall_design?: Partial<WallOptions>;
+  /** level of the seismic details (backend ductile.py) */
+  ductile?: Partial<import("./ductile").DuctileOptions>;
   wall_footing?: Partial<Pick<WallFootingOptions, WallFootingKey>>;
   connections?: { base_plate?: Partial<BasePlateInput>; truss_column?: Partial<TrussColumnInput>; piles?: Partial<PileInput>; slab?: Partial<SlabInput>; details?: Partial<DetailSwitches> };
 }

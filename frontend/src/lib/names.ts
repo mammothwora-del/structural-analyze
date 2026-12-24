@@ -48,6 +48,7 @@ const PARTS: Record<string, string> = {
   "Analysis: stability and equilibrium": "การวิเคราะห์: เสถียรภาพและสมดุล", "Steel members": "ชิ้นส่วนเหล็ก", "RC columns": "เสา คสล.", "RC beams": "คาน คสล.", "Footings": "ฐานราก", "Slabs": "พื้น", "Stairs": "บันได",
   "Base plates and anchors": "แผ่นฐานและสลักยึด", "Truss joints": "จุดต่อโครงถัก", "Piles": "เสาเข็ม", "RC walls": "ผนัง คสล.", "Footings under walls": "ฐานรากใต้ผนัง",
   "Deflection of beams": "การแอ่นของคาน", "Deflection of trusses": "การแอ่นของโครงถัก", "Drift of columns": "การเซของเสา", "Seismic rules, DPT 1301/1302-61": "ข้อกำหนดแผ่นดินไหว มยผ. 1301/1302-61",
+  "Seismic hoops of beams": "เหล็กปลอกคานต้านแผ่นดินไหว", "Seismic hoops of columns": "เหล็กปลอกเสาต้านแผ่นดินไหว", "Beam-column joints": "ข้อต่อคาน-เสา", "Special walls": "ผนังเหนียวพิเศษ", "Seismic details": "รายละเอียดต้านแผ่นดินไหว",
 };
 export const partLabel = (label: string) => (lang() === "en" ? label : PARTS[label] ?? label);
 

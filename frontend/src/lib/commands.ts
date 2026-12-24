@@ -162,6 +162,7 @@ export const COMMANDS: Command[] = [
   rebar("stairs", "stair", ["บันได", "Stairs"], ["เหล็กบันได คสล. พาดทางเดียว", "Bars of a one-way RC stair"]),
   rebar("walls", "wall", ["ผนัง คสล.", "RC walls"], ["เหล็กตั้งและเหล็กนอนของผนังรับแรง", "Vertical and horizontal bars of the walls"], "shear wall"),
   rebar("wall_footings", "wallfooting", ["ฐานใต้ผนัง", "Wall footings"], ["ฐานรากแถบใต้ผนัง คสล.", "Strip footings under the walls"]),
+  rebar("ductile", "hoops", ["เหล็กแผ่นดินไหว", "Seismic bars"], ["เหล็กปลอกคานเสา ข้อต่อ และผนังเหนียว ตาม มยผ. 1301/1302-61", "Hoops of beams and columns, joints and special walls, DPT 1301/1302-61"], "ductile seismic earthquake ความเหนียว ข้อต่อ joint"),
   dialog("connections", "connections", "joint", "design", ["จุดต่อและเสาเข็ม", "Connections, piles"], ["แผ่นฐานเสา จุดต่อโครงถัก เสาเข็ม และตัวเลือกในแบบ", "Base plates, truss joints, piles and drawing options"], "base plate bolt แผ่นเพลท สลักเกลียว เข็ม"),
   { id: "typical", icon: "detail", label: ["แบบขยายเหล็ก", "Typical details"], hint: ["แบบขยายการเสริมเหล็กทุกส่วนในหน้าเดียว", "Reinforcement details of every part on one page"], words: "typical reinforcement detail drawing", step: "design", off: needModel, run: () => st().set({ view: "typical" }), on: (s) => s.view === "typical" },
   dialog("purlin", "purlin", "purlin", "design", ["แปเหล็กตัวซี", "Lip channel purlins"], ["เลือกขนาดและระยะแปจากช่วงเสาและแรงลม ไม่ต้องมีโมเดล", "Size and spacing from the span and the wind; no model needed"], "purlin c-channel", undefined, true),

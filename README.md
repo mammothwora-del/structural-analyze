@@ -78,12 +78,13 @@ Run the solver tests: `cd backend && python -m pytest -q`. Run the drawing tests
 |---|---|---|
 | Start screen | New model by type, open, recover the autosaved work. Undo / redo: Ctrl+Z, Ctrl+Y | `components/Home.tsx`, `lib/workflow.ts` |
 | Model → เสา คาน พื้น ผนัง ค้ำยัน โครงถัก เส้นร่าง (drawing tools) | Lines become columns, beams, braces or truss members of the chosen material and size, joined to what they meet; or sketch lines first and convert them later. Rectangles become slabs, concrete walls (with design of bars and footings), or masonry walls (a load on the beam below). "วาดเอง" on the start screen gives an empty grid | [conventions.md](docs/conventions.md#drawing-members-frontendsrclibdrawts-drawstorets-threedrawlayertsx-componentsdrawbartsx) |
-| **ตรวจทั้งหมด** (Check all, F6) | One run of analysis, steel, RC beams and columns, footings, slabs, stairs, RC walls and the footings under them, deflection and drift, seismic rules, and base plates, truss joints and piles once their data are entered. A part without a design is shown as not covered, never as passed | `check_all.py` |
+| **ตรวจทั้งหมด** (Check all, F6) | One run of analysis, steel, RC beams and columns, footings, slabs, stairs, RC walls and the footings under them, deflection and drift, seismic rules and seismic details, and base plates, truss joints and piles once their data are entered. A part without a design is shown as not covered, never as passed | `check_all.py` |
 | Design → Purlins (แปตัวซี) | Lightest C-lip purlin for dead, live and wind load with sag rods, AISI S100-16 | [purlin.md](docs/tools/purlin.md) |
 | Design → Retaining (กำแพงกันดิน) | Cantilever wall: stability, soil pressure, stem, heel, toe and key with bars and drawing | [retaining-wall.md](docs/tools/retaining-wall.md) |
 | Loads → Crane runway (คานรางเครน) | Runway beam, column loads, and crane load cases written to a warehouse model | [crane.md](docs/tools/crane.md) |
 | Loads → Solar panels (โซลาร์บนหลังคา) | Every member before and after the panels, and the largest panel load the roof takes | [solar.md](docs/tools/solar.md) |
 | Loads → Seismic (แรงแผ่นดินไหว) | DPT 1301/1302-61 equivalent static method: Ss and S1 of 816 districts, the ten Bangkok basin zones, and the system, drift, torsion and P-Delta rules | [seismic.md](docs/tools/seismic.md) |
+| Design → Seismic bars (เหล็กแผ่นดินไหว) | Hoops of beams and columns, beam-column joints, strong column and special walls with boundary elements to DPT 1301/1302-61 chapter 5.2, on the drawings, schedules and reports | [seismic-detailing.md](docs/tools/seismic-detailing.md) |
 | Documents → Base loads (น้ำหนักลงฐาน) | Service and factored loads per column, number of piles from your safe load, Excel | `column_loads.py` |
 | Documents → BOQ (ราคา BOQ) | Concrete, formwork and bars of the RC work in a Thai BOQ | [rc-boq.md](docs/tools/rc-boq.md) |
 
@@ -235,7 +236,7 @@ combination and location, and to set its design values (K about each axis, unbra
 - A member outside the implemented clauses (for example a class 4 tube, a slender I-section web in AISC, steel above
   S460) is shown as **not covered**, with the reason, instead of being given a number.
 - Not checked: connections and net-section rupture, web crippling under point loads, torsion of open sections,
-  seismic detailing, and second-order effects (use the Stability mode). Default K = 1.0 (braced member) is labelled
+  seismic detailing of steel, and second-order effects (use the Stability mode). Default K = 1.0 (braced member) is labelled
   as an assumption on every member.
 - **Verification** (`tests/test_steel_design.py`, 22 tests): EN 1993 buckling curve values at unit slenderness
   (0.6656 / 0.5970 / 0.5399 / 0.4671); hand calculations of a braced compact beam (plastic moment, web shear), an
@@ -392,8 +393,8 @@ follows ACI 318-95 strength design; the equations use kgf, cm and ksc as in Thai
   phi from 0.70 to 0.90, 0.80 P0 cap, biaxial bending by the linear load contour (conservative), nonsway slenderness
   magnification with k = 1.0 assumed, ties (16 db, 48 tie diameters, least dimension) and shear with axial load.
 - Click a member to see the bars drawn in its section, the stirrups / ties and every check with its clause.
-- Not designed: deflection and cracking, anchorage / laps / curtailment, beam-column joints, seismic detailing,
-  circular or spiral columns (slabs, stairs, walls and footings have designs of their own, see `docs/conventions.md`). If the combinations are not the Thai ones, the app says so.
+- Not designed here: deflection and cracking, anchorage / laps / curtailment, circular or spiral columns (slabs, stairs, walls and footings have designs of
+  their own, see `docs/conventions.md`). Seismic hoops and beam-column joints are a separate step: [seismic-detailing.md](docs/tools/seismic-detailing.md). If the combinations are not the Thai ones, the app says so.
 - **Verification** (`tests/test_rc_design.py`, 9 tests): beta1 and rho_b (0.0262 for fc' 240 ksc, SD40), the
   singly reinforced section, a strain-compatibility point worked by hand, the column axial limit and phi, the
   moment magnifier, and a simply supported beam (bars, stirrup spacing, phi Vn) worked by hand. 155 tests in total.
@@ -451,6 +452,7 @@ backend/structural/   solver.py (FEM) · shell.py (MITC4 shell) · mesh.py (slab
                       stability.py · steel_design.py · rc_design.py · dxf_import.py · report.py (PDF)
                       check_all.py · column_loads.py · seismic.py · purlin.py · coldformed.py · retaining_wall.py · crane.py · solar.py · rc_quantities.py
                       footing_design.py · slab_design.py · stair_design.py · wall_design.py · wall_footing.py · typical.py · drawings.py
+                      ductile.py · ductile_wall.py · ductile_draw.py · drawing_seismic.py · report_seismic.py
 backend/tests/        benchmark + integration tests
 frontend/src/         React + TypeScript + React Three Fiber
   lib/loadpath.ts     load path from element forces (flows, transfers, tracing)

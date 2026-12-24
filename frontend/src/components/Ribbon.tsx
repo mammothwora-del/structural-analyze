@@ -11,7 +11,7 @@ const RIBBON: Record<Step, string[][]> = {
   model: [["new", "dxf"], ["select", "boxselect"], ["draw-column", "draw-beam", "draw-slab", "draw-wall", "draw-brace", "draw-truss", "draw-sketch"], ["delete"]],
   loads: [["loads", "addload"], ["wind", "seismic", "crane", "solar"], ["table-cases", "table-combos"]],
   results: [["loadpath", "deformation", "forces", "stress", "reactions", "stability"], ["dashboard", "table-members", "table-reactions", "table-warnings"]],
-  design: [["design-steel", "design-rc", "design-defl"], ["rebar-footings", "rebar-slabs", "rebar-stairs", "rebar-walls", "rebar-wall_footings"], ["connections", "typical"], ["purlin", "retaining"]],
+  design: [["design-steel", "design-rc", "design-defl"], ["rebar-footings", "rebar-slabs", "rebar-stairs", "rebar-walls", "rebar-wall_footings", "rebar-ductile"], ["connections", "typical"], ["purlin", "retaining"]],
   docs: [["report", "drawings", "boq", "columnloads"], ["png", "csv", "json"], ["save", "table-log"]],
 };
 const SHORT: Record<string, [string, string]> = {

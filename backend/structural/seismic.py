@@ -496,7 +496,7 @@ def generate_seismic(model: dict, params: dict | None = None) -> dict:
          "spectrum": "The design spectrum is your input; it is used as it is, without Fa, Fv, 2/3 or a damping correction."}[p["mode"]],
         f"Damping {hz['damping']:g} %" + (" (cl. 1.4: steel, or concrete above 60 m)" if hz["damping"] == 2.5 else " (cl. 1.4: concrete up to 60 m)")
         + (": the spectrum is divided by 0.85 (cl. 1.4.5.1)." if hz["damping"] == 2.5 and p["mode"] == "spectral" else ": check that your spectrum is for this damping." if p["mode"] == "spectrum" else "."),
-        f"R, Ω0 and Cd: {'Table 2.3-1' if (p['R'], p['omega0'], p['Cd']) == SYSTEMS[p['system']][1:4] else 'changed by you'}. They only hold with the detailing the standard asks for this system (chapter 5), which the program does not design.",
+        f"R, Ω0 and Cd: {'Table 2.3-1' if (p['R'], p['omega0'], p['Cd']) == SYSTEMS[p['system']][1:4] else 'changed by you'}. They only hold with the detailing the standard asks for this system (chapter 5): see the seismic details of the RC design, with the clauses that are not checked; steel details are not checked.",
         f"Seismic weight (cl. 2.8.2): dead and superimposed dead cases{share} above z = {p['ground_z']:g} m. Include partitions of at least 0.48 kN/m² and fixed equipment in the SDL case, and add 25 % of the live load for storage.",
         "Storey forces are shared by nodal weight, with the resultant "
         + (f"5 % of the plan width{' × Ax' if amplified else ''} away from the centre of mass (cl. 3.5.2). " if p["torsion"] else "at the centre of mass (accidental torsion is off). ") + "No rigid diaphragm is assumed.",
@@ -506,7 +506,7 @@ def generate_seismic(model: dict, params: dict | None = None) -> dict:
         "Drift: δ = Cd·δe/I, "
         + (f"stiffness × {p['drift_stiffness']:g} (your value)." if p["drift_stiffness"] else "cracked concrete of cl. 2.8.3: beams 0.35, columns 0.70, slabs 0.25, walls 0.35 of the gross stiffness; steel gross.")
         + " The largest column of each storey is shown, without the 40 % increase.",
-        "Not included: ductile detailing (hoops, joints, strong column), Ω0 combinations for walls or columns that stop above the ground, the other irregularities of cl. 2.4.2 (soft storey, mass, "
+        "Not included: ductile details of steel frames (chapter 5.1; those of concrete are in RC design, seismic details), Ω0 combinations for walls or columns that stop above the ground, the other irregularities of cl. 2.4.2 (soft storey, mass, "
         "set-back, re-entrant corners), distance to the neighbour building (cl. 2.11.3), liquefaction, and non-structural parts.",
     ]
     if rule:
