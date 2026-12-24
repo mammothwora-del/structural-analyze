@@ -105,7 +105,7 @@ def beam_section(t: dict, labels=True) -> Fig:
         F.leader(z0[0], z0[1], xl, z0[1] - 0.10 * h, f"SIDE {rb['side'].split(' ')[0]} EACH FACE", size=6.5, color=BAR)
     F.leader(b / 2 - e, 0.20 * h, xl, 0.24 * h, f"{'HOOPS' if rb.get('hoop') else 'STIRRUPS'} {tie_text(rb)}" + (f", {legs} LEGS" if legs > 2 else ""), size=6.5, color=TIE)
     if rb.get("hoop"):
-        F.text(xl, 0.24 * h, f"(WITHIN {rb['hoop']['zone'] * 1000:.0f} OF THE SUPPORTS / ELSEWHERE)", size=5, color=TIE, anchor="start", dy_pt=6)
+        F.text(xl, 0.24 * h, f"(WITHIN {rb['hoop']['zone'] * 1000:.0f} OF THE SUPPORTS / ELSEWHERE)" if rb["hoop"]["s_mid"] > rb["hoop"]["s"] + 1e-9 else "(OVER THE WHOLE SPAN)", size=5, color=TIE, anchor="start", dy_pt=6)
     elif rb.get("torsion"):
         F.text(xl, 0.24 * h, "(CLOSED, TORSION)", size=5.5, color=TIE, anchor="start", dy_pt=6)
     _dims(F, b, h)
@@ -162,7 +162,7 @@ def column_section(t: dict, labels=True) -> Fig:
     F.leader(b / 2 - e, zt, xl, zt + 0.04 * h, f"{'HOOPS' if rb.get('hoop') else 'TIES'} {tie_text(rb)}", size=6.5, color=TIE)
     dy = 7
     if rb.get("hoop"):
-        F.text(xl, zt + 0.04 * h, "(FULL HEIGHT)" if rb["hoop"]["full"] else f"(WITHIN {rb['hoop']['zone'] * 1000:.0f} OF THE JOINTS / ELSEWHERE)", size=5, color=TIE, anchor="start", dy_pt=6)
+        F.text(xl, zt + 0.04 * h, "(FULL HEIGHT)" if rb["hoop"]["full"] or rb["hoop"]["s_mid"] <= rb["hoop"]["s"] + 1e-9 else f"(WITHIN {rb['hoop']['zone'] * 1000:.0f} OF THE JOINTS / ELSEWHERE)", size=5, color=TIE, anchor="start", dy_pt=6)
         dy = 13
     if ys or zs:
         F.text(xl, zt + 0.04 * h, "+ CROSSTIES, SAME SPACING", size=5.5, color=TIE, anchor="start", dy_pt=dy)

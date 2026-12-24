@@ -11,7 +11,7 @@ Designed:
     axis), biaxial bending by the linear load contour, nonsway slenderness magnification, ties and shear.
 
 Not designed (reported): torsion above the threshold, deflection and crack control, development / lap lengths,
-beam-column joints, seismic detailing, slabs and walls, circular or spiral columns.
+slabs and walls, circular or spiral columns. Beam-column joints and the ductile hoops for earthquakes are in ductile.py.
 """
 from __future__ import annotations
 

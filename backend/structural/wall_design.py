@@ -19,8 +19,8 @@ the two could differ the safer value is used: 14.3 allows less steel for bars of
 (4000 ksc) gets the higher minimum ratios 0.0015 and 0.0025.
 
 Not covered (reported): panels that span between supports (lintels over openings, deep beams), walls that are not vertical
-rectangles, piers shorter than four times their thickness (columns), kLu/r > 100. Not checked: ductile detailing for
-earthquakes, bearing under single beams, openings that are not in the model, crack widths, soil or water pressure that is not
+rectangles, piers shorter than four times their thickness (columns), kLu/r > 100. The ductile details for earthquakes are in
+ductile_wall.py. Not checked: bearing under single beams, openings that are not in the model, crack widths, soil or water pressure that is not
 a load of the model.
 
 Equations in kgf, cm, ksc like rc_design.py; results in kN and m (bar data in cm, cm2)."""
