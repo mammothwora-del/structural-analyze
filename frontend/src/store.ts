@@ -258,12 +258,12 @@ export const useStore = create<State>((set, get) => ({
   runCheckAll: async () => {
     const m = get().model;
     if (!m || get().checkBusy) return;
-    set({ checkBusy: true, checkError: null, bottomTab: "check", bottomOpen: true });
+    set({ checkBusy: true, check: null, checkError: null, bottomTab: "check", bottomOpen: true });
     try {
       const { results, ...check } = await checkAll(m, get().steelCode || undefined, get().rcOptions, get().deflSettings);
       if (get().model !== m) { set({ checkError: tr("โมเดลเปลี่ยนระหว่างตรวจ ให้ตรวจใหม่", "The model changed during the check: run it again.") }); return; }
       const want = baseLoad(get().loadSel);
-      set({ check, results, resultsStale: false, pdelta: null, trace: null, loadSel: results.cases[want] || m.combinations.some((c) => c.id === want) ? want : m.load_cases[0]?.id,
+      set({ check, checkBusy: false, results, resultsStale: false, pdelta: null, trace: null, loadSel: results.cases[want] || m.combinations.some((c) => c.id === want) ? want : m.load_cases[0]?.id,
         log: [...get().log, "— Check of every part —", ...check.rows.map((r) => `${r.label}: ${r.status === "ok" ? "pass" : r.status === "fail" ? `${r.n_fail} of ${r.n} over the limit` : `not covered (${r.not_covered[0] ?? ""})`}${r.max_util != null ? `, max ${r.max_util.toFixed(2)}` : ""}`), ...check.errors.map((e) => `[ERROR] ${e}`)] });
       // the next step, with every member in the colour of its ratio; someone who is making documents stays there
       const worst = check.rows.filter((r) => r.part === "steel" || r.action === "rc").sort((a, b) => (b.max_util ?? 0) - (a.max_util ?? 0))[0];

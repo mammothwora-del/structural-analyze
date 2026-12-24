@@ -131,8 +131,8 @@ export function NoResults({ stale }: { stale: boolean }) {
 
 /** Work that the server is doing now. */
 export function BusyPill() {
-  const { busy, checkBusy, steelBusy, rcBusy, deflBusy, stabBusy, model } = useStore();
-  const text = checkBusy ? tr("กำลังตรวจทุกส่วนของโมเดล", "Checking every part of the model") : steelBusy ? tr("กำลังตรวจเหล็ก", "Checking the steel") : rcBusy ? tr("กำลังออกแบบคอนกรีต", "Designing the concrete")
+  const { busy, check, checkBusy, steelBusy, rcBusy, deflBusy, stabBusy, model } = useStore();
+  const text = checkBusy ? tr("กำลังตรวจทุกส่วนของโมเดล", "Checking every part of the model") : check && (steelBusy || rcBusy) ? tr("กำลังลงสีชิ้นส่วนตามอัตราส่วน", "Colouring the members by ratio") : steelBusy ? tr("กำลังตรวจเหล็ก", "Checking the steel") : rcBusy ? tr("กำลังออกแบบคอนกรีต", "Designing the concrete")
     : deflBusy ? tr("กำลังตรวจการแอ่น", "Checking the deflection") : stabBusy ? tr("กำลังคำนวณเสถียรภาพ", "Solving the stability") : busy ? (model ? tr("กำลังคำนวณ", "Working") : tr("กำลังสร้างโมเดล", "Making the model")) : null;
   if (!text) return null;
   return <Middle high><div role="status" className="flex items-center gap-2.5 px-4 py-2 text-[13px] font-medium text-ink-100"><Spinner size={15} />{text}</div></Middle>;

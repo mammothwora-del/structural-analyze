@@ -24,7 +24,7 @@ const WORDS: [RegExp, string][] = [
   [/^purlin /, "แป "], [/^truss /, "โครงถัก "], [/^(main_beam|main|beam) /, "คาน "], [/^(secondary_beam|secondary) /, "คานรอง "], [/^ground_beam /, "คานคอดิน "], [/^column /, "เสา "], [/^joint /, "จุดต่อ "],
   [/^Bottom chord$/, "คอร์ดล่าง"], [/^Top chord$/, "คอร์ดบน"], [/^Diagonal$/, "เส้นทแยง"], [/^Arch member$/, "ซี่โค้ง"], [/^Edge member$/, "คานขอบ"], [/^Longitudinal member$/, "เส้นตามยาว"],
   // parts of a label
-  [/ landing beam$/, " คานชานพัก"], [/ landing$/, " ชานพัก"], [/\bflight (\d)/, "ช่วงที่ $1"], [/\bstorey (\d)/g, "ชั้น $1"], [/\bfloor (\d)/g, "ชั้น $1"], [/\bbay /, "ช่วง "], [/\broof (\d)/g, "หลังคา $1"], [/ line ([A-Z]|\d+)\b/, " แนว $1"], [/ Roof$/, " ชั้นหลังคา"], [/ and (\d+) more$/, " และอีก $1"],
+  [/ landing beam$/, " คานชานพัก"], [/ landing$/, " ชานพัก"], [/\bflight (\d)/, "ช่วงที่ $1"], [/\bstorey (\d)/g, "ชั้น $1"], [/\bfloor (\d)/g, "ชั้น $1"], [/\bbay /, "ช่วง "], [/\broof (\d)/g, "หลังคา $1"], [/ line ([A-Z]|\d+)\b/, " แนว $1"], [/ Roof$/, " ชั้นหลังคา"], [/^(ระเบียง .*) slab$/, "พื้น$1"], [/ and (\d+) more$/, " และอีก $1"],
   // models
   [/^Generated building$/, "อาคารจากแบบสำเร็จ"], [/^Generated house$/, "บ้านจากแบบสำเร็จ"], [/^Drawn model$/, "โมเดลที่วาดเอง"],
   [/^Warehouse ([\d.]+ × [\d.]+) m \(portal frame\)$/, "โกดัง $1 ม. (พอร์ทัลเฟรม)"], [/^Warehouse ([\d.]+ × [\d.]+) m \((.*) trusses\)$/, "โกดัง $1 ม. (โครงถักแบบ $2)"], [/แบบ pitched\)$/, "แบบ Pratt)"], [/แบบ howe roof\)$/, "แบบ Howe)"],
