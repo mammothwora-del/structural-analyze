@@ -48,14 +48,45 @@ const PHRASES: [string, string][] = Object.entries({
   ": minimum steel": ": เหล็กน้อยสุด", ": maximum steel 0.75 ρb": ": เหล็กมากสุด 0.75 ρb", ": bending": ": โมเมนต์ดัด", "Stem: shear at the top of the base": "ผนัง: แรงเฉือนที่หลังฐาน", "Stem bars: hook in the base, ldh": "เหล็กผนัง: ของอในฐาน ldh", "Toe: shear at d from the stem": "ปลายฐาน: แรงเฉือนห่างผนัง d", "Heel: shear (largest, stem face included)": "ส้นฐาน: แรงเฉือนมากสุด",
   "anchorage past the stem to the toe": "ระยะฝังเลยผนังไปทางปลายฐาน", "anchorage beyond the stem face": "ระยะฝังเลยผิวผนัง", "Punching at a pile": "เจาะทะลุที่เสาเข็ม", "Key: shear at the base": "เดือย: แรงเฉือนที่ท้องฐาน", "90° hook": "งอฉาก 90°", "(straight)": "(เหล็กตรง)", "Heel bars": "เหล็กส้นฐาน", "Stem": "ผนัง", "Toe": "ปลายฐาน", "Heel": "ส้นฐาน",
   // seismic
+  "Continuous bars at top and bottom": "เหล็กบนและล่างต่อเนื่องอย่างน้อยด้านละ 2 เส้น", "Axial compression of a beam": "แรงอัดในคาน", "Width of the beam": "ความกว้างคาน", "Clear span at least 4 d": "ช่วงว่าง ln ≥ 4d", "Beam wider than the column": "คานยื่นเลยขอบเสา",
+  "Hoop spacing within 2h of the supports": "ระยะเหล็กปลอกภายใน 2h จากขอบจุดรองรับ", "Hoop spacing within l0 of the joints": "ระยะเหล็กปลอกภายใน l0", "Stirrup spacing elsewhere": "ระยะเหล็กปลอกบริเวณอื่น", "Tie spacing elsewhere": "ระยะเหล็กปลอกบริเวณอื่น", "Bars held by hoop corners or crossties": "จำนวนขาปลอกที่ยึดเหล็กนอน",
+  "Steel ratio of the column, at most 6 %": "อัตราส่วนเหล็กยืนของเสา ไม่เกิน 6 %", "Least side of the column": "ด้านแคบของเสา", "Ratio of the sides": "อัตราส่วนด้านแคบต่อด้านกว้างของเสา", "Distance between hoop legs and crossties": "ระยะห่างขาปลอกและเหล็กยึดขวาง", "Slender enough: no shear rule of 5.2.6 (ข)": "เสาไม่สั้น ไม่ต้องใช้ข้อ 5.2.6 (ข)",
+  "Hoops through the joint, as at the column ends": "เหล็กปลอกในข้อต่อ เท่ากับที่ปลายเสา", "Ties in the joint": "เหล็กปลอกในข้อต่อ",
+  "Spacing of the web bars": "ระยะเรียงเหล็กในผนัง", "Shear strength of the wall": "กำลังรับแรงเฉือนของผนัง", "Horizontal steel of the web": "เหล็กนอนในผนัง", "Vertical steel of the web": "เหล็กยืนในผนัง", "Two layers of bars": "เหล็กผนัง 2 ชั้น", "Vertical steel not less than the horizontal": "เหล็กยืนไม่น้อยกว่าเหล็กนอน",
+  "Hoop spacing of the boundary element": "ระยะเหล็กปลอกชิ้นส่วนขอบเขต", "Horizontal bars hooked inside the boundary element, for fy": "เหล็กนอนฝังในแกนชิ้นส่วนขอบเขต รับแรงถึง fy", "Ties of the end bars": "ระยะเหล็กปลอกที่ปลายผนัง",
   "Lateral system": "ระบบรับแรงด้านข้าง", "Torsion in plan": "การบิดในแปลน", "Static method": "วิธีแรงสถิต", "Storey drift": "การเคลื่อนตัวระหว่างชั้น", "Soft storey": "ชั้นอ่อน",
   // reasons a part was not checked
   "the safe load of a pile is not entered": "ยังไม่ได้ใส่กำลังรับน้ำหนักปลอดภัยของเข็ม", " kN on a pile, safe load ": " kN ต่อเข็ม กำลังปลอดภัย ",
   "bottom": "ล่าง", "top": "บน", "Torsion": "แรงบิด", "Shear": "แรงเฉือน", "Tension": "แรงดึง", "case ": "กรณี ", ", limit ": ", เกณฑ์ ",
 } satisfies Record<string, string>).sort((a, b) => b[0].length - a[0].length);
 
-const PILE = /pile in tension ([\d.]+) kN under factored loads \(([^)]*)\): the pile's tension capacity and its connection to the cap are not checked/;
-const CAP = /; the cap then bends upwards \(([\d.]+) kN·m\) and its top bars are not designed/;
+/** Names of checks with a word or a number inside. The seismic checks bring their Thai name along (`name_th`); these are for the summary. */
+const SIDE: Record<string, string> = { top: "บน", bottom: "ล่าง", h: "h", b: "b" };
+const NAMES: [RegExp, (...m: string[]) => string][] = [
+  [/^Positive strength at the joint face, (1\/\d) of the negative one/, (_, f) => `กำลังรับโมเมนต์บวกที่ขอบข้อต่อ ≥ ${f} ของโมเมนต์ลบ`],
+  [/^Strength at any section, (1\/\d) of the largest at the faces/, (_, f) => `กำลังดัดทุกหน้าตัด ≥ ${f} ของค่ามากสุดที่ขอบข้อต่อ`],
+  [/^Least steel, (top|bottom) bars/, (_, f) => `เหล็กเสริมน้อยสุด เหล็ก${SIDE[f]}`], [/^Steel ratio, (top|bottom) bars/, (_, f) => `อัตราส่วนเหล็ก เหล็ก${SIDE[f]}`],
+  [/^Hook of the (top|bottom) bars in the end column, for fy/, (_, f) => `ของอเหล็ก${SIDE[f]}ในเสาริม รับแรงถึง fy`], [/^Column depth for the (top|bottom) bars passing through, 20 db/, (_, f) => `ขนาดเสา ≥ 20 เท่าของเหล็ก${SIDE[f]}ที่ทะลุข้อต่อ`],
+  [/^Confining steel Ash, force along the ([hb]) side/, (_, f) => `เหล็กโอบรัด Ash แรงตามด้าน ${f}`], [/^Shear along the ([hb]) side, (within l0|elsewhere)/, (_, f, w) => `แรงเฉือนตามด้าน ${f} ${w === "elsewhere" ? "บริเวณอื่น" : "ภายใน l0"}`],
+  [/^Joint shear along the (\S+) side of the column/, (_, f) => `แรงเฉือนในข้อต่อ แรงตามด้าน ${f} ของเสา`], [/^Columns stronger than beams, sway along the (\S+) side/, (_, f) => `เสาแข็งแรงกว่าคาน ทิศตามด้าน ${f}`],
+];
+
+/** Whole sentences of the server: what a part was not designed for, and notes that come without a Thai text. */
+const NOTES: [RegExp, string][] = [
+  [/pile in tension ([\d.]+) kN under factored loads \(([^)]*)\): the pile's tension capacity and its connection to the cap are not checked/, "เสาเข็มรับแรงถอน $1 kN จากน้ำหนักประลัย ($2) ยังไม่ได้ตรวจกำลังรับแรงถอนและรอยต่อหัวเข็ม"],
+  [/; the cap then bends upwards \(([\d.]+) kN·m\) and its top bars are not designed/, " ฐานดัดขึ้น ($1 kN·m) และยังไม่ได้ออกแบบเหล็กบน"],
+  [/net uplift at (.+?) \(([^)]*)\): top bars and anchorage not designed/g, "แรงยกสุทธิที่ $1 ($2) ยังไม่ได้ออกแบบเหล็กบนและการยึด"], [/resultant outside the footing at (.+?) \(([^)]*)\): overturning, not designed/g, "แรงลัพธ์อยู่นอกฐานที่ $1 ($2) ฐานพลิกคว่ำ ยังไม่ได้ออกแบบ"],
+  [/^no RC or steel column at this support: footing not designed/, "ไม่มีเสา คสล. หรือเสาเหล็กที่จุดรองรับนี้ จึงไม่ได้ออกแบบฐานราก"], [/^the column \(or base plate\) is larger than the footing/, "เสา (หรือแผ่นฐาน) ใหญ่กว่าฐานราก"],
+  [/^all piles lie within d of the column face: one-way shear .*$/, "เสาเข็มทุกต้นอยู่ในระยะ d จากผิวเสา แรงเฉือนทางเดียวจึงไม่เป็นตัวควบคุม"],
+  [/^not a 4-corner panel$/, "แผ่นพื้นไม่ใช่สี่มุม"], [/^sloping slab \(stairs and ramps: see the stair design\)$/, "พื้นเอียง (บันไดและทางลาดอยู่ในแท็บบันได)"], [/^not a rectangular panel$/, "แผ่นพื้นไม่ใช่สี่เหลี่ยมผืนผ้า"],
+  [/^(\d) supported edges: support layout not covered$/, "มีขอบรองรับ $1 ด้าน การรองรับแบบนี้ยังไม่ครอบคลุม"], [/^no FEM results and no coefficient moments for this support layout$/, "ไม่มีผล FEM และไม่มีค่าสัมประสิทธิ์สำหรับการรองรับแบบนี้"],
+  [/^flight or landing is not a 4-corner panel \/ landing not horizontal$/, "ช่วงบันไดหรือชานพักไม่ใช่สี่มุม หรือชานพักไม่อยู่ในแนวราบ"], [/^flight does not meet the landing along a level edge$/, "ช่วงบันไดไม่ได้ชนชานพักตามแนวขอบราบ"], [/^no beam under the free end of the flight \(floor beam\): support not covered$/, "ไม่มีคานรับปลายบันได การรองรับแบบนี้ยังไม่ครอบคลุม"], [/^no beam under the far edge of the landing: support not covered$/, "ไม่มีคานรับขอบนอกของชานพัก การรองรับแบบนี้ยังไม่ครอบคลุม"], [/^stair form not covered \(needs flights and a landing.*$/, "รูปแบบบันไดยังไม่ครอบคลุม (ต้องมีช่วงบันไดและชานพัก)"],
+  [/^not a vertical rectangle: only such walls are designed$/, "ผนังไม่ใช่สี่เหลี่ยมผืนผ้าแนวดิ่ง ออกแบบให้เฉพาะแบบนั้น"], [/^the material of the wall is not concrete with a strength fc'$/, "วัสดุของผนังไม่ใช่คอนกรีตที่มีค่า fc'"], [/^the wall has no support under it \(base support: none\)$/, "ไม่มีอะไรรองรับใต้ผนัง (ตั้งการรองรับที่ฐานเป็นไม่มี)"],
+  [/^only (\d+)% of its lower edge stands on a wall, a beam or the ground: .*$/, "ขอบล่างวางบนผนัง คาน หรือดินเพียง $1% ผนังจึงทำงานเป็นคานลึก ให้ออกแบบเหล็กเป็นคาน (ลึก)"], [/^length ([\d.]+) m is less than 4 x its thickness: .*$/, "ยาว $1 ม. น้อยกว่า 4 เท่าของความหนา ถือเป็นเสา ให้วาดเป็นเสา"],
+  [/^kLu\/r = (\d+) > 100 \((.*?)\): a second-order analysis is required \((.*?)\), make the wall thicker(?: or .*)?$/, "kLu/r = $1 > 100 ($2) ต้องวิเคราะห์อันดับสอง ($3) ให้เพิ่มความหนาผนัง หรือยึดหัวผนังด้วยพื้นหรือคาน"], [/^no results of the analysis for this wall$/, "ไม่มีผลวิเคราะห์ของผนังนี้"],
+  [/^clear cover ([\d.]+) cm leaves no room for (?:two layers|one layer) of (\w+) in a wall of (\d+) cm$/, "ระยะหุ้ม $1 ซม. ไม่เหลือที่วางเหล็ก $2 ในผนังหนา $3 ซม."], [/^walls that meet at another angle than 90 degrees: .*$/, "ผนังชนกันเป็นมุมที่ไม่ใช่ 90 องศา จึงไม่ได้ออกแบบฐานรากใต้ผนัง"],
+  [/^(?:footing not designed|not covered by the footing design)$/, "ยังไม่ได้ออกแบบฐานราก"], [/^(?:footing under the wall not designed|not covered by the design of the footings under walls)$/, "ยังไม่ได้ออกแบบฐานรากใต้ผนัง"], [/^not designed$/, "ยังไม่ได้ออกแบบ"], [/^no factored results$/, "ไม่มีผลจากชุดรวมน้ำหนักประลัย"],
+];
 const LEGS = /\(ties, (\d+) legs\)/;
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 /** Longest phrase first; a phrase that starts or ends with a letter only matches whole words. */
@@ -64,8 +95,25 @@ const TH = new Map(PHRASES);
 
 export function checkName(name: string | null | undefined): string {
   if (!name) return "";
-  return lang() === "en" ? name : name.replace(PILE, "เสาเข็มรับแรงถอน $1 kN จากน้ำหนักประลัย ($2) ยังไม่ได้ตรวจกำลังรับแรงถอนและรอยต่อหัวเข็ม").replace(CAP, " ฐานดัดขึ้น ($1 kN·m) และยังไม่ได้ออกแบบเหล็กบน").replace(LEGS, "(เหล็กปลอกเสา $1 ขา)").replace(ALL, (m) => TH.get(m)!);
+  if (lang() === "en") return name;
+  for (const [re, th] of NAMES) if (re.test(name)) name = name.replace(re, th as (s: string, ...m: string[]) => string);
+  return name.replace(LEGS, "(เหล็กปลอกเสา $1 ขา)").replace(ALL, (m) => TH.get(m)!);
 }
 
-/** "Column B2 storey 1: Axial compression": a member and its check. */
-export const partCheck = (text: string) => (lang() === "en" ? text : checkName(shownName(text)));
+/**
+ * A sentence of the server (flag, reason why a part was not designed): its own Thai text when it brings one, the
+ * translation when the sentence is known, the name of a check, else the English sentence as it is. Never half of each.
+ */
+export function noteText(text: string | null | undefined, th?: string | null): string {
+  if (!text || lang() === "en") return text ?? "";
+  if (th) return th;
+  const known = NOTES.reduce((s, [re, to]) => s.replace(re, to), text), out = known === text ? checkName(text) : known;
+  return /[a-z]{2,} [a-z]{2,} [a-z]{2,}/.test(out) ? text : out;
+}
+
+/** "Column B2 storey 1: Axial compression": a member and its check, or a member and why it was not checked. */
+export function partCheck(text: string): string {
+  if (lang() === "en") return text;
+  const all = shownName(text), out = noteText(all), k = text.indexOf(": ");
+  return out !== all || k < 0 ? out : `${shownName(text.slice(0, k))}: ${noteText(text.slice(k + 2))}`;
+}

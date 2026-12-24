@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { download } from "../../lib/download";
 import { safeName } from "../../lib/project";
-import { tr } from "../../lib/lang";
+import { lang, tr } from "../../lib/lang";
 import { useStore } from "../../store";
 import { Icon } from "../icons";
 import { checkName } from "../../lib/checks";
@@ -43,8 +43,9 @@ export const Head = ({ children, tag }: { children: ReactNode; tag?: "INPUT" | "
 export const ErrorBox = ({ children }: { children: ReactNode }) => (
   <div className="my-2 flex items-start gap-2 rounded-md border border-red-500/40 bg-red-500/10 px-3 py-2 text-red-200"><Icon name="alert" size={17} className="mt-px" /><span>{children}</span></div>
 );
-export const Notes = ({ items }: { items: string[] }) => (
-  <ul className="my-2 list-disc space-y-0.5 pl-4 text-[12px] leading-snug text-ink-400">{items.map((n, k) => <li key={k}>{n}</li>)}</ul>
+/** Notes of the server; `th`: their Thai text where the server has one. */
+export const Notes = ({ items, th }: { items: string[]; th?: string[] }) => (
+  <ul className="my-2 list-disc space-y-0.5 pl-4 text-[12px] leading-snug text-ink-400">{(lang() === "th" && th?.length ? th : items).map((n, k) => <li key={k}>{n}</li>)}</ul>
 );
 
 /** Server check: name, clause, demand and capacity in a display unit, ratio = demand / capacity. */

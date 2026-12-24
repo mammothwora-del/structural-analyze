@@ -175,9 +175,11 @@ def run_foundation_design(req: dict):
     """{"model": {...}, "options": {"type": "auto" | "spread" | "piles", "grade": "SD40", "cover": 0.075, ...},
      "rc_options": {...}} -> RC footing design with bar sizes, checks and detail drawings (SVG); see footing_design.py.
     Options are merged over model["foundation_design"]."""
+    from .api_util import with_thai_notes
+    from .calcsheet_footing import thai_notes
     from .footing_design import design_foundations
     try:
-        return _r(design_foundations(req["model"], req.get("options") or {}, req.get("rc_options") or {}))
+        return _r(with_thai_notes(design_foundations(req["model"], req.get("options") or {}, req.get("rc_options") or {}), thai_notes))
     except ModelError as exc:
         raise HTTPException(422, str(exc)) from exc
     except (KeyError, ValueError, IndexError, TypeError) as exc:
@@ -189,9 +191,11 @@ def run_slab_design(req: dict):
     """{"model": {...}, "options": {"grade": "SD40", "bars": [...], "cover": 0.02, "top_ext": 0.30, "strip": 0.5, ...}}
     -> RC slab design per panel type: FEM strip moments, coefficient-method hand check, bars, checks and detail
     drawings (SVG); see slab_design.py. Options are merged over model["slab_design"]."""
+    from .api_util import with_thai_notes
+    from .calcsheet_slab import thai_notes
     from .slab_design import slab_design
     try:
-        return _r(slab_design(req["model"], req.get("options") or {}))
+        return _r(with_thai_notes(slab_design(req["model"], req.get("options") or {}), thai_notes))
     except ModelError as exc:
         raise HTTPException(422, str(exc)) from exc
     except (KeyError, ValueError, IndexError, TypeError) as exc:
@@ -203,9 +207,11 @@ def run_stair_design(req: dict):
     """{"model": {...}, "options": {"grade": "SD40", "bars": [...], "cover": 0.02, "moments": "max" | "fem", ...}}
     -> RC stair design (flight + half landing strips): FEM and simply supported moments, bars, checks and the section
     drawing (SVG); see stair_design.py. Options are merged over model["stair_design"]."""
+    from .api_util import with_thai_notes
+    from .calcsheet_stair import thai_notes
     from .stair_design import stair_design
     try:
-        return _r(stair_design(req["model"], req.get("options") or {}))
+        return _r(with_thai_notes(stair_design(req["model"], req.get("options") or {}), thai_notes))
     except ModelError as exc:
         raise HTTPException(422, str(exc)) from exc
     except (KeyError, ValueError, IndexError, TypeError) as exc:
@@ -216,10 +222,11 @@ def run_stair_design(req: dict):
 def run_wall_design(req: dict):
     """{"model": {...}, "options": {"grade": "SD40", "bars": [...], "cover": 0.02, "layers": "auto", ...}} -> RC wall design per type:
     bars, checks and detail drawings (SVG); see wall_design.py. Options are merged over model["wall_design"]."""
-    from .api_util import api_errors
+    from .api_util import api_errors, with_thai_notes
+    from .calcsheet_wall import wall_notes_th
     from .wall_design import wall_design
     with api_errors("The wall design"):
-        return _r(wall_design(req["model"], req.get("options") or {}))
+        return _r(with_thai_notes(wall_design(req["model"], req.get("options") or {}), wall_notes_th))
 
 
 @app.post("/api/design/wall-footings")
@@ -227,10 +234,11 @@ def run_wall_footing_design(req: dict):
     """{"model": {...}, "options": {"B", "t", "rows", "pile_step", "gap", "type", "grade", ...}} -> footings under the walls on the ground
     (strips on soil or pile caps along the walls) with sizes, bars, checks and drawings (SVG); see wall_footing.py. Options are merged
     over model["foundation_design"] and model["wall_footing"]."""
-    from .api_util import api_errors
+    from .api_util import api_errors, with_thai_notes
+    from .calcsheet_wall import wall_footing_notes_th
     from .wall_footing import design_wall_footings
     with api_errors("The design of the footings under walls"):
-        return _r(design_wall_footings(req["model"], req.get("options") or {}))
+        return _r(with_thai_notes(design_wall_footings(req["model"], req.get("options") or {}), wall_footing_notes_th))
 
 
 @app.post("/api/design/typical")

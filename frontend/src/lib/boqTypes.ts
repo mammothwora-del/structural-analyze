@@ -21,7 +21,7 @@ export interface RcCategory { key: string; cat: string; level: string; title: st
 export interface RcBar { bar: string; name: string; kg_per_m: number; length: number; kg: number; allow: number; kg_total: number; stock: number }
 export interface RcMissing { cat: string; type: string; status: string; reason: string; ids: string[]; bars: boolean; kg?: number; included: boolean }
 export interface RcBoqResult {
-  items: RcItem[]; categories: RcCategory[]; bars: RcBar[]; missing: RcMissing[]; warnings: string[]; notes: string[];
+  items: RcItem[]; categories: RcCategory[]; bars: RcBar[]; missing: RcMissing[]; warnings: string[]; notes: string[]; notes_th?: string[];
   options: { lean_used: number; include_failing: boolean };
   totals: { concrete: number; formwork: number; rebar: number; rebar_total: number; kg_per_m3: number | null; left_out: number; cost: number | null; complete: boolean };
 }

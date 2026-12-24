@@ -20,7 +20,7 @@ interface WallCase { id: "A" | "B"; N: number; MR: number; Mo: number; H: number
 interface WallResult {
   inputs: WallInputs; geometry: { B: number; Ht: number }; Ka: number; cases: WallCase[]; stability: WallCheck[]; strength: WallCheck[];
   schedule: { mark: string; where: string; where_th: string; label: string; As: number; kg_per_m: number }[];
-  quantities: { concrete: number; steel: number }; warnings: string[]; notes: string[]; util: number; status: "ok" | "fail";
+  quantities: { concrete: number; steel: number }; warnings: string[]; notes: string[]; notes_th?: string[]; util: number; status: "ok" | "fail";
   section_svg: string; pressure_svg: string; suggested?: boolean;
 }
 
@@ -163,7 +163,7 @@ export function WallTool({ onDone }: { onDone: () => void }) {
                 <tr key={b.mark} className="border-t border-ink-800"><td className="py-0.5 num text-ink-400 w-8">({b.mark})</td><td className="text-ink-200">{tr(b.where_th, b.where)}</td>
                   <td className="num text-right text-ink-200">{b.label}</td><td className="num text-right text-ink-400">{n1(b.As)} cm²/m</td></tr>))}</tbody>
             </table>
-            <Notes items={res.notes} />
+            <Notes items={res.notes} th={res.notes_th} />
             {units !== "MKS" && <div className="text-ink-400">{tr("เครื่องมือนี้ใช้หน่วยตัน เมตร และ ksc เสมอ ไม่ว่าโมเดลใช้ระบบหน่วยใด", "This tool works in tonnes, metres and ksc whatever unit system the model uses.")}</div>}
           </>
         )}

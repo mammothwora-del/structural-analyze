@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { checkName, partCheck } from "../src/lib/checks";
+import { checkName, noteText, partCheck } from "../src/lib/checks";
 import { applyLang, type Lang } from "../src/lib/lang";
 import { shownName, todoText } from "../src/lib/names";
 import { nextAction, STEPS, stepStatus, type Progress } from "../src/lib/steps";
@@ -49,6 +49,13 @@ test("names of the generators and of the checks follow the language, numbers and
   const pile = partCheck("pile in tension 14.2 kN under factored loads (TH5): the pile's tension capacity and its connection to the cap are not checked; the cap then bends upwards (3.1 kN·m) and its top bars are not designed");
   assert.match(pile, /14\.2 kN.*TH5.*ยังไม่ได้ตรวจ.*3\.1 kN·m.*ยังไม่ได้ออกแบบ/);
   assert.ok(!/[a-z]{4}/.test(pile));
+  // a sentence is translated whole or not at all
+  assert.equal(noteText("some new sentence about top bars of the wall"), "some new sentence about top bars of the wall");
+  assert.equal(noteText("the top of the wall is not held", "หัวผนังไม่มีอะไรยึด"), "หัวผนังไม่มีอะไรยึด");
+  assert.equal(noteText("length 0.60 m is less than 4 x its thickness: this is a column, draw it as one"), "ยาว 0.60 ม. น้อยกว่า 4 เท่าของความหนา ถือเป็นเสา ให้วาดเป็นเสา");
+  assert.equal(partCheck("Slab A1 floor 1: not a rectangular panel"), "พื้น A1 ชั้น 1: แผ่นพื้นไม่ใช่สี่เหลี่ยมผืนผ้า");
+  assert.equal(checkName("Shear along the h side, within l0 (4.x)"), "แรงเฉือนตามด้าน h ภายใน l0 (4.x)");
+  assert.equal(shownName("Footing A1"), "ฐานราก A1");
   setLang("en");
   assert.equal(shownName("Dead load (self weight)"), "Dead load (self weight)");
   assert.equal(checkName("Shear (ties, 2 legs)"), "Shear (ties, 2 legs)");

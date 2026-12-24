@@ -18,13 +18,13 @@ const WORDS: [RegExp, string][] = [
   // members, slabs, walls
   [/^Ground beam /, "คานคอดิน "], [/^Main beam /, "คานหลัก "], [/^Secondary beam /, "คานรอง "], [/^Ridge beam /, "อกไก่ "], [/^Roof beam on posts /, "คานรับหลังคาบนดั้ง "], [/^Beam /, "คาน "],
   [/^Column /, "เสา "], [/^Stub column /, "ตอม่อ "], [/^Balcony /, "ระเบียง "], [/ cantilever beam$/, " คานยื่น"], [/ edge beam$/, " คานขอบ"], [/^Rib \(meridian\)$/, "ซี่โดม"], [/^Ring member$/, "วงแหวนโดม"], [/ span (\d+)$/, " ช่วงที่ $1"], [/^King post /, "ดั้ง "], [/^Hip rafter overhang /, "ตะเฆ่สันส่วนยื่น "], [/^Hip rafter /, "ตะเฆ่สัน "], [/^Rafter overhang /, "จันทันส่วนยื่น "], [/^Rafter /, "จันทัน "],
-  [/^Fascia /, "เชิงชาย "], [/^Purlin /, "แป "], [/^Eave strut /, "อะเส "], [/^Floor slab /, "พื้น "], [/^Slab /, "พื้น "], [/^Stair /, "บันได "],
+  [/^Fascia /, "เชิงชาย "], [/^Purlin /, "แป "], [/^Eave strut /, "อะเส "], [/^Floor slab /, "พื้น "], [/^Slab /, "พื้น "], [/^Stair /, "บันได "], [/^Footing /, "ฐานราก "], [/^Wall ([A-Z\d])/, "ผนัง $1"],
   [/^Roof brace /, "ค้ำยันหลังคา "], [/^Wall brace /, "ค้ำยันผนัง "], [/^Vertical brace /, "ค้ำยันแนวดิ่ง "], [/^Bottom-chord tie /, "ตัวยึดคอร์ดล่าง "],
   [/^Truss (F[\d.]+) chord /, "คอร์ดโครงถัก $1 "], [/^Truss (F[\d.]+) web /, "ตัวแทรกโครงถัก $1 "], [/^chord /, "คอร์ด "], [/^web /, "ตัวแทรก "],
   [/^purlin /, "แป "], [/^truss /, "โครงถัก "], [/^(main_beam|main|beam) /, "คาน "], [/^(secondary_beam|secondary) /, "คานรอง "], [/^ground_beam /, "คานคอดิน "], [/^column /, "เสา "], [/^joint /, "จุดต่อ "],
   [/^Bottom chord$/, "คอร์ดล่าง"], [/^Top chord$/, "คอร์ดบน"], [/^Diagonal$/, "เส้นทแยง"], [/^Arch member$/, "ซี่โค้ง"], [/^Edge member$/, "คานขอบ"], [/^Longitudinal member$/, "เส้นตามยาว"],
   // parts of a label
-  [/ landing beam$/, " คานชานพัก"], [/ landing$/, " ชานพัก"], [/\bflight (\d)/, "ช่วงที่ $1"], [/\bstorey (\d)/g, "ชั้น $1"], [/\bfloor (\d)/g, "ชั้น $1"], [/\bbay /, "ช่วง "], [/\broof (\d)/g, "หลังคา $1"], [/ line ([A-Z]|\d+)\b/, " แนว $1"], [/ Roof$/, " ชั้นหลังคา"],
+  [/ landing beam$/, " คานชานพัก"], [/ landing$/, " ชานพัก"], [/\bflight (\d)/, "ช่วงที่ $1"], [/\bstorey (\d)/g, "ชั้น $1"], [/\bfloor (\d)/g, "ชั้น $1"], [/\bbay /, "ช่วง "], [/\broof (\d)/g, "หลังคา $1"], [/ line ([A-Z]|\d+)\b/, " แนว $1"], [/ Roof$/, " ชั้นหลังคา"], [/ and (\d+) more$/, " และอีก $1"],
   // models
   [/^Generated building$/, "อาคารจากแบบสำเร็จ"], [/^Generated house$/, "บ้านจากแบบสำเร็จ"], [/^Drawn model$/, "โมเดลที่วาดเอง"],
   [/^Warehouse ([\d.]+ × [\d.]+) m \(portal frame\)$/, "โกดัง $1 ม. (พอร์ทัลเฟรม)"], [/^Warehouse ([\d.]+ × [\d.]+) m \((.*) trusses\)$/, "โกดัง $1 ม. (โครงถักแบบ $2)"], [/แบบ pitched\)$/, "แบบ Pratt)"], [/แบบ howe roof\)$/, "แบบ Howe)"],
@@ -42,6 +42,10 @@ const ROLES: Record<string, string> = {
   eave: "อะเส", tie: "ตัวยึดคอร์ดล่าง", brace: "ค้ำยัน", roof_brace: "ค้ำยันหลังคา", wall_brace: "ค้ำยันผนัง", vertical_brace: "ค้ำยันแนวดิ่ง", fascia: "เชิงชาย", king_post: "ดั้ง", post: "ดั้ง", diagonal: "เส้นทแยง",
 };
 export const roleName = (role: string) => (lang() === "en" ? role.replace(/_/g, " ") : ROLES[role.replace(/ /g, "_")] ?? role.replace(/_/g, " "));
+
+/** Cross-section of a pile. */
+const PILES: Record<string, string> = { hexagon: "หกเหลี่ยม", square: "สี่เหลี่ยม", I: "รูปตัว I", round: "กลม" };
+export const pileShape = (shape: string) => (lang() === "en" ? shape : PILES[shape] ?? shape);
 
 /** Parts of CHECK ALL (label from the server) in the language of the screen, with their icon. */
 const PARTS: Record<string, string> = {

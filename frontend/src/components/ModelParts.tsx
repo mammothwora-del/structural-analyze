@@ -6,6 +6,7 @@ import { useScene, useStore, useU } from "../store";
 import { elementColorKey, TYPE_LABELS, typeLabel } from "../three/Members";
 import { Icon } from "./icons";
 import { SectionEditor } from "./SectionEditor";
+import { Field, Num } from "./tools/kit";
 import { Group } from "./ui";
 
 export function Parts() {
@@ -138,6 +139,11 @@ export function Sections() {
         {Object.entries(model.materials).map(([k, m]) => (
           <div key={k} className="flex justify-between gap-2 border-t border-ink-800 py-1 text-[12px] first:border-t-0"><span className="text-ink-200">{m.name}</span><span className="num shrink-0 text-ink-400">E {u.f("modulus", m.E, 0)} {u.u("modulus")}</span></div>
         ))}
+      </Group>
+      <Group id="sections.soil" icon="foundation" title={tr("ดินใต้ฐานราก", "Soil under the footings")}>
+        <Field label={`${tr("แรงแบกทานที่ยอมให้ ใส่จากผลเจาะดิน", "Allowable bearing pressure, from the soil report")} (${u.u("soil")})`}>
+          <Num value={+u.c("soil", model.settings.allowable_bearing).toFixed(3)} min={0} step={u.sys === "MKS" ? 1 : 10} onChange={(v) => v && editModel((m) => { m.settings.allowable_bearing = u.si("soil", v); })} />
+        </Field>
       </Group>
     </div>
   );
