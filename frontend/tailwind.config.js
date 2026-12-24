@@ -20,6 +20,8 @@ const INK = {
   200: ["#d3dce6", "#1c2a38"], // main text
   100: ["#eef3f8", "#0a131d"], // emphasised text
 };
+// Second colour of the icons: what acts on the structure or comes out of it. The same orange as the loads in the 3D view.
+const ACTION = { DEFAULT: ["#ff9d3b", "#c75a00"] };
 const ACCENT = { DEFAULT: ["#3fb6ff", "#0a5bad"], dim: ["#1f6f9e", "#9cc6ea"] };
 
 // Status colours are written for a dark background (pale text shades 50-400). In light mode the same class gives a dark shade.
@@ -46,9 +48,9 @@ export default {
   content: ["./index.html", "./src/**/*.{ts,tsx}"],
   theme: {
     extend: {
-      colors: { ink: table("ink", INK), accent: table("accent", ACCENT), ...hues },
+      colors: { ink: table("ink", INK), accent: table("accent", ACCENT), action: table("action", ACTION), ...hues },
       opacity: { 92: "0.92" },
-      fontFamily: { sans: ["Inter", "system-ui", "sans-serif"], mono: ["JetBrains Mono", "ui-monospace", "monospace"] },
+      fontFamily: { sans: ["IBM Plex Sans Thai", "IBM Plex Sans", "system-ui", "sans-serif"], mono: ["IBM Plex Mono", "ui-monospace", "monospace"] },
     },
   },
   plugins: [plugin(({ addBase }) => addBase({

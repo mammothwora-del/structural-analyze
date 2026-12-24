@@ -1,3 +1,4 @@
+import { tr } from "../lib/lang";
 import { Html, Line } from "@react-three/drei";
 import { useThree } from "@react-three/fiber";
 import { useEffect, useMemo } from "react";
@@ -285,7 +286,7 @@ function Pointer({ model }: { model: Model }) {
       if (!p) return;
       if (single) {
         const z = columnTo(model, (plane as { at: number }).at, get().other);
-        if (z === null) set({ msg: { text: "โมเดลมีระดับเดียว เลือกแนวตั้งแล้วลากเส้นเสาแทน", tone: "warn" } });
+        if (z === null) set({ msg: { text: tr("โมเดลมีระดับเดียว เลือกแนวตั้งแล้วลากเส้นเสาแทน", "The model has one level only: choose an elevation and draw the column line"), tone: "warn" } });
         else finishLine([p.p[0], p.p[1], z], p.p);
         return;
       }

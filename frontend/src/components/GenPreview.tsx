@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../lib/api";
+import { tp, tr, type Pair } from "../lib/lang";
 import type { Model } from "../lib/types";
 import { useScene, useU } from "../store";
-import { elementColorKey, TYPE_LABELS } from "../three/Members";
+import { elementColorKey, typeLabel } from "../three/Members";
 
 /** Generated models by request, so the picture buttons and repeated previews don't refetch. */
 const cache = new Map<string, Model>();
@@ -96,19 +97,19 @@ export function GenPreview({ params, view = "iso", compact = false, height = 150
             ))}
           </svg>
         ) : (
-          <div className="h-full flex items-center justify-center text-[10px] text-ink-500">{error ? "" : "…"}</div>
+          <div className="h-full flex items-center justify-center text-[11px] text-ink-500">{error ? "" : "…"}</div>
         )}
-        {!compact && error && <div className="absolute inset-x-0 bottom-0 p-1 text-[10px] text-amber-300 bg-ink-950/80">Can't preview: {error}</div>}
+        {!compact && error && <div className="absolute inset-x-0 bottom-0 p-1 text-[11px] text-amber-300 bg-ink-950/80">{tr("แสดงตัวอย่างไม่ได้", "No preview")}: {error}</div>}
       </div>
       {!compact && drawing && (
-        <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] text-ink-400">
+        <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-ink-400">
           {drawing.keys.map((k) => (
-            <span key={k} className="flex items-center gap-1"><span className="w-2.5 h-[3px] rounded" style={{ background: c.type[k] }} />{TYPE_LABELS[k] ?? k}</span>
+            <span key={k} className="flex items-center gap-1"><span className="w-2.5 h-[3px] rounded" style={{ background: c.type[k] }} />{typeLabel(k)}</span>
           ))}
           <span className="ml-auto num">
             {view === "front" ? `${u.f("length", drawing.dims.x, 1)} × ${u.f("length", drawing.dims.z, 1)}` : `${u.f("length", drawing.dims.x, 1)} × ${u.f("length", drawing.dims.y, 1)} × ${u.f("length", drawing.dims.z, 1)}`} {u.u("length")}
           </span>
-          <span className="w-full text-ink-500">Preview of the geometry that will be generated. Not analysed.</span>
+          <span className="w-full text-ink-500">{tr("ตัวอย่างรูปทรงที่จะได้ ยังไม่ได้คำนวณ", "The shape that will be made, not analysed")}</span>
         </div>
       )}
     </div>
@@ -125,7 +126,7 @@ export function PicturePicker({ options, value, onChange, cols = 3, height = 30 
         <button key={t.key} type="button" onClick={() => onChange(t.key)} title={t.hint ? `${t.label}: ${t.hint}` : t.label}
           className={`rounded border p-1 text-left transition-colors ${value === t.key ? "border-accent bg-accent/10" : "border-ink-800 hover:border-ink-600"}`}>
           <GenPreview compact view={t.view ?? "front"} height={height} params={t.params} />
-          <div className={`text-[10px] mt-0.5 leading-tight truncate ${value === t.key ? "text-accent" : "text-ink-200"}`}>{t.label}</div>
+          <div className={`text-[11px] mt-0.5 leading-tight truncate ${value === t.key ? "text-accent" : "text-ink-200"}`}>{t.label}</div>
         </button>
       ))}
     </div>
@@ -133,24 +134,24 @@ export function PicturePicker({ options, value, onChange, cols = 3, height = 30 
 }
 
 const ROOF = new Set(["pitched", "howe_roof", "fink", "fan", "scissors", "mono", "bowstring"]);
-export const TRUSS_TYPES: { key: string; label: string; hint: string }[] = [
-  { key: "pratt", label: "Pratt", hint: "parallel chords, diagonals in tension" },
-  { key: "howe", label: "Howe", hint: "parallel chords, diagonals in compression" },
-  { key: "warren", label: "Warren", hint: "parallel chords, no verticals" },
-  { key: "warren_v", label: "Warren V", hint: "Warren with verticals" },
-  { key: "k", label: "K-truss", hint: "K-shaped web, short compression members" },
-  { key: "pitched", label: "Pitched Pratt", hint: "gable roof truss, Pratt web" },
-  { key: "howe_roof", label: "Pitched Howe", hint: "gable roof truss, Howe web" },
-  { key: "fink", label: "Fink (W)", hint: "classic W roof truss, 4 top-chord panels" },
-  { key: "fan", label: "Fan", hint: "struts fan out from the bottom-chord third points" },
-  { key: "scissors", label: "Scissors", hint: "raised (pitched) bottom chord for a vaulted ceiling" },
-  { key: "mono", label: "Mono-pitch", hint: "single slope, high end on the right" },
-  { key: "bowstring", label: "Bowstring", hint: "curved (parabolic) top chord" },
+export const TRUSS_TYPES: { key: string; label: string; hint: Pair }[] = [
+  { key: "pratt", label: "Pratt", hint: ["คอร์ดขนาน ตัวทแยงรับแรงดึง", "parallel chords, diagonals in tension"] },
+  { key: "howe", label: "Howe", hint: ["คอร์ดขนาน ตัวทแยงรับแรงอัด", "parallel chords, diagonals in compression"] },
+  { key: "warren", label: "Warren", hint: ["คอร์ดขนาน ไม่มีตัวตั้ง", "parallel chords, no verticals"] },
+  { key: "warren_v", label: "Warren V", hint: ["Warren มีตัวตั้ง", "Warren with verticals"] },
+  { key: "k", label: "K-truss", hint: ["ตัวแทรกรูป K ชิ้นรับแรงอัดสั้น", "K-shaped web, short compression members"] },
+  { key: "pitched", label: "Pitched Pratt", hint: ["หลังคาจั่ว ตัวแทรกแบบ Pratt", "gable roof truss, Pratt web"] },
+  { key: "howe_roof", label: "Pitched Howe", hint: ["หลังคาจั่ว ตัวแทรกแบบ Howe", "gable roof truss, Howe web"] },
+  { key: "fink", label: "Fink (W)", hint: ["หลังคารูป W คอร์ดบน 4 ช่อง", "classic W roof truss, 4 top-chord panels"] },
+  { key: "fan", label: "Fan", hint: ["ตัวค้ำแผ่จากจุดแบ่งสามของคอร์ดล่าง", "struts fan out from the bottom-chord third points"] },
+  { key: "scissors", label: "Scissors", hint: ["คอร์ดล่างยกขึ้น ได้ฝ้าเอียงโปร่ง", "raised (pitched) bottom chord for a vaulted ceiling"] },
+  { key: "mono", label: "Mono-pitch", hint: ["ลาดข้างเดียว ด้านขวาสูง", "single slope, high end on the right"] },
+  { key: "bowstring", label: "Bowstring", hint: ["คอร์ดบนโค้งพาราโบลา", "curved (parabolic) top chord"] },
 ];
 export const isRoofTruss = (k: string) => ROOF.has(k);
 
 /** Picture buttons for choosing the truss type. */
 export function TrussTypePicker({ value, onChange }: { value: string; onChange: (v: string) => void }) {
-  const options = TRUSS_TYPES.map((t) => ({ ...t, params: { type: "truss2d", truss_type: t.key, span: 12, height: ROOF.has(t.key) ? 3 : 2, panels: 6 } }));
+  const options = TRUSS_TYPES.map((t) => ({ ...t, hint: tp(t.hint), params: { type: "truss2d", truss_type: t.key, span: 12, height: ROOF.has(t.key) ? 3 : 2, panels: 6 } }));
   return <PicturePicker options={options} value={value} onChange={onChange} />;
 }

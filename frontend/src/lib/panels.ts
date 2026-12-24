@@ -2,6 +2,7 @@
  * Drawing slabs and walls as rectangles: turning a rectangle into panels between the beams, and masonry walls into line loads.
  * Pure functions on the model (no screen code): tested in frontend/tests/panels.test.ts, rules in docs/conventions.md.
  */
+import type { Pair } from "./lang";
 import { baseLevel, clean, dist, freeId, gridName, levelAt, levelsOf, planeAxes, points, TOL, usedNodes } from "./draw";
 import type { PanelKind, Plane } from "./draw";
 import type { Element, Load, Model, Vec3 } from "./types";
@@ -246,14 +247,14 @@ export function startPanel(m: Model, kind: PanelKind, concrete: string): { t: nu
 }
 
 /* ------------------------------------------------------------------ masonry walls: a load on the beam below */
-export interface Masonry { key: string; name: string; label: string; t: number; /** kg per m² of wall; null = the user gives it */ kg: number | null }
+export interface Masonry { key: string; name: string; label: Pair; t: number; /** kg per m² of wall; null = the user gives it */ kg: number | null }
 /** Usual weights of Thai practice (starting values, can be changed; source in docs/conventions.md). */
 export const MASONRY: Masonry[] = [
-  { key: "brick10", name: "Half-brick wall 10 cm", label: "อิฐมอญครึ่งแผ่น หนา 10 ซม.", t: 0.1, kg: 180 },
-  { key: "brick20", name: "Full-brick wall 20 cm", label: "อิฐมอญเต็มแผ่น หนา 20 ซม.", t: 0.2, kg: 360 },
-  { key: "block10", name: "Concrete block wall 10 cm", label: "คอนกรีตบล็อก หนา 10 ซม.", t: 0.1, kg: 150 },
-  { key: "block15", name: "Concrete block wall 15 cm", label: "คอนกรีตบล็อก หนา 15 ซม.", t: 0.15, kg: 180 },
-  { key: "own", name: "Wall", label: "อิฐมวลเบา / ผนังอื่น (ใส่น้ำหนักเอง)", t: 0.1, kg: null },
+  { key: "brick10", name: "Half-brick wall 10 cm", label: ["อิฐมอญครึ่งแผ่น หนา 10 ซม.", "Half-brick wall, 10 cm"], t: 0.1, kg: 180 },
+  { key: "brick20", name: "Full-brick wall 20 cm", label: ["อิฐมอญเต็มแผ่น หนา 20 ซม.", "Full-brick wall, 20 cm"], t: 0.2, kg: 360 },
+  { key: "block10", name: "Concrete block wall 10 cm", label: ["คอนกรีตบล็อก หนา 10 ซม.", "Concrete block, 10 cm"], t: 0.1, kg: 150 },
+  { key: "block15", name: "Concrete block wall 15 cm", label: ["คอนกรีตบล็อก หนา 15 ซม.", "Concrete block, 15 cm"], t: 0.15, kg: 180 },
+  { key: "own", name: "Wall", label: ["อิฐมวลเบา / ผนังอื่น (ใส่น้ำหนักเอง)", "AAC block or other wall (give the weight)"], t: 0.1, kg: null },
 ];
 
 export interface MasonryReport {

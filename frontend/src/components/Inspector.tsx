@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
 import { combinedResult, factorsFor } from "../lib/combine";
-import { COMP_LABEL, fmt, stressLimit, UNITS } from "../lib/display";
+import { compLabel, fmt, stressLimit, UNITS } from "../lib/display";
 import { supportPressure } from "../lib/footing";
 import { computeFlows, elementTransfers, trace } from "../lib/loadpath";
 import { surfaceStress } from "../lib/shells";
 import { fits, removeMembers } from "../lib/draw";
 import { dropAreaLoads, removePanels } from "../lib/panels";
-import { KIND_TH, makeMembers } from "../drawStore";
+import { KIND, makeMembers } from "../drawStore";
+import { tp } from "../lib/lang";
 import type { ForceComp, Load, Model, Results, Stations, Support, Vec3 } from "../lib/types";
 import { useScene, useStore, useU } from "../store";
 import type { UnitsApi } from "../lib/units";
@@ -216,7 +217,7 @@ function ElementPanel({ model, results, id }: { model: Model; results: Results |
               ))}
             </div>
             <MiniDiagram st={st} comp={comp} u={u} />
-            <div className="text-[10px] text-ink-400 mt-0.5">{COMP_LABEL[comp]} [{u.u(COMP_KIND[comp])}] along member, i → j</div>
+            <div className="text-[10px] text-ink-400 mt-0.5">{compLabel(comp)} [{u.u(COMP_KIND[comp])}] along member, i → j</div>
             {(["N", "Vy", "Vz", "T", "My", "Mz"] as ForceComp[]).map((c) => {
               const m = maxAbs(st[c]);
               return <Row key={c} k={`${c} max |·| (at x=${u.f("length", st.x[m.k], 2)} ${u.u("length")})`} v={u.f(COMP_KIND[c], m.v)} unit={u.u(COMP_KIND[c])} />;
@@ -359,7 +360,7 @@ function NodePanel({ model, results, id }: { model: Model; results: Results | nu
         <div className="flex flex-wrap gap-1">
           {(["column", "beam", "brace", "truss"] as const).map((k) => {
             const [a, b] = multi.map((x) => { const q = model.nodes.find((v) => v.id === x); return q ? ([q.x, q.y, q.z] as Vec3) : null; });
-            return a && b && fits(k, a, b) ? <button key={k} className="btn" onClick={() => { const made = makeMembers([{ a, b }], k); if (made.length) selectMembers(made); }}>{KIND_TH[k]} / {k}</button> : null;
+            return a && b && fits(k, a, b) ? <button key={k} className="btn" onClick={() => { const made = makeMembers([{ a, b }], k); if (made.length) selectMembers(made); }}>{tp(KIND[k])}</button> : null;
           })}
         </div>
         <div className="text-[10px] text-ink-400 mt-1">{multi[0]} → {multi[1]}, with the size chosen in the drawing toolbar.</div>

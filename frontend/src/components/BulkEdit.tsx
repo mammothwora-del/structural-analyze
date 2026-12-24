@@ -1,8 +1,9 @@
+import { tr } from "../lib/lang";
 import { useMemo, useState } from "react";
 import { freeSectionId, sameSection, sectionsOf, visibleMembers } from "../lib/select";
 import type { Model, Section } from "../lib/types";
 import { useScene, useStore, useU } from "../store";
-import { elementColorKey, TYPE_LABELS } from "../three/Members";
+import { elementColorKey, typeLabel } from "../three/Members";
 import { SectionEditor } from "./SectionEditor";
 
 const chip = "px-1.5 py-0.5 rounded border border-ink-700 text-[11px] hover:bg-ink-700 hover:text-ink-100 text-ink-300";
@@ -31,8 +32,8 @@ export function QuickSelect({ model, compact = false }: { model: Model; compact?
       <div className="flex flex-wrap gap-1 mb-1.5">
         <button className={chip} onClick={(e) => pick(vis.map((x) => x.id), e)}>All ({vis.length})</button>
         {Object.entries(byType).map(([k, ids]) => (
-          <button key={k} className={chip} onClick={(e) => pick(ids, e)} title={`Select every ${TYPE_LABELS[k]?.toLowerCase() ?? k} shown`}>
-            <span className="inline-block w-2 h-2 rounded-sm mr-1 align-middle" style={{ background: sc.type[k] }} />{TYPE_LABELS[k] ?? k} ({ids.length})
+          <button key={k} className={chip} onClick={(e) => pick(ids, e)} title={tr("เลือกทุกชิ้นที่แสดงอยู่", "Select all that are shown")}>
+            <span className="inline-block w-2 h-2 rounded-sm mr-1 align-middle" style={{ background: sc.type[k] }} />{typeLabel(k)} ({ids.length})
           </button>
         ))}
       </div>

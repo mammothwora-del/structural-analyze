@@ -7,13 +7,29 @@ import { U, type UnitSystem } from "./lib/units";
 import { download } from "./lib/download";
 import { applyTheme, initialTheme, scene, type Theme } from "./lib/theme";
 import { projectFile, readProjectFile, safeName, type ProjectSettings } from "./lib/project";
+import { applyLang, lang as firstLang, tr, type Lang } from "./lib/lang";
+import { STEP_OF, type Step } from "./lib/steps";
 import { checkAll, rememberStandard, takeRecovery, type CheckAllResult, type Recovery } from "./lib/workflow";
 
 export type Selection = { kind: "element" | "node" | "slab" | "wall"; id: string } | null;
 
 export type StructType = "blank" | "house" | "building" | "truss2d" | "warehouse" | "space_truss" | "lattice_roof";
 
+/** Short message over the 3D view, gone by itself after a few seconds. */
+export interface Notice { id: number; tone: "ok" | "info" | "warn" | "bad"; text: string; until: number; action?: { label: string; run: () => void } }
+
 interface State {
+  /** step of the work whose tools are shown; it follows the mode of the 3D view */
+  step: Step;
+  lang: Lang;                   // language of the screen (kept in this browser)
+  leftOpen: boolean;
+  rightOpen: boolean;
+  bottomOpen: boolean;
+  leftTab: "generate" | "parts" | "sections";
+  notices: Notice[];
+  searchOpen: boolean;
+  /** group of a side panel that a command asks for: it unfolds and scrolls into view */
+  focus: { id: string; n: number };
   model: Model | null;
   /** counts the models opened or generated: the camera then frames the whole model. An edit does not move the camera. */
   fit: number;
@@ -90,6 +106,12 @@ interface State {
   reportInfo: ReportInfo;
   set: (p: Partial<State>) => void;
   setTheme: (t: Theme) => void;
+  setLang: (l: Lang) => void;
+  /** open a step; its first view of the model comes with it */
+  goStep: (s: Step) => void;
+  goMode: (m: Mode) => void;
+  focusOn: (id: string) => void;
+  notify: (tone: Notice["tone"], text: string, action?: Notice["action"]) => void;
   /** select these members (replacing the selection, or added to it) */
   selectMembers: (ids: string[], add?: boolean) => void;
   setModel: (m: Model, keepResults?: boolean) => void;
@@ -124,6 +146,9 @@ const NO_STAB = { buckling: null, pdelta: null, stabError: null, steel: null, st
 export const projectSettings = (s: Pick<State, "units" | "steelCode" | "rcOptions" | "reportInfo" | "deflSettings" | "boqSettings">): ProjectSettings =>
   ({ units: s.units, steelCode: s.steelCode, rcOptions: s.rcOptions, report: s.reportInfo, deflection: s.deflSettings, boq: s.boqSettings });
 
+const flag = (k: string, d: boolean) => { try { const v = localStorage.getItem(k); return v === null ? d : v === "1"; } catch { return d; } };
+let noticeId = 0;
+
 const clone = <T,>(x: T): T => JSON.parse(JSON.stringify(x));
 /** Undo or redo across a "Generate" brings back another structure. */
 const other = (a: Model, b: Model) => a.name !== b.name || JSON.stringify(a.generator) !== JSON.stringify(b.generator);
@@ -135,6 +160,7 @@ const stillThere = ({ selection: s, multi }: Pick<State, "selection" | "multi">,
 };
 
 export const useStore = create<State>((set, get) => ({
+  step: "model", lang: firstLang(), leftOpen: flag("panel.left", true), rightOpen: flag("panel.right", window.innerWidth >= 1200), bottomOpen: false, leftTab: "generate", notices: [], searchOpen: false, focus: { id: "", n: 0 },
   model: null, fit: 0, results: null, resultsStale: false, busy: false, error: null, backendOk: null,
   mode: "model", view: "3d", loadSel: "DL", selection: null, multi: [], boxSelect: false,
   forceComp: "My", shellComp: "vm", deformScale: 50, animate: true, showLabels: false, showSlabs: true,
@@ -145,6 +171,20 @@ export const useStore = create<State>((set, get) => ({
   theme: initialTheme,
   set: (p) => set(p),
   setTheme: (t) => { applyTheme(t); set({ theme: t }); },
+  setLang: (l) => { applyLang(l); set({ lang: l }); },
+  goMode: (m) => set({ mode: m, view: "3d", step: STEP_OF[m] }),
+  goStep: (step) => {
+    const { mode, results, model } = get();
+    // the documents are about the whole model: the view stays as it is
+    if (step === "docs") { set({ step }); return; }
+    if (STEP_OF[mode] === step) { set({ step, view: "3d" }); return; }
+    set({ step, view: "3d", mode: step === "results" ? (model && results ? "loadpath" : "deformation") : step });
+  },
+  focusOn: (id) => set({ focus: { id, n: get().focus.n + 1 } }),
+  notify: (tone, text, action) => {
+    const n = { id: ++noticeId, tone, text, action, until: Date.now() + (tone === "bad" ? 14000 : action ? 9000 : 5000) };
+    set({ notices: [...get().notices.slice(-2), n] });
+  },
   selectMembers: (ids, add = false) => {
     const st = get();
     const prev = add ? [...(st.selection?.kind === "element" ? [st.selection.id] : []), ...st.multi.filter((x) => st.model?.elements.some((e) => e.id === x))] : [];
@@ -181,10 +221,12 @@ export const useStore = create<State>((set, get) => ({
     if (!startup) rememberStandard(params.standard);
     try {
       const m = await api.generate(params);
-      set({ ...NO_STAB, model: m, fit: get().fit + 1, results: null, resultsStale: false, selection: null, trace: null, isolated: null, mode: "model", pristine: startup ? m : pristine,
+      set({ ...NO_STAB, model: m, fit: get().fit + 1, results: null, resultsStale: false, selection: null, trace: null, isolated: null, mode: "model", step: "model", pristine: startup ? m : pristine,
         // undo brings back the model that this one replaces (the program's own start model is not worth keeping)
         history: old && old !== pristine ? [...history.slice(-30), old] : [], future: [],
         log: [...get().log, `New model "${m.name}": ${m.elements.length} members${m.slabs.length ? `, ${m.slabs.length} slab panels` : ""}${m.walls?.length ? `, ${m.walls.length} walls` : ""}, ${m.supports.length} supports.`] });
+      if (!startup) get().notify("ok", tr(`สร้าง "${m.name}" แล้ว: ${m.elements.length} ชิ้นส่วน`, `Made "${m.name}": ${m.elements.length} members`),
+        old && old !== pristine ? { label: tr("เอาโมเดลเดิมคืน", "Bring the old model back"), run: () => get().undo() } : undefined);
     } catch (e) {
       set({ error: String((e as Error).message) });
     } finally {
@@ -201,9 +243,13 @@ export const useStore = create<State>((set, get) => ({
       const loadSel = r.cases[want] || m.combinations.some((c) => c.id === want) ? want : m.load_cases[0]?.id;
       set({ results: r, resultsStale: false, loadSel, trace: null, pdelta: null, log: [...get().log, "— Analysis —", ...r.log, ...r.warnings.map((w) => `[${w.level.toUpperCase()}] ${w.case ? w.case + ": " : ""}${w.message}`)],
         mode: get().mode === "model" || get().mode === "loads" ? "loadpath" : get().mode, bottomTab: r.warnings.length ? "warnings" : get().bottomTab });
+      const n = r.warnings.filter((w) => w.level !== "info").length;
+      if (!r.ok) get().notify("bad", tr("โครงสร้างไม่เสถียรหรือแรงไม่สมดุล ผลชุดนี้ใช้ไม่ได้", "The structure is unstable or not in equilibrium: do not use these results"), { label: tr("ดูสาเหตุ", "See why"), run: () => set({ bottomTab: "warnings", bottomOpen: true }) });
+      else if (n) get().notify("warn", tr(`วิเคราะห์เสร็จ มีคำเตือน ${n} ข้อ`, `Analysis done, ${n} warning${n > 1 ? "s" : ""}`), { label: tr("ดูคำเตือน", "See them"), run: () => set({ bottomTab: "warnings", bottomOpen: true }) });
+      else get().notify("ok", tr("วิเคราะห์เสร็จ แรงสมดุลทุกกรณี", "Analysis done, every load case is in equilibrium"));
     } catch (e) {
       const msg = String((e as Error).message);
-      set({ error: msg, log: [...get().log, `[ERROR] Analysis failed: ${msg}`], bottomTab: "log" });
+      set({ error: msg, log: [...get().log, `[ERROR] Analysis failed: ${msg}`], bottomTab: "log", bottomOpen: true });
     } finally {
       set({ busy: false });
     }
@@ -211,7 +257,7 @@ export const useStore = create<State>((set, get) => ({
   runCheckAll: async () => {
     const m = get().model;
     if (!m || get().checkBusy) return;
-    set({ checkBusy: true, checkError: null, bottomTab: "check" });
+    set({ checkBusy: true, checkError: null, bottomTab: "check", bottomOpen: true });
     try {
       const { results, ...check } = await checkAll(m, get().steelCode || undefined, get().rcOptions, get().deflSettings);
       if (get().model !== m) { set({ checkError: "The model changed during the check: run it again." }); return; }
@@ -304,13 +350,14 @@ export const useStore = create<State>((set, get) => ({
     const name = `${safeName(model.name)}.sproj`;
     download(name, projectFile(model, projectSettings(get())));
     set({ log: [...log, `Project saved as ${name} (model and settings; results are recalculated after opening).`] });
+    get().notify("ok", tr(`บันทึกเป็นไฟล์ ${name} ในโฟลเดอร์ดาวน์โหลดแล้ว`, `Saved as ${name} in your downloads folder`));
   },
   openProject: (text, fileName) => {
     try {
       const { model, settings, savedAt } = readProjectFile(text);
       get().setModel(model);
       set({
-        history: [], future: [], isolated: null, maxLevel: null, mode: "model", view: "3d", loadSel: model.load_cases[0]?.id ?? "DL", error: null,
+        history: [], future: [], isolated: null, maxLevel: null, mode: "model", view: "3d", step: "model", loadSel: model.load_cases[0]?.id ?? "DL", error: null,
         ...(settings.units ? { units: settings.units } : {}),
         ...(settings.steelCode != null ? { steelCode: settings.steelCode } : {}),
         ...(settings.rcOptions ? { rcOptions: settings.rcOptions } : {}),
@@ -344,6 +391,17 @@ export const useStore = create<State>((set, get) => ({
     }
   },
 }));
+
+// the step follows the mode, whatever sets it; the folded panels are remembered
+useStore.subscribe((s, p) => {
+  if (s.mode !== p.mode || s.view !== p.view) {
+    const step = s.view === "dashboard" ? "results" : s.view === "typical" ? "design" : STEP_OF[s.mode];
+    if (s.step === p.step && s.step !== step) useStore.setState({ step });
+  }
+  if (s.leftOpen !== p.leftOpen || s.rightOpen !== p.rightOpen) {
+    try { localStorage.setItem("panel.left", s.leftOpen ? "1" : "0"); localStorage.setItem("panel.right", s.rightOpen ? "1" : "0"); } catch { /* storage unavailable */ }
+  }
+});
 
 /** Unit formatter bound to the selected display system. */
 export const useU = () => U(useStore((s) => s.units));

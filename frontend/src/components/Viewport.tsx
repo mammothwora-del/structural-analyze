@@ -17,26 +17,14 @@ import { ShellFlowArrows, ShellSurfaces, WallPanels } from "../three/Shells";
 import { Hinges } from "../three/Hinges";
 import { shellScale } from "../lib/shells";
 import { Legend } from "./Legend";
-import { StabilityPanel } from "./StabilityPanel";
-import { DesignPanel, deflDisplay, designDisplay } from "./DesignPanel";
+import { BucklingBadge, BusyPill, EmptyGrid, LoadPathBadge, MODES, NoModel, NoResults, ViewHead, ViewTools } from "./ViewOverlays";
+import { deflDisplay, designDisplay } from "./DesignPanel";
 import { BucklingShape } from "../three/BucklingShape";
 import { DrawLayer, MasonryWalls, splitByPlane } from "../three/DrawLayer";
 import { useDraw, setTool, type ViewName } from "../drawStore";
 import { DrawBar } from "./DrawBar";
 
 THREE.Object3D.DEFAULT_UP.set(0, 0, 1);
-
-export const MODES: { id: Mode; label: string; needs?: boolean; key: string }[] = [
-  { id: "model", label: "Model", key: "1" },
-  { id: "loads", label: "Loads", key: "2" },
-  { id: "loadpath", label: "Load Path", needs: true, key: "3" },
-  { id: "stress", label: "Stress", needs: true, key: "4" },
-  { id: "deformation", label: "Deformation", needs: true, key: "5" },
-  { id: "forces", label: "Internal Forces", needs: true, key: "6" },
-  { id: "reactions", label: "Foundation Reactions", needs: true, key: "7" },
-  { id: "stability", label: "Stability", key: "8" },
-  { id: "design", label: "Design", key: "9" },
-];
 
 /** Modes with something that moves while Animate is on. In the others the 3D view is drawn only when it changes. */
 const MOVING = new Set<Mode>(["loads", "loadpath", "deformation", "stability"]);
@@ -48,8 +36,8 @@ function Redraw() {
   return null;
 }
 
-/** Height of the drawing toolbar with its option rows, and width of the view buttons (px): kept free in the straight views. */
-const BAR = { top: 190, left: 104 };
+/** Height of the options of the drawing tool, and width of the view buttons (px): kept free in the straight views. */
+const BAR = { top: 118, left: 58 };
 
 function CameraRig({ view, nonce }: { view: ViewName; nonce: number }) {
   const { camera, controls, size } = useThree() as unknown as { size: { width: number; height: number }; camera: THREE.Camera & { zoom: number; fov?: number; isOrthographicCamera?: boolean; updateProjectionMatrix: () => void }; controls: { target: THREE.Vector3; update: () => void } | null };
@@ -97,11 +85,11 @@ export function Viewport() {
   const stale = s.resultsStale;
   const usable = results && !stale ? results : null;
   const flows = useMemo(() => (model && usable && (mode === "loadpath") ? computeFlows(model, usable, loadSel, pathDir) : null), [model, usable, loadSel, pathDir, mode]);
-  const display = useMemo(() => (model ? displayValues(mode, model, usable, loadSel, forceComp, flows, colorTransform) : null), [mode, model, usable, loadSel, forceComp, flows, colorTransform]);
+  const display = useMemo(() => (model ? displayValues(mode, model, usable, loadSel, forceComp, flows, colorTransform) : null), [mode, model, usable, loadSel, forceComp, flows, colorTransform, s.lang]);
   const res = useMemo(() => (model && usable ? combinedResult(model, usable, loadSel) : null), [model, usable, loadSel]);
   const hasMesh = !!usable?.mesh;
   const shellSlabs = usable?.slab_model === "shell";
-  const sScale = useMemo(() => (usable && res && hasMesh && mode === "stress" ? shellScale(res, usable, shellComp) : null), [usable, res, hasMesh, mode, shellComp]);
+  const sScale = useMemo(() => (usable && res && hasMesh && mode === "stress" ? shellScale(res, usable, shellComp) : null), [usable, res, hasMesh, mode, shellComp, s.lang]);
   // slabs/walls drawn as plain panels when there is no shell mesh to show
   const panels = (op?: number) => (<>{s.showSlabs && <Slabs model={model!} opacity={op} />}<WallPanels model={model!} /></>);
 
@@ -112,7 +100,7 @@ export function Viewport() {
   useEffect(() => { if (s.boxSelect && useDraw.getState().tool) setTool(null); }, [s.boxSelect]);
   const cut = useMemo(() => (drawing && model ? splitByPlane(model, plane) : null), [drawing, model, plane]);
 
-  if (!model) return <div className="flex-1 grid place-items-center text-ink-400">Generate or open a model to start.</div>;
+  if (!model) return <div className="viewport-bg grid flex-1 place-items-center"><NoModel /></div>;
 
   const needsResults = MODES.find((m) => m.id === mode)?.needs;
   const showResults = needsResults && usable && res;
@@ -239,116 +227,15 @@ export function Viewport() {
       </Canvas>
 
       <BoxSelectOverlay />
-      <ModeBar />
       {mode === "model" && <DrawBar model={model} />}
       <ViewTools onView={(v) => { setView(v); if (!drawing) useDraw.setState({ aligned: "" }); }} wrap={wrap} />
-      {showResults && display && <Legend display={display} flows={flows} shellScale={sScale} />}
-      {needsResults && !usable && (
-        <div className="absolute z-20 inset-x-0 top-16 mx-auto w-fit rounded border border-amber-500/40 bg-amber-500/10 px-4 py-2 text-amber-200 text-xs">
-          {stale ? "The model changed since the last analysis. Run ANALYZE to update results." : "Run ANALYZE to calculate results for this mode."}
-        </div>
-      )}
+      <ViewHead flows={flows} hasMesh={hasMesh} />
+      {showResults && display && <Legend display={display} shellScale={sScale} />}
+      {needsResults && !usable && <NoResults stale={stale} />}
+      {mode === "model" && !drawing && !model.elements.length && !model.slabs.length && !model.sketch?.length && <EmptyGrid />}
+      <BusyPill />
       {showResults && mode === "loadpath" && <LoadPathBadge />}
-      {mode === "loads" && <LoadsInfo />}
-      {mode === "stability" && <StabilityPanel />}
-      {mode === "design" && <DesignPanel model={model} />}
-      {bMode && (
-        <div className="absolute z-[15] left-1/2 -translate-x-1/2 bottom-3 rounded-md border border-ink-700 bg-ink-900/90 px-3 py-1.5 text-[11px] text-ink-300 backdrop-blur">
-          <b className="text-emerald-300">CALCULATED</b> buckling mode {s.bucklingMode + 1}, α<sub>cr</sub> = <b className="text-ink-100 num">{bMode.factor.toFixed(3)}</b>
-          <span className="text-ink-600"> | </span>shape scaled for display (a mode has no size); colour = relative amplitude
-        </div>
-      )}
-    </div>
-  );
-}
-
-function ModeBar() {
-  const { mode, set, results } = useStore();
-  return (
-    <div className="absolute z-20 left-[104px] right-2 mx-auto w-fit max-w-[calc(100%-112px)] overflow-x-auto top-2 flex gap-0.5 rounded-md border border-ink-700 bg-ink-900/90 p-0.5 backdrop-blur shadow-lg">
-      {MODES.map((m) => (
-        <button key={m.id} title={`${m.label} (${m.key})`} onClick={() => set({ mode: m.id })}
-          className={`px-2.5 max-[1439px]:px-1.5 py-1 rounded text-xs max-[1439px]:text-[11px] whitespace-nowrap transition-colors ${mode === m.id ? "bg-accent text-ink-950 font-semibold" : "text-ink-300 hover:bg-ink-700"} ${m.needs && !results ? "opacity-60" : ""}`}>
-          {m.label}
-        </button>
-      ))}
-    </div>
-  );
-}
-
-function ViewTools({ onView, wrap }: { onView: (v: ViewName) => void; wrap: React.RefObject<HTMLDivElement> }) {
-  const { ortho, set, showLabels, animate, showSlabs, showDims, labelSize, boxSelect } = useStore();
-  const setSize = (v: number) => { set({ labelSize: v }); try { localStorage.setItem("labelSize", String(v)); } catch { /* storage unavailable */ } };
-  const B = ({ on, children, onClick, title }: { on?: boolean; children: React.ReactNode; onClick: () => void; title: string }) => (
-    <button title={title} onClick={onClick} className={`w-full px-2 py-1 rounded text-[11px] text-left ${on ? "bg-accent/20 text-accent" : "text-ink-300 hover:bg-ink-700"}`}>{children}</button>
-  );
-  return (
-    <div className="absolute z-20 left-2 top-2 w-[92px] flex flex-col gap-0.5 rounded-md border border-ink-700 bg-ink-900/90 p-1 backdrop-blur">
-      <div className="panel-title px-1 pb-0.5">View</div>
-      <B title="Isometric" onClick={() => onView("iso")}>Iso</B>
-      <B title="Plan view" onClick={() => onView("top")}>Top</B>
-      <B title="Front elevation (XZ)" onClick={() => onView("front")}>Front</B>
-      <B title="Side elevation (YZ)" onClick={() => onView("right")}>Right</B>
-      <div className="h-px bg-ink-700 my-0.5" />
-      <B title="Orthographic / perspective" on={ortho} onClick={() => set({ ortho: !ortho })}>{ortho ? "Ortho" : "Persp."}</B>
-      <B title="Numeric labels" on={showLabels} onClick={() => set({ showLabels: !showLabels })}>Labels</B>
-      <B title="Animate loads / flow / deformation" on={animate} onClick={() => set({ animate: !animate })}>Animate</B>
-      <B title="Show slabs" on={showSlabs} onClick={() => set({ showSlabs: !showSlabs })}>Slabs</B>
-      <B title="Dimensions between grid lines" on={showDims} onClick={() => set({ showDims: !showDims })}>Dims</B>
-      <B title="Drag a box to select members (B)" on={boxSelect} onClick={() => set({ boxSelect: !boxSelect })}>Box select</B>
-      <label className="px-1 pt-0.5 text-[10px] text-ink-400" title="Size of grid names and dimension text">
-        <div className="flex justify-between"><span>Text size</span><span>{Math.round(labelSize * 100)}%</span></div>
-        <input type="range" min={0.6} max={3} step={0.1} value={labelSize} aria-label="Grid and dimension text size"
-          className="w-full accent-sky-400" onChange={(e) => setSize(+e.target.value)} />
-      </label>
-      <B title="Fullscreen" onClick={() => { if (document.fullscreenElement) document.exitFullscreen(); else wrap.current?.requestFullscreen(); }}>Fullscreen</B>
-    </div>
-  );
-}
-
-function LoadPathBadge() {
-  const { trace, set, results } = useStore();
-  return (
-    <div className="absolute z-[15] left-1/2 -translate-x-1/2 bottom-3 flex items-center gap-3 rounded-md border border-ink-700 bg-ink-900/90 px-3 py-1.5 text-[11px] text-ink-300 backdrop-blur">
-      <span><b className="text-emerald-300">CALCULATED</b> member flows from FEM internal forces</span>
-      <span className="text-ink-600">|</span>
-      {results?.slab_model === "shell"
-        ? <span><b className="text-emerald-300">CALCULATED</b> slab → beam transfer and slab/wall load flux (shell FEM)</span>
-        : <span><b className="text-amber-300">ASSUMED</b> slab → beam tributary areas (slab analysis = tributary)</span>}
-      {trace && (<>
-        <span className="text-ink-600">|</span>
-        <span>Tracing {trace.direction === "down" ? "down from" : "up to"} <b className="text-accent">{trace.start}</b> ({trace.total.toFixed(1)} kN, proportional sharing)</span>
-        <button className="btn" onClick={() => set({ trace: null })}>Clear trace</button>
-      </>)}
-    </div>
-  );
-}
-
-function LoadsInfo() {
-  const { model, loadSel, results } = useStore();
-  const sc = useScene();
-  if (!model) return null;
-  const combo = model.combinations.find((c) => c.id === loadSel);
-  const factors = combo ? combo.factors : { [loadSel]: 1 };
-  return (
-    <div className="absolute z-20 right-2 top-12 w-[230px] rounded-md border border-ink-700 bg-ink-900/92 p-2.5 text-[11px] backdrop-blur">
-      <div className="panel-title mb-1">Applied loads — {loadSel}</div>
-      {Object.entries(factors).map(([c, f]) => {
-        const lc = model.load_cases.find((x) => x.id === c);
-        const r = results?.cases[c];
-        return (
-          <div key={c} className="py-1 border-b border-ink-800">
-            <div className="flex justify-between"><span className="font-mono text-ink-200">{f} × {c}</span><span className="num text-ink-300">{r ? `ΣFz ${(f * r.equilibrium.applied[2]).toFixed(0)} kN` : ""}</span></div>
-            <div className="text-ink-400">{lc?.name}{lc?.self_weight ? " · incl. self-weight (members, slabs, walls)" : ""} · {model.loads.filter((l) => l.case === c).length} load items</div>
-          </div>
-        );
-      })}
-      <div className="mt-1.5 space-y-0.5 text-ink-400">
-        <div><span className="inline-block w-2 h-2 rounded-full mr-1" style={{ background: sc.loadArea }} />Area loads on slabs (kN/m²)</div>
-        <div><span className="inline-block w-2 h-2 rounded-full mr-1" style={{ background: sc.loadNodal }} />Nodal / point loads (kN)</div>
-        <div><span className="inline-block w-2 h-2 rounded-full mr-1" style={{ background: sc.loadLine }} />Member line loads (kN/m)</div>
-        <div>Turn on Labels to show magnitudes.</div>
-      </div>
+      {bMode && <BucklingBadge mode={bMode} n={s.bucklingMode + 1} />}
     </div>
   );
 }

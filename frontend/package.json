@@ -10,6 +10,9 @@
     "test": "esbuild tests/draw.test.ts tests/panels.test.ts --bundle --platform=node --format=esm --outdir=dist-tests --out-extension:.js=.mjs --log-level=warning && node --test dist-tests/draw.test.mjs dist-tests/panels.test.mjs"
   },
   "dependencies": {
+    "@fontsource/ibm-plex-mono": "5.3.2",
+    "@fontsource/ibm-plex-sans": "5.3.1",
+    "@fontsource/ibm-plex-sans-thai": "5.3.1",
     "@react-three/drei": "9.114.0",
     "@react-three/fiber": "8.17.10",
     "react": "18.3.1",

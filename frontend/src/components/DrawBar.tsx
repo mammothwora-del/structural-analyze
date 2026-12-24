@@ -1,44 +1,20 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { baseLevel, dist, dropSketch, joinTouching, planeLines, removeMembers, startMaterial, starter, TOL } from "../lib/draw";
+import { baseLevel, dist, dropSketch, joinTouching, planeLines, startMaterial, starter, TOL } from "../lib/draw";
 import type { DrawTool, MemberKind, PanelKind, Plane } from "../lib/draw";
-import { KG, MASONRY, removePanels } from "../lib/panels";
+import { KG, MASONRY } from "../lib/panels";
 import type { Kind } from "../lib/units";
 import { freeSectionId, sameSection } from "../lib/select";
 import type { Model, Section } from "../lib/types";
-import { byCorners, canDrawOn, caseOf, columnTo, isPanel, KIND_TH, kindOf, lookAt, makeMembers, masonryFor, panelFor, planeKey, resetDrawing, ROLES, sectionFor, setPlane, setTool, useDraw, wallTo } from "../drawStore";
+import { byCorners, canDrawOn, caseOf, columnTo, isPanel, KIND, kindOf, lookAt, makeMembers, masonryFor, panelFor, planeKey, resetDrawing, ROLES, sectionFor, setPlane, setTool, useDraw, wallTo } from "../drawStore";
 import { useScene, useStore, useU } from "../store";
 import { openJoints } from "../three/DrawLayer";
+import { tp, tr, type Pair } from "../lib/lang";
+import { Icon } from "./icons";
 import { SectionEditor } from "./SectionEditor";
 
 /* ------------------------------------------------------------------ small parts */
-const ICON: Record<string, string> = {
-  select: "M5 3l13 8-6 1.2L9 18z",
-  sketch: "M4 19l3-1L18 7l-2-2L5 16zM14 21h6",
-  column: "M9 3h6M9 21h6M10.5 3v18M13.5 3v18",
-  beam: "M3 9v6M21 9v6M3 10.5h18M3 13.5h18",
-  brace: "M5 20L19 4M5 4v16h14",
-  truss: "M2 18h20L12 6zM12 6v12M7 12l5 6 5-6",
-  slab: "M2 13l9-6 11 4-9 7zM2 13v3l11 5v-3M13 21l9-7v-3",
-  wall: "M3 5h18v14H3zM3 12h18M9 5v7M15 12v7",
-  undo: "M9 7L4 12l5 5M4 12h10a6 6 0 0 1 6 6",
-  redo: "M15 7l5 5-5 5M20 12H10a6 6 0 0 0-6 6",
-  del: "M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13",
-};
-const Icon = ({ name }: { name: string }) => (
-  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d={ICON[name]} /></svg>
-);
-
-function ToolButton({ icon, label, title, on, disabled, onClick }: { icon: string; label?: string; title: string; on?: boolean; disabled?: boolean; onClick: () => void }) {
-  return (
-    <button type="button" title={title} aria-label={title} aria-pressed={on} disabled={disabled} onClick={onClick}
-      className={`flex items-center gap-1 rounded px-2 max-[1359px]:px-1 py-1 text-xs whitespace-nowrap transition-colors disabled:opacity-35 ${on ? "bg-accent text-ink-950 font-semibold" : "text-ink-200 hover:bg-ink-700"}`}>
-      <Icon name={icon} />{label}
-    </button>
-  );
-}
-
 const Field = ({ label, title, children }: { label: string; title?: string; children: ReactNode }) => (
-  <label className="flex items-center gap-1 text-[11px] text-ink-400 whitespace-nowrap" title={title}>{label}{children}</label>
+  <label className="flex items-center gap-1 text-[12px] text-ink-400 whitespace-nowrap" title={title}>{label}{children}</label>
 );
 const Pick = ({ value, onChange, options, label }: { value: string; onChange: (v: string) => void; options: [string, string][]; label: string }) => (
   <select aria-label={label} className="input !w-auto !py-1" value={value} onChange={(e) => onChange(e.target.value)}>
@@ -46,7 +22,7 @@ const Pick = ({ value, onChange, options, label }: { value: string; onChange: (v
   </select>
 );
 const Check = ({ on, onChange, children, title }: { on: boolean; onChange: (v: boolean) => void; children: ReactNode; title: string }) => (
-  <label title={title} className="flex items-center gap-1 text-[11px] text-ink-300 whitespace-nowrap cursor-pointer">
+  <label title={title} className="flex items-center gap-1.5 text-[12px] text-ink-200 whitespace-nowrap cursor-pointer">
     <input type="checkbox" className="accent-sky-400" checked={on} onChange={(e) => onChange(e.target.checked)} />{children}
   </label>
 );
@@ -88,32 +64,32 @@ function SectionPicker({ model, kind }: { model: Model; kind: MemberKind }) {
     choose(k);
   };
   const steel = (s: Section) => model.materials[s.material]?.kind === "steel";
-  const groups: [string, string[]][] = [["คอนกรีต", Object.keys(model.sections).filter((k) => !steel(model.sections[k]))], ["เหล็ก", Object.keys(model.sections).filter((k) => steel(model.sections[k]))]];
+  const groups: ["concrete" | "steel", string[]][] = [["concrete", Object.keys(model.sections).filter((k) => !steel(model.sections[k]))], ["steel", Object.keys(model.sections).filter((k) => steel(model.sections[k]))]];
   return (
     <div ref={box} className="relative">
-      <button type="button" aria-expanded={open} title="Material and size of the new members" onClick={() => { setOpen(!open); setDraft(null); }}
-        className="flex items-center gap-1.5 rounded border border-accent/60 bg-accent/10 px-2 py-1 text-xs text-ink-200 hover:bg-accent/20 max-w-[340px] whitespace-nowrap">
-        <span className="text-ink-400 text-[11px]">วัสดุ/ขนาด</span>
-        <b className="truncate">{sec ? sec.name ?? id : "เลือก"}</b>{isNew && <span className="text-ink-400 text-[11px]" title="The model has no such member yet: a starting size, not designed">ค่าเริ่มต้น</span>}<span className="text-ink-400">▾</span>
+      <button type="button" aria-expanded={open} title={tr("วัสดุและขนาดของชิ้นที่จะวาด", "Material and size of the new members")} onClick={() => { setOpen(!open); setDraft(null); }}
+        className="flex items-center gap-1.5 rounded-md border border-ink-600 bg-ink-800 px-2 py-1 text-[12.5px] text-ink-100 hover:bg-ink-700 max-w-[340px] whitespace-nowrap">
+        <Icon name={sec && !steel(sec) ? "rc" : "section"} size={17} /><span className="text-ink-400">{tr("ขนาด", "Size")}</span>
+        <b className="truncate font-semibold">{sec ? sec.name ?? id : tr("เลือก", "choose")}</b>{isNew && <span className="text-[12px] text-ink-400" title={tr("โมเดลยังไม่มีชิ้นแบบนี้ เป็นขนาดเริ่มต้น ยังไม่ได้ออกแบบ", "The model has no such member yet: a starting size, not designed")}>{tr("ค่าเริ่มต้น", "starting size")}</span>}<Icon name="down" size={13} className="text-ink-400" />
       </button>
       {open && (
         <div className="absolute left-0 top-full mt-1 z-30 w-[290px] max-h-[56vh] overflow-y-auto rounded-md border border-ink-700 bg-ink-900 p-2 shadow-xl">
           {!draft && groups.map(([label, ids]) => (
             <div key={label} className="mb-1.5">
               <div className="flex items-center justify-between mb-0.5">
-                <span className="panel-title">{label}</span>
-                <button type="button" className="text-[11px] text-accent hover:underline" onClick={() => setDraft(label === "เหล็ก" ? starter(model, d.role[kind]) : newConcrete(model))}>+ ขนาดใหม่</button>
+                <span className="text-[12.5px] font-semibold text-ink-200">{label === "steel" ? tr("เหล็ก", "Steel") : tr("คอนกรีต", "Concrete")}</span>
+                <button type="button" className="text-[12px] font-medium text-accent hover:underline" onClick={() => setDraft(label === "steel" ? starter(model, d.role[kind]) : newConcrete(model))}>{tr("ขนาดใหม่", "New size")}</button>
               </div>
               {ids.map((k) => (
                 <button key={k} type="button" onClick={() => choose(k)}
-                  className={`flex w-full justify-between gap-2 rounded px-1.5 py-1 text-left text-xs ${k === id ? "bg-accent/20 text-accent" : "text-ink-200 hover:bg-ink-800"}`}>
+                  className={`flex w-full justify-between gap-2 rounded px-1.5 py-1 text-left text-[12.5px] ${k === id ? "bg-accent/20 text-accent" : "text-ink-200 hover:bg-ink-800"}`}>
                   <span className="truncate">{model.sections[k].name ?? k}</span><span className="text-ink-400 shrink-0">{k}</span>
                 </button>
               ))}
-              {!ids.length && <div className="text-[11px] text-ink-400 px-1.5">ยังไม่มี</div>}
+              {!ids.length && <div className="text-[12px] text-ink-400 px-1.5">{tr("ยังไม่มี", "none yet")}</div>}
             </div>
           ))}
-          {draft && <SectionEditor model={model} value={draft} saveLabel="ใช้ขนาดนี้" onSave={save} onCancel={() => setDraft(null)} />}
+          {draft && <SectionEditor model={model} value={draft} saveLabel={tr("ใช้ขนาดนี้", "Use this size")} onSave={save} onCancel={() => setDraft(null)} />}
         </div>
       )}
     </div>
@@ -130,24 +106,24 @@ function MemberOptions({ model, kind }: { model: Model; kind: MemberKind }) {
   return (
     <>
       <SectionPicker model={model} kind={kind} />
-      {roles && <Field label="ชนิด"><Pick label="ชนิดของชิ้นส่วน" value={role} options={roles} onChange={(v) => d.set({ role: { ...d.role, [kind]: v } })} /></Field>}
+      {roles && <Field label={tr("ชนิด", "Type")}><Pick label={tr("ชนิดของชิ้นส่วน", "Type of member")} value={role} options={roles.map(([k, l]) => [k, tp(l)])} onChange={(v) => d.set({ role: { ...d.role, [kind]: v } })} /></Field>}
       {kind === "beam" && (
-        <Field label="ปลาย" title="Rigid: moment connection. Hinged: simply supported, no moment at the ends">
-          <Pick label="ปลายคาน" value={d.pinned[role] ? "pin" : "rigid"} options={[["rigid", "ยึดแน่น"], ["pin", "ข้อหมุน"]]} onChange={(v) => d.set({ pinned: { ...d.pinned, [role]: v === "pin" } })} />
+        <Field label={tr("ปลาย", "Ends")} title={tr("ยึดแน่น: ถ่ายโมเมนต์ ข้อหมุน: วางบนที่รองรับธรรมดา ปลายไม่มีโมเมนต์", "Rigid: moment connection. Hinged: simply supported, no moment at the ends")}>
+          <Pick label={tr("ปลายคาน", "Beam ends")} value={d.pinned[role] ? "pin" : "rigid"} options={[["rigid", tr("ยึดแน่น", "rigid")], ["pin", tr("ข้อหมุน", "hinged")]]} onChange={(v) => d.set({ pinned: { ...d.pinned, [role]: v === "pin" } })} />
         </Field>
       )}
       {plan !== null && to !== null && (
-        <Field label="ถึงระดับ" title="The column stands between the plan and this level">
-          <Pick label="ปลายอีกด้านของเสา" value={String(to)} options={levels.filter((l) => Math.abs(l.pos - plan) > TOL).map((l) => [String(l.pos), `${l.name} ${u.f("length", l.pos, 2)}`])} onChange={(v) => d.set({ other: +v })} />
+        <Field label={tr("ถึงระดับ", "To level")} title={tr("เสายืนระหว่างแปลนนี้กับระดับที่เลือก", "The column stands between the plan and this level")}>
+          <Pick label={tr("ปลายอีกด้านของเสา", "Other end of the column")} value={String(to)} options={levels.filter((l) => Math.abs(l.pos - plan) > TOL).map((l) => [String(l.pos), `${l.name} ${u.f("length", l.pos, 2)}`])} onChange={(v) => d.set({ other: +v })} />
         </Field>
       )}
       {atBase && (
-        <Field label="ฐาน" title="Support put under a column that reaches the lowest level, with a footing of a starting size">
-          <Pick label="ฐานรองรับ" value={d.base} options={[["fixed", "ยึดแน่น"], ["pinned", "หมุนได้"], ["none", "ไม่ใส่"]]} onChange={(v) => d.set({ base: v as typeof d.base })} />
+        <Field label={tr("ฐาน", "Base")} title={tr("จุดรองรับใต้เสาที่ลงถึงระดับล่างสุด พร้อมฐานรากขนาดเริ่มต้น", "Support put under a column that reaches the lowest level, with a footing of a starting size")}>
+          <Pick label={tr("ฐานรองรับ", "Support")} value={d.base} options={[["fixed", tr("ยึดแน่น", "fixed")], ["pinned", tr("หมุนได้", "pinned")], ["none", tr("ไม่ใส่", "none")]]} onChange={(v) => d.set({ base: v as typeof d.base })} />
         </Field>
       )}
       <Check on={d.connect[kind]} onChange={(v) => d.set({ connect: { ...d.connect, [kind]: v } })}
-        title="On: the line is joined to every member that it crosses. Off: members that cross pass each other. The two ends are always joined.">ต่อจุดตัด</Check>
+        title={tr("เปิด: ต่อกับทุกชิ้นที่เส้นตัดผ่าน ปิด: ผ่านกันโดยไม่ต่อ ปลายทั้งสองต่อเสมอ", "On: the line is joined to every member that it crosses. Off: members that cross pass each other. The two ends are always joined.")}>{tr("ต่อจุดตัด", "Join crossings")}</Check>
     </>
   );
 }
@@ -159,44 +135,44 @@ function PanelOptions({ model, kind }: { model: Model; kind: PanelKind }) {
   const own = (p: { t?: number; material?: string }) => d.set({ panel: { ...d.panel, [kind]: { ...d.panel[kind], ...p } } });
   const concrete = Object.keys(model.materials).filter((k) => model.materials[k].kind === "concrete");
   const plan = kind === "wall" && d.plane.kind === "level" ? d.plane.at : null, to = plan !== null ? wallTo(model, plan, d) : null;
-  const names = concrete.map((k) => <option key={k} value={k}>{kind === "wall" ? "คสล. " : ""}{model.materials[k].name || k}</option>);
+  const names = concrete.map((k) => <option key={k} value={k}>{kind === "wall" ? tr("คสล. ", "RC ") : ""}{model.materials[k].name || k}</option>);
   const load = (key: "sdl" | "live", type: "sdl" | "live", label: string, title: string) => {
     const c = caseOf(model, type);
-    return c && <Field label={label} title={`${title} (load case ${c}). 0 = none`}><NumberInput label={label} kind="areaLoad" digits={2} value={d.slabLoads[key]} onChange={(v) => d.set({ slabLoads: { ...d.slabLoads, [key]: Math.max(0, v) } })} /></Field>;
+    return c && <Field label={label} title={`${title} (${tr("กรณี", "load case")} ${c}). 0 = ${tr("ไม่มี", "none")}`}><NumberInput label={label} kind="areaLoad" digits={2} value={d.slabLoads[key]} onChange={(v) => d.set({ slabLoads: { ...d.slabLoads, [key]: Math.max(0, v) } })} /></Field>;
   };
   return (
     <>
-      <Field label="วัสดุ" title={kind === "wall" ? "Concrete walls are analysed with shell elements. Masonry is a load on the beam under it" : "Concrete of the slab"}>
-        <select aria-label="วัสดุของแผ่น" className="input !w-auto !py-1 max-w-[250px]" value={brick ? `m:${brick.key}` : material}
+      <Field label={tr("วัสดุ", "Material")} title={kind === "wall" ? tr("ผนังคอนกรีตคำนวณด้วย shell ผนังก่อเป็นน้ำหนักลงคานใต้ผนัง", "Concrete walls are analysed with shell elements. Masonry is a load on the beam under it") : tr("คอนกรีตของพื้น", "Concrete of the slab")}>
+        <select aria-label={tr("วัสดุของแผ่น", "Material of the panel")} className="input !w-auto !py-1 max-w-[250px]" value={brick ? `m:${brick.key}` : material}
           onChange={(e) => { const v = e.target.value; if (v.startsWith("m:")) d.set({ masonry: v.slice(2) }); else { if (kind === "wall") d.set({ masonry: null }); own({ material: v }); } }}>
           {kind === "slab" ? names : (
             <>
-              <optgroup label="คอนกรีตเสริมเหล็ก: ช่วยรับแรง">{names}</optgroup>
-              <optgroup label="ผนังก่อ: เป็นน้ำหนักลงคานอย่างเดียว">{MASONRY.map((x) => <option key={x.key} value={`m:${x.key}`}>{x.label}</option>)}</optgroup>
+              <optgroup label={tr("คอนกรีตเสริมเหล็ก: ช่วยรับแรง", "Reinforced concrete: carries load")}>{names}</optgroup>
+              <optgroup label={tr("ผนังก่อ: เป็นน้ำหนักลงคานอย่างเดียว", "Masonry: a load on the beam only")}>{MASONRY.map((x) => <option key={x.key} value={`m:${x.key}`}>{tp(x.label)}</option>)}</optgroup>
             </>
           )}
         </select>
       </Field>
       {brick ? (
-        <Field label={`หนัก (${u.u("areaLoad")})`} title="Weight per area of wall, plaster included. A usual value to start with: change it to the wall that is used">
-          <NumberInput label="น้ำหนักผนัง" kind="areaLoad" digits={2} value={brick.kg === null ? null : brick.kg * KG} onChange={(v) => { if (v > 0) d.set({ masonryKg: { ...d.masonryKg, [brick.key]: v / KG } }); }} />
+        <Field label={`${tr("หนัก", "Weight")} (${u.u("areaLoad")})`} title={tr("น้ำหนักต่อพื้นที่ผนัง รวมปูนฉาบ เป็นค่าทั่วไป แก้ให้ตรงกับผนังที่ใช้จริง", "Weight per area of wall, plaster included. A usual value to start with: change it to the wall that is used")}>
+          <NumberInput label={tr("น้ำหนักผนัง", "Weight of the wall")} kind="areaLoad" digits={2} value={brick.kg === null ? null : brick.kg * KG} onChange={(v) => { if (v > 0) d.set({ masonryKg: { ...d.masonryKg, [brick.key]: v / KG } }); }} />
         </Field>
       ) : (
-        <Field label={`หนา (${u.u("dim")})`} title={isNew ? "A starting thickness, not designed" : "Thickness"}>
-          <NumberInput label="ความหนา" kind="dim" digits={2} value={t} onChange={(v) => { if (v >= 0.03 && v <= 3) own({ t: v }); }} />
-          {isNew && <span>ค่าเริ่มต้น</span>}
+        <Field label={`${tr("หนา", "Thickness")} (${u.u("dim")})`} title={isNew ? tr("ความหนาเริ่มต้น ยังไม่ได้ออกแบบ", "A starting thickness, not designed") : tr("ความหนา", "Thickness")}>
+          <NumberInput label={tr("ความหนา", "Thickness")} kind="dim" digits={2} value={t} onChange={(v) => { if (v >= 0.03 && v <= 3) own({ t: v }); }} />
+          {isNew && <span className="text-[12px]">{tr("ค่าเริ่มต้น", "starting value")}</span>}
         </Field>
       )}
-      {kind === "slab" && load("sdl", "sdl", `วัสดุปูผิว (${u.u("areaLoad")})`, "Floor finishes put on the slab")}
-      {kind === "slab" && load("live", "live", `น้ำหนักจร (${u.u("areaLoad")})`, "Live load put on the slab")}
+      {kind === "slab" && load("sdl", "sdl", `${tr("วัสดุปูผิว", "Finishes")} (${u.u("areaLoad")})`, tr("น้ำหนักวัสดุปูผิวบนพื้น", "Floor finishes put on the slab"))}
+      {kind === "slab" && load("live", "live", `${tr("น้ำหนักจร", "Live load")} (${u.u("areaLoad")})`, tr("น้ำหนักจรบนพื้น", "Live load put on the slab"))}
       {plan !== null && to !== null && (
-        <Field label="ถึงระดับ" title="The wall stands between the plan and this level">
-          <Pick label="ปลายอีกด้านของผนัง" value={String(to)} options={planeLines(model).z.filter((l) => Math.abs(l.pos - plan) > TOL).map((l) => [String(l.pos), `${l.name} ${u.f("length", l.pos, 2)}`])} onChange={(v) => d.set({ other: +v })} />
+        <Field label={tr("ถึงระดับ", "To level")} title={tr("ผนังยืนระหว่างแปลนนี้กับระดับที่เลือก", "The wall stands between the plan and this level")}>
+          <Pick label={tr("ปลายอีกด้านของผนัง", "Other end of the wall")} value={String(to)} options={planeLines(model).z.filter((l) => Math.abs(l.pos - plan) > TOL).map((l) => [String(l.pos), `${l.name} ${u.f("length", l.pos, 2)}`])} onChange={(v) => d.set({ other: +v })} />
         </Field>
       )}
       {kind === "wall" && !brick && (
-        <Field label="ฐาน" title="Support along the foot of a wall that stands on the lowest level. Its footing is designed in Analyze, RC reinforcement and details">
-          <Pick label="ฐานรองรับ" value={d.base} options={[["fixed", "ยึดแน่น"], ["pinned", "หมุนได้"], ["none", "ไม่ใส่"]]} onChange={(v) => d.set({ base: v as typeof d.base })} />
+        <Field label={tr("ฐาน", "Base")} title={tr("จุดรองรับตลอดตีนผนังที่ตั้งบนระดับล่างสุด ฐานรากใต้ผนังออกแบบที่ขั้น 4", "Support along the foot of a wall that stands on the lowest level. Its footing is designed in step 4")}>
+          <Pick label={tr("ฐานรองรับ", "Support")} value={d.base} options={[["fixed", tr("ยึดแน่น", "fixed")], ["pinned", tr("หมุนได้", "pinned")], ["none", tr("ไม่ใส่", "none")]]} onChange={(v) => d.set({ base: v as typeof d.base })} />
         </Field>
       )}
     </>
@@ -212,18 +188,18 @@ function PlanePicker({ model }: { model: Model }) {
   const own = plane.kind !== "free" && !list.some((l) => Math.abs(l.pos - plane.at) <= TOL);
   return (
     <>
-      <Field label="ระนาบ" title="Plane that the cursor moves on">
-        <select aria-label="ระนาบที่วาด" className="input !w-[168px] !py-1" value={own ? "own" : planeKey(plane)}
+      <Field label={tr("วาดบน", "Draw on")} title={tr("ระนาบที่เคอร์เซอร์เคลื่อนที่", "Plane that the cursor moves on")}>
+        <select aria-label={tr("ระนาบที่วาด", "Working plane")} className="input !w-[176px] !py-1" value={own ? "own" : planeKey(plane)}
           onChange={(e) => { const [k, v] = e.target.value.split(":"); setPlane(k === "free" ? { kind: "free" } : { kind: k as "level" | "x" | "y", at: +v }); }}>
-          <optgroup label="แปลน (ระดับพื้น)">{g.z.map((l) => <option key={l.pos} value={`level:${l.pos}`}>แปลน {l.name} {pos(l.pos)}</option>)}</optgroup>
-          {tool !== "slab" && <optgroup label="รูปตั้งตามแนว A, B, C">{g.y.map((l) => <option key={l.pos} value={`y:${l.pos}`}>แนว {l.name || "y"} (y = {pos(l.pos)})</option>)}</optgroup>}
-          {tool !== "slab" && <optgroup label="รูปตั้งตามแนว 1, 2, 3">{g.x.map((l) => <option key={l.pos} value={`x:${l.pos}`}>แนว {l.name || "x"} (x = {pos(l.pos)})</option>)}</optgroup>}
-          {canDrawOn(tool, { kind: "free" }) && <option value="free">3 มิติ (จับจุดต่อที่มีอยู่)</option>}
-          {own && <option value="own">{plane.kind === "level" ? "แปลน z" : `รูปตั้ง ${plane.kind}`} = {pos((plane as { at: number }).at)}</option>}
+          <optgroup label={tr("แปลน (ระดับพื้น)", "Floor plans")}>{g.z.map((l) => <option key={l.pos} value={`level:${l.pos}`}>{tr("แปลน", "Plan")} {l.name} {pos(l.pos)}</option>)}</optgroup>
+          {tool !== "slab" && <optgroup label={tr("รูปตั้งตามแนว A, B, C", "Elevations on lines A, B, C")}>{g.y.map((l) => <option key={l.pos} value={`y:${l.pos}`}>{tr("แนว", "Line")} {l.name || "y"} (y = {pos(l.pos)})</option>)}</optgroup>}
+          {tool !== "slab" && <optgroup label={tr("รูปตั้งตามแนว 1, 2, 3", "Elevations on lines 1, 2, 3")}>{g.x.map((l) => <option key={l.pos} value={`x:${l.pos}`}>{tr("แนว", "Line")} {l.name || "x"} (x = {pos(l.pos)})</option>)}</optgroup>}
+          {canDrawOn(tool, { kind: "free" }) && <option value="free">{tr("3 มิติ (จับจุดต่อที่มีอยู่)", "3D (between existing joints)")}</option>}
+          {own && <option value="own">{plane.kind === "level" ? tr("แปลน z", "Plan z") : `${tr("รูปตั้ง", "Elevation")} ${plane.kind}`} = {pos((plane as { at: number }).at)}</option>}
         </select>
-        {plane.kind !== "free" && <NumberInput label="ตำแหน่งของระนาบ" value={plane.at} onChange={(at) => { if (Math.abs(at - plane.at) > 1e-6) setPlane({ kind: plane.kind, at }); }} />}
+        {plane.kind !== "free" && <NumberInput label={tr("ตำแหน่งของระนาบ", "Position of the plane")} value={plane.at} onChange={(at) => { if (Math.abs(at - plane.at) > 1e-6) setPlane({ kind: plane.kind, at }); }} />}
       </Field>
-      <button type="button" className="btn !px-2" title="Turn the camera straight to the working plane" onClick={() => lookAt(plane)}>มองตรง</button>
+      <button type="button" className="btn !px-2" title={tr("หมุนกล้องให้ตั้งฉากกับระนาบที่วาด", "Turn the camera straight to the working plane")} onClick={() => lookAt(plane)}>{tr("มองตรง", "Face it")}</button>
     </>
   );
 }
@@ -234,8 +210,8 @@ function StepPicker() {
   const now = +u.c("length", step).toFixed(4);
   const all = !step || list.includes(now) ? list : [...list, now].sort((a, b) => a - b);
   return (
-    <Field label="จังหวะ" title="Lengths are rounded to this step">
-      <Pick label="จังหวะความยาว" value={String(step ? now : 0)} options={[["0", "ไม่ล็อก"], ...all.map((v) => [String(v), `${v} ${u.u("length")}`] as [string, string])]} onChange={(v) => set({ step: u.si("length", +v) })} />
+    <Field label={tr("ปัดทีละ", "Step")} title={tr("ความยาวปัดลงตัวตามค่านี้", "Lengths are rounded to this step")}>
+      <Pick label={tr("ปัดความยาวทีละ", "Length step")} value={String(step ? now : 0)} options={[["0", tr("ไม่ปัด", "off")], ...all.map((v) => [String(v), `${v} ${u.u("length")}`] as [string, string])]} onChange={(v) => set({ step: u.si("length", +v) })} />
     </Field>
   );
 }
@@ -247,27 +223,28 @@ function ConvertRow({ model }: { model: Model }) {
   const lines = model.sketch ?? [];
   const mine = lines.filter((l) => picked.includes(l.id));
   const steep = (l: (typeof lines)[number]) => Math.abs(l.b[2] - l.a[2]) / dist(l.a, l.b);
-  const sets: [string, (typeof lines)][] = [["ทั้งหมด", lines], ["เส้นตั้ง", lines.filter((l) => steep(l) > 0.999)], ["เส้นนอน", lines.filter((l) => steep(l) < 0.001)], ["เส้นเอียง", lines.filter((l) => steep(l) >= 0.001 && steep(l) <= 0.999)]];
+  const sets: [string, (typeof lines)][] = [[tr("ทั้งหมด", "All"), lines], [tr("เส้นตั้ง", "Vertical"), lines.filter((l) => steep(l) > 0.999)], [tr("เส้นนอน", "Horizontal"), lines.filter((l) => steep(l) < 0.001)], [tr("เส้นเอียง", "Inclined"), lines.filter((l) => steep(l) >= 0.001 && steep(l) <= 0.999)]];
   return (
     <>
-      <span className="text-[11px] text-ink-400 whitespace-nowrap">เลือกเส้นร่าง</span>
+      <span className="flex items-center gap-1.5 whitespace-nowrap text-[13px] font-semibold text-ink-100"><Icon name="sketch" />{tr("แปลงเส้นร่างเป็นชิ้นส่วน", "Turn sketch lines into members")}</span>
+      <span className="whitespace-nowrap text-[12px] text-ink-400">{tr("เลือกเส้น", "Choose")}</span>
       {sets.filter(([, l], k) => !k || (l.length && l.length < lines.length)).map(([label, l]) => (
         <button key={label} type="button" className="btn !px-2" onClick={() => set({ picked: l.map((x) => x.id), msg: null })}>{label} {l.length}</button>
       ))}
-      {!mine.length && <span className="text-[11px] text-ink-400 whitespace-nowrap">หรือคลิกเส้นในภาพ</span>}
-      <Field label="แปลงเป็น"><Pick label="แปลงเป็น" value={target} options={Object.entries(KIND_TH) as [string, string][]} onChange={(v) => set({ target: v as MemberKind })} /></Field>
+      {!mine.length && <span className="whitespace-nowrap text-[12px] text-ink-400">{tr("หรือคลิกเส้นในภาพ", "or click lines in the view")}</span>}
+      <Field label={tr("แปลงเป็น", "Into")}><Pick label={tr("แปลงเป็น", "Into")} value={target} options={Object.entries(KIND).map(([k, l]) => [k, tp(l)])} onChange={(v) => set({ target: v as MemberKind })} /></Field>
       <MemberOptions model={model} kind={target} />
-      <button type="button" className="btn-primary !py-1" disabled={!mine.length} onClick={() => { const ids = makeMembers(mine, target); set({ picked: [] }); if (ids.length) selectMembers(ids); }}>แปลง {mine.length} เส้น</button>
-      <button type="button" className="btn !px-2" disabled={!mine.length} title="Delete the chosen sketch lines" onClick={() => {
+      <button type="button" className="btn-primary !py-1" disabled={!mine.length} onClick={() => { const ids = makeMembers(mine, target); set({ picked: [] }); if (ids.length) selectMembers(ids); }}>{tr(`แปลง ${mine.length} เส้น`, `Convert ${mine.length}`)}</button>
+      <button type="button" className="btn !px-2" disabled={!mine.length} title={tr("ลบเส้นร่างที่เลือก", "Delete the chosen sketch lines")} onClick={() => {
         const next: Model = JSON.parse(JSON.stringify(model));
         dropSketch(next, picked); commitModel(next); set({ picked: [], msg: null });
-      }}>ลบเส้นร่าง</button>
+      }}>{tr("ลบเส้นร่าง", "Delete lines")}</button>
     </>
   );
 }
 
 /* ------------------------------------------------------------------ status line */
-const SNAP_TH: Record<string, string> = { node: "จุดต่อ", grid: "จุดตัดกริด", end: "ปลายเส้นร่าง", mid: "กึ่งกลาง", cross: "จุดตัดของชิ้นส่วน", perp: "ตั้งฉากกับ", member: "บน", line: "บนเส้นกริด", step: "", free: "" };
+const SNAP: Record<string, Pair> = { node: ["จุดต่อ", "joint"], grid: ["จุดตัดกริด", "grid crossing"], end: ["ปลายเส้นร่าง", "end of a sketch line"], mid: ["กึ่งกลาง", "middle of"], cross: ["จุดตัดของชิ้นส่วน", "crossing of members"], perp: ["ตั้งฉากกับ", "square to"], member: ["บน", "on"], line: ["บนเส้นกริด", "on a grid line"] };
 const TONE = { ok: "text-emerald-300", info: "text-ink-300", warn: "text-amber-300" };
 
 const Ring = ({ color }: { color: string }) => <span className="mr-1 inline-block h-2.5 w-2.5 rounded-full border-2 align-[-1px]" style={{ borderColor: color }} />;
@@ -277,10 +254,10 @@ function Joints({ model, loose, touch }: { model: Model } & ReturnType<typeof op
   const editModel = useStore((s) => s.editModel), c = useScene();
   return (
     <>
-      {!!loose.length && <span className="text-ink-300" title="Ends of drawn members that nothing else is connected to: right for a cantilever"><Ring color={c.loose} />ปลายลอย {loose.length} จุด</span>}
+      {!!loose.length && <span className="text-ink-300" title={tr("ปลายชิ้นที่วาดแล้วไม่ได้ต่อกับอะไร ถูกต้องถ้าเป็นคานยื่น", "Ends of drawn members that nothing else is connected to: right for a cantilever")}><Ring color={c.loose} />{tr(`ปลายลอย ${loose.length} จุด`, `${loose.length} free end${loose.length > 1 ? "s" : ""}`)}</span>}
       {!!touch.length && (
-        <span className="text-ink-300" title="These joints lie on a member but are not joined to it: no force passes between them"><Ring color={c.unjoined} />แตะแต่ไม่ต่อกัน {new Set(touch.map((t) => t.node)).size} จุด
-          <button type="button" className="ml-1 text-accent hover:underline" onClick={() => editModel((m) => { joinTouching(m); })}>ต่อให้</button>
+        <span className="text-ink-300" title={tr("จุดต่ออยู่บนชิ้นส่วนแต่ไม่ได้เชื่อมกัน แรงจึงไม่ผ่าน", "These joints lie on a member but are not joined to it: no force passes between them")}><Ring color={c.unjoined} />{tr(`แตะแต่ไม่ต่อกัน ${new Set(touch.map((t) => t.node)).size} จุด`, `${new Set(touch.map((t) => t.node)).size} touching but not joined`)}
+          <button type="button" className="ml-1 text-accent hover:underline" onClick={() => editModel((m) => { joinTouching(m); })}>{tr("ต่อให้", "Join them")}</button>
         </span>
       )}
     </>
@@ -289,30 +266,30 @@ function Joints({ model, loose, touch }: { model: Model } & ReturnType<typeof op
 
 function Status({ model, joints }: { model: Model; joints: ReturnType<typeof openJoints> }) {
   const { tool, plane, start, hover, msg, edgeOn } = useDraw(), u = useU();
-  const hint = edgeOn ? "มองระนาบนี้จากด้านข้างอยู่ กด “มองตรง” ก่อนวาด"
-    : tool === "column" && plane.kind === "level" ? "คลิกตำแหน่งเสาบนแปลน"
-    : plane.kind === "free" ? "คลิกจุดต่อหรือชิ้นส่วนเดิม แล้วคลิกอีกจุด"
-    : byCorners(tool, plane) ? (start ? "คลิกมุมตรงข้าม หรือพิมพ์ขนาด เช่น 4x3 แล้วกด Enter" : "ลากจากมุมหนึ่งไปอีกมุม หรือคลิกทีละมุม")
-    : tool === "wall" ? (start ? "คลิกปลายผนัง หรือพิมพ์ความยาวแล้วกด Enter · Esc จบ" : "ลากเส้นแนวผนังบนแปลน")
-    : start ? "คลิกจุดถัดไป หรือพิมพ์ความยาวแล้วกด Enter · Esc จบเส้น" : "คลิกจุดเริ่ม หรือกดค้างแล้วลาก";
+  const hint = edgeOn ? tr("มองระนาบนี้จากด้านข้างอยู่ กด “มองตรง” ก่อนวาด", "The plane is seen from the side: press Face it first")
+    : tool === "column" && plane.kind === "level" ? tr("คลิกตำแหน่งเสาบนแปลน", "Click the places of the columns in the plan")
+    : plane.kind === "free" ? tr("คลิกจุดต่อหรือชิ้นส่วนเดิม แล้วคลิกอีกจุด", "Click a joint or a member, then another one")
+    : byCorners(tool, plane) ? (start ? tr("คลิกมุมตรงข้าม หรือพิมพ์ขนาด เช่น 4x3 แล้วกด Enter", "Click the other corner, or type a size such as 4x3 and press Enter") : tr("ลากจากมุมหนึ่งไปอีกมุม หรือคลิกทีละมุม", "Drag from corner to corner, or click both corners"))
+    : tool === "wall" ? (start ? tr("คลิกปลายผนัง หรือพิมพ์ความยาวแล้วกด Enter (Esc จบ)", "Click the end of the wall, or type its length and press Enter (Esc ends)") : tr("ลากเส้นแนวผนังบนแปลน", "Drag the line of the wall in the plan"))
+    : start ? tr("คลิกจุดถัดไป หรือพิมพ์ความยาวแล้วกด Enter (Esc จบเส้น)", "Click the next point, or type a length and press Enter (Esc ends the line)") : tr("คลิกจุดเริ่ม หรือกดค้างแล้วลาก", "Click the start point, or press and drag");
   const at = hover && `x ${u.f("length", hover.p[0], 2)}  y ${u.f("length", hover.p[1], 2)}  z ${u.f("length", hover.p[2], 2)}`;
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 border-t border-ink-700 px-2 py-1 text-[11px]">
-      <span className={edgeOn ? "text-amber-300" : "text-ink-300"}>{hint}</span>
-      {at && <span className="num text-ink-400 whitespace-pre">{at}{hover.kind in SNAP_TH && SNAP_TH[hover.kind] ? `  ${SNAP_TH[hover.kind]}${hover.ref ? ` ${hover.ref}` : ""}` : ""}</span>}
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-0.5 px-3 py-1.5 text-[12px]">
+      <span className={edgeOn ? "text-amber-300" : "font-medium text-ink-100"}>{hint}</span>
+      {at && <span className="num text-ink-400 whitespace-pre">{at}{SNAP[hover.kind] ? `  ${tp(SNAP[hover.kind])}${hover.ref ? ` ${hover.ref}` : ""}` : ""}</span>}
       {msg && <span className={TONE[msg.tone]} role="status">{msg.text}</span>}
       <Joints model={model} {...joints} />
+      <span className="text-ink-500 max-[1700px]:hidden">{tr("ปุ่มกลางหมุน ปุ่มขวาเลื่อน ล้อซูม", "Middle button rotates, right button pans, wheel zooms")}</span>
     </div>
   );
 }
 
-/* ------------------------------------------------------------------ toolbar */
-const TOOLS: [DrawTool, string, string][] = [
-  ["sketch", "เส้นร่าง", "Sketch: draw lines first, choose the material later"],
-  ["column", "เสา", "Draw columns"], ["beam", "คาน", "Draw beams"], ["brace", "ค้ำยัน", "Draw braces (axial force only)"], ["truss", "โครงถัก", "Draw truss members (axial force only)"],
-  ["slab", "พื้น", "Draw slabs: drag a rectangle"], ["wall", "ผนัง", "Draw walls: a line in a floor plan, a rectangle in an elevation"],
-];
+/* ------------------------------------------------------------------ options of the tool that is on */
+const TOOLS: Record<DrawTool, Pair> = {
+  sketch: ["ร่างเส้น", "Sketch"], column: ["วาดเสา", "Columns"], beam: ["วาดคาน", "Beams"], brace: ["วาดค้ำยัน", "Braces"], truss: ["วาดโครงถัก", "Truss members"], slab: ["วาดพื้น", "Slabs"], wall: ["วาดผนัง", "Walls"],
+};
 
+/** Options and messages of drawing, over the 3D view. The tools themselves are in the ribbon; nothing shows while none is on. */
 export function DrawBar({ model }: { model: Model }) {
   const s = useStore(), d = useDraw();
   const { tool } = d;
@@ -325,40 +302,30 @@ export function DrawBar({ model }: { model: Model }) {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
-  const chosen = new Set([...(s.selection?.kind === "element" ? [s.selection.id] : []), ...s.multi].filter((x) => model.elements.some((e) => e.id === x)));
-  const panel = (s.selection?.kind === "slab" || s.selection?.kind === "wall") && [...model.slabs, ...(model.walls ?? [])].some((p) => p.id === s.selection!.id) ? s.selection.id : null;
-  const remove = () => { s.editModel((m) => { if (panel) removePanels(m, [panel]); else removeMembers(m, chosen); }); s.set({ selection: null, multi: [] }); };
   const sketches = model.sketch?.length ?? 0;
   const joints = openJoints(model);
+  if (!tool && !sketches && !joints.touch.length && !d.msg) return null;
+  const line = "flex flex-wrap items-center gap-x-3 gap-y-1.5 px-3 py-1.5";
   return (
-    <div className="absolute z-20 left-[104px] right-2 top-[46px] flex justify-center pointer-events-none">
-      <div role="toolbar" aria-label="เครื่องมือวาด"
+    <div className="pointer-events-none absolute left-[58px] right-2 top-2 z-20 flex">
+      <div role="toolbar" aria-label={tr("ตัวเลือกการวาด", "Drawing options")}
         // a menu or a tick box that keeps the focus would take the keys meant for drawing (Esc, digits)
         onChange={(e) => { const t = e.target as unknown as HTMLInputElement; if (t.tagName === "SELECT" || t.type === "checkbox") t.blur(); }}
-        className="pointer-events-auto max-w-full rounded-md border border-ink-700 bg-ink-900/95 shadow-lg backdrop-blur">
-        <div className="flex flex-wrap items-center gap-0.5 p-1">
-          <ToolButton icon="select" label="เลือก" title="Select members (Esc)" on={!tool} onClick={() => setTool(null)} />
-          <span className="mx-0.5 h-5 w-px bg-ink-700" />
-          {TOOLS.map(([k, label, title]) => <ToolButton key={k} icon={k} label={label} title={title} on={tool === k} onClick={() => setTool(tool === k ? null : k)} />)}
-          <span className="mx-0.5 h-5 w-px bg-ink-700" />
-          <ToolButton icon="undo" title="Undo (Ctrl+Z)" disabled={!s.history.length} onClick={() => { d.set({ start: null, msg: null }); s.undo(); }} />
-          <ToolButton icon="redo" title="Redo (Ctrl+Y)" disabled={!s.future.length} onClick={() => { d.set({ start: null, msg: null }); s.redo(); }} />
-          <ToolButton icon="del" label={panel ? `ลบ ${panel}` : chosen.size ? `ลบ ${chosen.size}` : undefined} title="Delete what is selected (Del)" disabled={!panel && !chosen.size} onClick={remove} />
-          {tool && <span className="ml-auto pl-2 pr-1.5 text-[11px] text-ink-400 whitespace-nowrap max-[1599px]:hidden" title="Middle mouse button, or Alt + drag: rotate. Right button: pan. Wheel: zoom. Shift: straight lines on/off">ปุ่มกลาง/Alt หมุน · ขวา เลื่อน · ล้อ ซูม</span>}
-        </div>
+        className="pointer-events-auto max-w-full divide-y divide-ink-700 rounded-lg border border-ink-700 bg-ink-900/95 shadow-lg backdrop-blur">
         {tool && (
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-ink-700 px-2 py-1.5">
+          <div className={line}>
+            <span className="flex items-center gap-1.5 whitespace-nowrap text-[14px] font-semibold text-ink-100"><Icon name={tool} size={20} />{tp(TOOLS[tool])}</span>
             <PlanePicker model={model} />
-            <StepPicker />
-            {!(tool === "column" && d.plane.kind === "level") && d.plane.kind !== "free" && !isPanel(tool) && <Check on={!!d.ortho[tool]} onChange={(v) => d.set({ ortho: { ...d.ortho, [tool]: v } })} title="Lines run along the two directions of the plane; hold Shift for the opposite">เส้นตรงแนวแกน</Check>}
             {isPanel(tool) ? <PanelOptions model={model} kind={tool} /> : tool !== "sketch" && <MemberOptions model={model} kind={kindOf(d)} />}
+            <StepPicker />
+            {!(tool === "column" && d.plane.kind === "level") && d.plane.kind !== "free" && !isPanel(tool) && <Check on={!!d.ortho[tool]} onChange={(v) => d.set({ ortho: { ...d.ortho, [tool]: v } })} title={tr("เส้นวิ่งตามสองแกนของระนาบ กด Shift ค้างเพื่อสลับชั่วคราว", "Lines run along the two directions of the plane; hold Shift for the opposite")}>{tr("เส้นตรงตามแกน", "Along the axes")}</Check>}
+            <button type="button" className="btn flex items-center gap-1 !px-2" onClick={() => setTool(null)}><Icon name="check" size={14} />{tr("วาดเสร็จ", "Done")}</button>
           </div>
         )}
-        {!tool && !!sketches && <div className="flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-ink-700 px-2 py-1.5"><ConvertRow model={model} /></div>}
-        {!tool && !!joints.touch.length && <div className="border-t border-ink-700 px-2 py-1 text-[11px]"><Joints model={model} loose={[]} touch={joints.touch} /></div>}
+        {!tool && !!sketches && <div className={line}><ConvertRow model={model} /></div>}
+        {!tool && !!joints.touch.length && <div className={`${line} text-[12px]`}><Joints model={model} loose={[]} touch={joints.touch} /></div>}
         {tool ? <Status model={model} joints={joints} />
-          : d.msg ? <div role="status" className={`border-t border-ink-700 px-2 py-1 text-[11px] ${TONE[d.msg.tone]}`}>{d.msg.text}</div>
-          : !model.elements.length && !sketches && <div className="border-t border-ink-700 px-2 py-1 text-[11px] text-ink-300">โมเดลนี้ยังว่างอยู่ เลือก “เสา” หรือ “คาน” แล้ววาดบนเส้นกริดได้เลย</div>}
+          : d.msg && <div role="status" className={`${line} text-[12px] ${TONE[d.msg.tone]}`}>{d.msg.text}<button type="button" aria-label={tr("ปิดข้อความ", "Dismiss")} className="text-ink-500 hover:text-ink-100" onClick={() => d.set({ msg: null })}><Icon name="close" size={13} /></button></div>}
       </div>
     </div>
   );
