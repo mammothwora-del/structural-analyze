@@ -167,7 +167,7 @@ segments changed the first three buckling factors and the P-Delta amplification 
 | P-Delta (second-order) displacements and forces | Calculated (geometric stiffness iteration; verified against the exact beam-column solution) |
 | Imperfections, residual stresses, yielding, plate/shell buckling | **Not** included in the stability analysis |
 | Footing soil pressure | **Assumed** rigid footing; linear pressure, no-tension (partial contact) pressure in the footing design |
-| Wind / seismic loads of the model generators | **Simplified** (net pressure / ELF with user Cs), not code calculations; use the Loads menu for DPT 1311 wind and DPT 1301/1302 seismic loads |
+| Wind / seismic loads of the model generators | **Simplified** (net pressure / ELF with user Cs), not code calculations; use the Loads step for DPT 1311 wind and DPT 1301/1302 seismic loads |
 | Seismic loads, DPT 1301/1302-61 equivalent static method | Calculated with the tables of the standard: Ss, S1 and basin zones per district, Fa, Fv, R, Ω0, Cd, drift limits. Rules that are not evaluated are listed in `docs/tools/seismic.md` |
 | Load combinations (Thai, EN 1990, ASCE 7) | Presets of the factors only; editable; verify against the edition in force |
 | Thai live loads (Ministerial Regulation 6) | Presets for convenience; verify for the project |
@@ -495,7 +495,7 @@ Tests: `frontend/tests/panels.test.ts` (rules), `backend/tests/test_draw_panels.
   wall 11.3, joint at the foot by shear friction 11.7 with 0.9 D.
 - **Minimum steel** 14.3: SD40 (4000 ksc) is below the 60 000 psi of the lower values, so 0.0015 vertical and 0.0025 horizontal. Spacing at most 3 h and
   45 cm; two layers above 25 cm (the program starts at 20 cm); 2-DB16 at free ends and beside openings.
-- On screen: Analyze > RC reinforcement and details > Walls, or the button in the panel of a selected wall; a CHECK ALL row opens it too.
+- On screen: Design > Walls (ผนัง), or the button in the panel of a selected wall; a CHECK ALL row opens it too.
 - **Not covered** (listed with the reason, never passed): a cover that leaves no room for the bars, panels that span between supports (lintels, deep beams), walls shorter than 4 h, not vertical, or
   too slender. **Not designed**: boundary elements and other ductile details for earthquakes, bearing under single beams, openings not in the model.
 
@@ -506,7 +506,7 @@ Tests: `frontend/tests/panels.test.ts` (rules), `backend/tests/test_draw_panels.
 - Type as for the columns: strips on soil, or piles in 2 to 3 rows along the walls. The program takes the smallest width, thickness and pile group that passes every
   check; values typed in (`model.wall_footing`: B, t, rows, pile_step) are kept and checked. A width that does not hold the piles or the bars, or a thickness
   without depth above the bars, is "not covered" with the reason.
-- On screen: Analyze > RC reinforcement and details > Footings under walls. The last design is drawn in the 3D view in place of the pads of the columns on it, until
+- On screen: Design > Wall base (ฐานใต้ผนัง). The last design is drawn in the 3D view in place of the pads of the columns on it, until
   the model changes (`wallFootings` in the store).
 - **Rigid footing**: the wall is a deep beam along it. Soil pressure is linear over the union of the strips (where two strips cross the area counts once), without
   tension (cells of the plan area, tested against the closed form); pile loads follow from the equilibrium of the group (tested).

@@ -1,4 +1,5 @@
 import type { RcBoqOptions, RcBoqResult, RcItem } from "../lib/boqTypes";
+import { checkName } from "../lib/checks";
 import { lang, tp, tr, type Pair } from "../lib/lang";
 import { Field, Head, Notes, Num } from "./tools/kit";
 
@@ -51,7 +52,7 @@ export function BoqRc({ r, o, set, currency }: { r: RcBoqResult; o: RcBoqOptions
             : tr("ส่วนเหล่านี้ไม่ผ่านการตรวจ เหล็กรวมในยอดตามที่เป็นอยู่ จึงเป็นค่าชั่วคราว ต้องแก้ขนาดหรือเหล็กก่อน", "These parts fail their checks. Their bars are in the totals as they stand, which is provisional: the size or the bars have to change.")}
           <ul className="list-disc pl-4 mt-0.5">
             {r.missing.slice(0, 10).map((m, k) => (
-              <li key={k} title={m.ids.join(", ")}>{m.type} × {new Set(m.ids).size}, {STATUS[m.status] ? tp(STATUS[m.status]) : m.status}: {m.reason}{m.kg ? ` (${n(m.kg)} kg${left.length > 0 && m.included ? tr(", นับแล้ว", ", counted") : ""})` : ""}</li>
+              <li key={k} title={m.ids.join(", ")}>{m.type} × {new Set(m.ids).size}, {STATUS[m.status] ? tp(STATUS[m.status]) : m.status}: {checkName(m.reason)}{m.kg ? ` (${n(m.kg)} kg${left.length > 0 && m.included ? tr(", นับแล้ว", ", counted") : ""})` : ""}</li>
             ))}
             {r.missing.length > 10 && <li>{tr(`และอีก ${r.missing.length - 10} รายการ ดูในไฟล์ Excel`, `and ${r.missing.length - 10} more, listed in the Excel file`)}</li>}
           </ul>

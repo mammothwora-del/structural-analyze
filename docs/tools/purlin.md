@@ -1,6 +1,6 @@
 # Lip channel purlins (แปเหล็กตัวซี)
 
-**Tools → Purlin design** (`backend/structural/purlin.py`, member checks in `coldformed.py`, dialog
+**Design → Purlins (แปตัวซี)** (`backend/structural/purlin.py`, member checks in `coldformed.py`, dialog
 `frontend/src/components/tools/PurlinTool.tsx`; `GET /api/tools/purlin/options`, `POST /api/tools/purlin`, `POST /api/tools/purlin/sheet`).
 Picks or checks a C-lip purlin without a 3D model and prints a Thai calculation sheet. The same member checks (AISI S100-16 LRFD) run on
 lip channels in the 3D model with the AISC and Thai EIT steel design; EN 1993 reports them as not covered.

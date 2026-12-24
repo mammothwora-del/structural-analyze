@@ -13,7 +13,7 @@ import { Notices } from "./components/ui";
 import { MODES } from "./components/ViewOverlays";
 import { Viewport } from "./components/Viewport";
 import { api } from "./lib/api";
-import { deleteSelected } from "./lib/commands";
+import { command, deleteSelected, runCommand } from "./lib/commands";
 import { tr } from "./lib/lang";
 import { visibleMembers } from "./lib/select";
 import { autosave, startHidden } from "./lib/workflow";
@@ -33,14 +33,21 @@ export default function App() {
       const st = useStore.getState(), ctrl = e.ctrlKey || e.metaKey, k = e.key.toLowerCase();
       if (ctrl && k === "s") { e.preventDefault(); st.saveProject(); return; }
       if (ctrl && k === "k") { e.preventDefault(); if (!st.dialog) set({ searchOpen: !st.searchOpen }); return; }
+      // F5 never reloads the page (that would lose the results); in a field the value typed is taken first
+      if (e.key === "F5" || e.key === "F6") {
+        e.preventDefault();
+        if (st.dialog || st.searchOpen) return;
+        (document.activeElement as HTMLElement | null)?.blur();
+        setTimeout(() => { const now = useStore.getState(); if (e.key === "F5") now.analyze(); else now.runCheckAll(); });
+        return;
+      }
       if (st.searchOpen) return;
+      if (ctrl && k === "o") { e.preventDefault(); if (!st.dialog) runCommand(command("open")); return; }
       if (st.dialog) { if (e.key === "Escape") set({ dialog: null }); return; }
       const tag = (e.target as HTMLElement).tagName;
       if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA") return;
       const m = MODES.find((x) => x.key === e.key);
       if (m && !ctrl) st.goMode(m.id);
-      if (e.key === "F5") { e.preventDefault(); st.analyze(); }
-      if (e.key === "F6") { e.preventDefault(); st.runCheckAll(); }
       if (e.key === "Escape") st.set({ selection: null, multi: [], trace: null, boxSelect: false });
       if (k === "b" && !ctrl && st.view === "3d") st.set({ boxSelect: !st.boxSelect });
       if (ctrl && k === "a" && st.model && st.view === "3d") {

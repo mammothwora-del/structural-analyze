@@ -106,7 +106,7 @@ const table = (tab: string, icon: IconName, step: Step, label: Pair, hint: Pair,
 export const COMMANDS: Command[] = [
   /* ---- file and edit */
   { id: "home", icon: "home", label: ["หน้าแรก", "Home"], hint: ["เริ่มโมเดลใหม่ เปิดงานเดิม หรือใช้เครื่องมือเฉพาะเรื่อง", "Start a new model, open a file, or use a tool for one job"], words: "start new เริ่ม ใหม่", step: "file", run: () => st().set({ dialog: "start" }), on: (s) => s.dialog === "start" },
-  { id: "open", icon: "open", label: ["เปิดงาน", "Open"], hint: ["เปิดไฟล์โปรเจกต์ .sproj หรือโมเดล .json", "Open a project (.sproj) or a model (.json)"], words: "file load ไฟล์ project", step: "file", run: pickProject },
+  { id: "open", icon: "open", label: ["เปิดงาน", "Open"], hint: ["เปิดไฟล์โปรเจกต์ .sproj หรือโมเดล .json", "Open a project (.sproj) or a model (.json)"], words: "file load ไฟล์ project", keys: "Ctrl+O", step: "file", run: pickProject },
   { id: "save", icon: "save", label: ["บันทึกงาน", "Save"], hint: ["บันทึกโมเดลและการตั้งค่าเป็นไฟล์ .sproj", "Save the model and its settings as a .sproj file"], keys: "Ctrl+S", words: "file project ไฟล์ เซฟ", step: "file", off: needModel, run: () => st().saveProject() },
   { id: "undo", icon: "undo", label: ["ย้อนกลับ", "Undo"], keys: "Ctrl+Z", step: "edit", off: (s) => (s.history.length ? null : ["ยังไม่มีอะไรให้ย้อน", "Nothing to undo"]), run: () => { useDraw.setState({ start: null, typed: "", msg: null }); st().undo(); } },
   { id: "redo", icon: "redo", label: ["ทำซ้ำ", "Redo"], keys: "Ctrl+Y", step: "edit", off: (s) => (s.future.length ? null : ["ยังไม่มีอะไรให้ทำซ้ำ", "Nothing to redo"]), run: () => { useDraw.setState({ start: null, typed: "", msg: null }); st().redo(); } },

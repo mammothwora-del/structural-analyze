@@ -16,14 +16,15 @@ export function StabilityPanel() {
   const [nModes, setNModes] = useState(4);
   if (!model) return null;
   const load = baseLoad(s.loadSel);
-  const isCombo = model.combinations.some((c) => c.id === load);
+  const isCombo = model.combinations.some((c) => c.id === load), factored = model.combinations.find((c) => Object.values(c.factors).some((f) => f > 1));
   const showPd = (m: "forces" | "deformation" | "stress") => set({ loadSel: pdeltaId(pdelta!.load), mode: m });
 
   return (
     <div className="text-[12px]">
       <label className="mb-2 block text-[12px] text-ink-300">{tr("น้ำหนักที่ใช้ตรวจ", "Load to check")}
         <LoadSelect className="mt-0.5" base />
-        {!isCombo && <span className="mt-1 block text-[11.5px] leading-snug text-amber-300">{tr("ปกติใช้ชุดรวมที่คูณตัวคูณแล้ว (ULS)", "A factored (ULS) combination is the usual choice")}</span>}
+        {!isCombo && <span className="mt-1 block text-[11.5px] leading-snug text-amber-300">{tr("ปกติใช้ชุดรวมที่คูณตัวคูณแล้ว (ULS)", "A factored (ULS) combination is the usual choice")}
+          {factored && <button className="ml-1.5 font-semibold underline underline-offset-2 hover:text-ink-100" onClick={(e) => { e.preventDefault(); set({ loadSel: factored.id }); }}>{tr(`ใช้ ${factored.id}`, `Use ${factored.id}`)}</button>}</span>}
       </label>
       <div className="mb-2 grid grid-cols-2 gap-1.5">
         <button className="btn-primary flex items-center justify-center gap-1.5" disabled={stabBusy} onClick={() => s.runBuckling(nSeg, nModes)} title={tr("ตัวคูณน้ำหนักวิกฤตแบบยืดหยุ่น (eigenvalue)", "Elastic critical load factors (eigenvalue buckling)")}><Icon name="buckling" size={16} mono />{tr("โก่งเดาะ", "Buckling")}</button>

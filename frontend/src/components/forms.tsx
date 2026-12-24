@@ -581,7 +581,7 @@ function HouseGen() {
       <Group id="gen.shape" icon="house" title={tr("กริดเสาและชั้น", "Grid and storeys")} sum={`${nx}×${ny} ${tr("ช่วง", "bays")}, ${ns} ${tr("ชั้น", "storeys")}`}>
         <Grid lists={lists} h={tr("จากคานคอดิน ล่างขึ้นบน", "from ground beam, up")} />
         <Two>
-          <F label={tr("ฐานรากถึงคานคอดิน", "Footing to ground beam")} hint={tr("0 = ไม่มี", "0 = none")}>{num("footing_depth", "length")}</F>
+          <F label={tr("ความยาวตอม่อ", "Footing to ground beam")} hint={tr("0 = ไม่มี", "0 = none")}>{num("footing_depth", "length")}</F>
           <F label={tr("พื้นชั้นล่าง", "Ground floor slab")}><select className="input" value={p.ground_slab} onChange={(e) => setP({ ...p, ground_slab: e.target.value })}>
             <option value="suspended">{tr("วางบนคานคอดิน", "on ground beams")}</option><option value="on_grade">{tr("วางบนดิน (ไม่อยู่ในโมเดล)", "on grade (not modelled)")}</option></select></F>
         </Two>

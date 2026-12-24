@@ -1,6 +1,6 @@
 # RC cantilever retaining wall (กำแพงกันดิน คสล.)
 
-Tools > RC retaining wall. A stand-alone calculation of a 1 m strip of wall. It needs no model and changes none.
+Design → Retaining (กำแพงกันดิน). A stand-alone calculation of a 1 m strip of wall. It needs no model and changes none.
 Units: m, t/m³, kg/m² (surcharge), t/m² (soil pressure), ksc.
 
 Code: `backend/structural/retaining_wall.py` (calculation), `retaining_wall_draw.py` (drawings), `retaining_wall_sheet.py` (Thai sheet),
