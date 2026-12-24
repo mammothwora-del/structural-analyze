@@ -272,7 +272,7 @@ export function Viewport() {
       <ViewHead flows={flows} hasMesh={hasMesh} />
       {showResults && display && <Legend display={display} shellScale={sScale} />}
       {needsResults && !usable && <NoResults stale={stale} />}
-      {mode === "model" && !drawing && !model.elements.length && !model.slabs.length && !model.sketch?.length && <EmptyGrid />}
+      {mode === "model" && !drawing && !model.elements.length && !model.slabs.length && !model.walls?.length && !model.sketch?.length && <EmptyGrid />}
       <BusyPill />
       {showResults && mode === "loadpath" && <LoadPathBadge />}
       {bMode && <BucklingBadge mode={bMode} n={s.bucklingMode + 1} />}

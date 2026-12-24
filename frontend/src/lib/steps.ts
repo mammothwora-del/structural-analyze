@@ -24,12 +24,15 @@ export interface Progress {
 }
 export interface StepStatus { tone: "todo" | "busy" | "ok" | "warn" | "bad"; text: string }
 
+/** Is there anything to analyse? */
+const built = (m: Model) => m.elements.length + m.slabs.length + (m.walls?.length ?? 0) > 0;
+
 export function stepStatus(step: Step, s: Progress): StepStatus {
   const m = s.model, n = m?.elements.length ?? 0;
   if (!m) return { tone: "todo", text: step === "model" ? tr("ยังไม่มีโมเดล", "No model yet") : "–" };
   switch (step) {
     case "model":
-      return n || m.slabs.length ? { tone: "ok", text: tr(`${n} ชิ้นส่วน`, `${n} members`) } : { tone: "todo", text: tr("ยังว่างอยู่", "Empty") };
+      return built(m) ? { tone: "ok", text: n ? tr(`${n} ชิ้นส่วน`, `${n} members`) : tr(`${m.slabs.length + (m.walls?.length ?? 0)} แผ่น`, `${m.slabs.length + (m.walls?.length ?? 0)} panels`) } : { tone: "todo", text: tr("ยังว่างอยู่", "Empty") };
     case "loads":
       // self-weight alone is not a load case that a building is designed for
       return m.loads.length ? { tone: "ok", text: tr(`${m.load_cases.length} กรณี ${m.combinations.length} ชุดรวม`, `${m.load_cases.length} cases, ${m.combinations.length} comb.`) }
@@ -52,4 +55,4 @@ export function stepStatus(step: Step, s: Progress): StepStatus {
 
 /** The one button that the screen puts forward: analyse, then check. Nothing once both are done. */
 export const nextAction = (s: Progress): "analyze" | "check" | null =>
-  !s.model || !(s.model.elements.length || s.model.slabs.length) ? null : !s.results || s.resultsStale ? "analyze" : !s.results.ok ? null : !s.check ? "check" : null;
+  !s.model || !built(s.model) ? null : !s.results || s.resultsStale ? "analyze" : !s.results.ok ? null : !s.check ? "check" : null;

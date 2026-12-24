@@ -19,6 +19,9 @@ test("the button that the screen puts forward: analyse, then check, then none", 
   assert.equal(nextAction(P({})), null);
   assert.equal(nextAction(P({ model: blank() })), null);                                   // nothing drawn yet
   assert.equal(nextAction(P({ model: drawn() })), "analyze");
+  const wall = blank(); wall.walls = [{ id: "W1" } as NonNullable<Model["walls"]>[0]];
+  assert.equal(nextAction(P({ model: wall })), "analyze");                                 // a model of walls alone
+  assert.equal(stepStatus("model", P({ model: wall })).tone, "ok");
   assert.equal(nextAction(P({ model: drawn(), results: solved() })), "check");
   assert.equal(nextAction(P({ model: drawn(), results: solved(), resultsStale: true })), "analyze");
   assert.equal(nextAction(P({ model: drawn(), results: solved(false) })), null);           // unstable: neither button helps

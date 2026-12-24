@@ -35,7 +35,7 @@ Two districts are not in the table because they are newer than its list: เว�
 - **Torsion in plan** (cl. 2.4.2.1): edge drift against the average, for storeys with a floor slab.
 - **Storey drift** (Table 2.11-1, "all other structures": 0.020, 0.015, 0.010 for importance I-II, III, IV) and **P-Delta** (cl. 3.8, θ up to 0.1).
 
-**CHECK ALL** repeats these rules with the members as they are now. It says so when the weight of the model has changed by more than 2 % since the loads were made.
+**ตรวจทั้งหมด** (Check all) repeats these rules with the members as they are now. It says so when the weight of the model has changed by more than 2 % since the loads were made.
 
 ## Choices made in the program
 - For 2.5 % damping the standard gives a lower Sa below T0 on the curve of the dynamic method. The program keeps the flat part from T = 0, which is not smaller.

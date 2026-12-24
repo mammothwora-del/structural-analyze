@@ -1,6 +1,6 @@
 # Quantities of reinforced concrete work (ถอดปริมาณงานโครงสร้าง คสล.)
 
-**Export → Quantities and cost (BOQ, Excel)**, tick "Reinforced concrete work" (`backend/structural/rc_quantities.py`, `POST /api/boq` and
+**เอกสาร > ราคา BOQ** (Documents > BOQ, cost), tick "Reinforced concrete work" (`backend/structural/rc_quantities.py`, `POST /api/boq` and
 `/api/boq/xlsx` with `options.rc`). Concrete, formwork and bars by size for footings, ground beams, columns, beams, slabs, stairs and walls.
 
 ## Rules of measurement (each joint is counted once)

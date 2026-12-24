@@ -1,8 +1,11 @@
 # Structural Analyze — 3D Structural Analysis & Load Path Visualization
 
-A browser-based 3D structural engineering tool: build a multi-storey frame, apply loads, click **ANALYZE**, then switch to **Load Path** mode to watch the computed forces travel from slabs and beams through columns into the footings and soil.
+A browser-based 3D structural engineering tool: build a multi-storey frame, apply loads, click **วิเคราะห์** (Analyze, F5), then open **เส้นทางแรง** (Load path) to watch the computed forces travel from slabs and beams through columns into the footings and soil.
 
 Every result shown is computed by a real 3D finite element solver (frame elements for beams and columns, shell elements for slabs and walls). Anything that is an assumption (for example the optional slab-to-beam tributary distribution) is labelled as such in the interface and in [docs/conventions.md](docs/conventions.md).
+
+![Start screen: pick a house, a building, a warehouse, a truss, a roof or an empty grid](docs/pictures/start-light.webp)
+![Load path of a four-storey building, with the results on the left and the next step on the right](docs/pictures/load-path.webp)
 
 ## How to run (step by step)
 
@@ -302,7 +305,7 @@ The sections a generator gives are **starting sizes, not designed sizes**. You c
 
 ## Quantities and cost (BOQ)
 
-**Export → Quantities and cost (BOQ, Excel)…** (`structural/boq.py`, `POST /api/boq`, `POST /api/boq/xlsx`).
+**เอกสาร > ราคา BOQ** (Documents > BOQ, cost) (`structural/boq.py`, `POST /api/boq`, `POST /api/boq/xlsx`).
 
 - **Steel:** mass per section = total centre-line length × kg/m. The kg/m is the supplier table's value for a
   standard size, otherwise area × density. Also shown by size family and by member type (columns, rafters, purlins…).

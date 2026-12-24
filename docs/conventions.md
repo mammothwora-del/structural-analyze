@@ -556,7 +556,7 @@ Tests: `frontend/tests/panels.test.ts` (rules), `backend/tests/test_draw_panels.
 
 ## Structural drawings (`structural/drawings.py`, `drawing_views.py`, `drawing_rc.py`, `drawing_steel.py`, `detailing.py`, `drawing_sheet.py`)
 
-*Export → Structural drawings, A3 (PDF)…*, `POST /api/drawings`. The server re-runs the analysis and the designs and draws the set from
+*เอกสาร > แบบ A3* (Documents > Drawings), `POST /api/drawings`. The server re-runs the analysis and the designs and draws the set from
 the model. `include` turns the parts on and off:
 
 | Part | Sheets |
