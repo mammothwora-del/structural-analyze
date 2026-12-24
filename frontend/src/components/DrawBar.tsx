@@ -195,7 +195,7 @@ function PanelOptions({ model, kind }: { model: Model; kind: PanelKind }) {
         </Field>
       )}
       {kind === "wall" && !brick && (
-        <Field label="ฐาน" title="Support along the foot of a wall that stands on the lowest level. No footing is made for it">
+        <Field label="ฐาน" title="Support along the foot of a wall that stands on the lowest level. Its footing is designed in Analyze, RC reinforcement and details">
           <Pick label="ฐานรองรับ" value={d.base} options={[["fixed", "ยึดแน่น"], ["pinned", "หมุนได้"], ["none", "ไม่ใส่"]]} onChange={(v) => d.set({ base: v as typeof d.base })} />
         </Field>
       )}

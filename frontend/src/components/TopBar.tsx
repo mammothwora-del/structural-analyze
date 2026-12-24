@@ -77,7 +77,7 @@ export function TopBar() {
       ["Steel member design  (9)", () => set({ mode: "design", designTab: "steel", view: "3d" }), !model],
       ["RC beam and column design (Thai EIT)", () => set({ mode: "design", designTab: "rc", view: "3d" }), !model],
       ["Connections: base plates and truss joints…", () => set({ dialog: "connections" }), !model],
-      ["RC reinforcement and details (footings, slabs, stairs)…", () => set({ dialog: "rebar" }), !model],
+      ["RC reinforcement and details (footings, slabs, stairs, walls)…", () => set({ dialog: "rebar" }), !model],
       ["Typical reinforcement details, all parts (แบบขยายรวม)", () => set({ view: "typical" }), !model]],
     Results: [...MODES.filter((m) => m.needs).map((m) => [m.label, () => set({ mode: m.id, view: "3d" }), !results] as [string, () => void, boolean]),
       ["Dashboard", () => set({ view: "dashboard" }), !results], ["Reactions table", () => set({ bottomTab: "reactions" }), !results], ["Member results table", () => set({ bottomTab: "members" }), !results]],

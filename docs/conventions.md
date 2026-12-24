@@ -495,7 +495,8 @@ Tests: `frontend/tests/panels.test.ts` (rules), `backend/tests/test_draw_panels.
   wall 11.3, joint at the foot by shear friction 11.7 with 0.9 D.
 - **Minimum steel** 14.3: SD40 (4000 ksc) is below the 60 000 psi of the lower values, so 0.0015 vertical and 0.0025 horizontal. Spacing at most 3 h and
   45 cm; two layers above 25 cm (the program starts at 20 cm); 2-DB16 at free ends and beside openings.
-- **Not covered** (listed with the reason, never passed): panels that span between supports (lintels, deep beams), walls shorter than 4 h, not vertical, or
+- On screen: Analyze > RC reinforcement and details > Walls, or the button in the panel of a selected wall; a CHECK ALL row opens it too.
+- **Not covered** (listed with the reason, never passed): a cover that leaves no room for the bars, panels that span between supports (lintels, deep beams), walls shorter than 4 h, not vertical, or
   too slender. **Not designed**: boundary elements and other ductile details for earthquakes, bearing under single beams, openings not in the model.
 
 ## Footings under RC walls (`structural/wall_footing.py`)
@@ -503,7 +504,10 @@ Tests: `frontend/tests/panels.test.ts` (rules), `backend/tests/test_draw_panels.
   design, the pile checks, the drawings and the quantities. Openings up to 2.5 m between two walls of a line are bridged by the footing. Walls that
   meet at another angle than 90° are not covered.
 - Type as for the columns: strips on soil, or piles in 2 to 3 rows along the walls. The program takes the smallest width, thickness and pile group that passes every
-  check; values typed in (`model.wall_footing`: B, t, rows, pile_step) are kept and checked.
+  check; values typed in (`model.wall_footing`: B, t, rows, pile_step) are kept and checked. A width that does not hold the piles or the bars, or a thickness
+  without depth above the bars, is "not covered" with the reason.
+- On screen: Analyze > RC reinforcement and details > Footings under walls. The last design is drawn in the 3D view in place of the pads of the columns on it, until
+  the model changes (`wallFootings` in the store).
 - **Rigid footing**: the wall is a deep beam along it. Soil pressure is linear over the union of the strips (where two strips cross the area counts once), without
   tension (cells of the plan area, tested against the closed form); pile loads follow from the equilibrium of the group (tested).
 - **Checks**: service bearing or pile load, overturning FS 1.5, one-way shear across and along, punching of columns and piles, bending across at the wall face
@@ -558,7 +562,7 @@ the model. `include` turns the parts on and off:
 | `framing` | one beam/slab plan per floor, bottom chord ties, roof framing plans with piece marks and a piece table |
 | `elevations` | frame elevations on the grid lines, levels and overall sizes |
 | `members` | standard details (hooks, bends, Ld / Ldh / Ls tables, cover, bar marks), column schedule and column elevations, beam schedule and the long section of every beam line |
-| `details` | footings, slabs, stairs |
+| `details` | footings, slabs, stairs, walls and the footings under them |
 | `steel` | drawn section schedule with weights, piece list, truss details with key plan; base plates and truss-to-column joints when their sizes are entered |
 
 - **Scale**: every view is at a standard scale printed under it (plans and elevations from 1:50, details from 1:10) when the sheet

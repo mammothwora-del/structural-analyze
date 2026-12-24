@@ -493,6 +493,11 @@ def _over(P):
     return f
 
 
+def _least_width(rows, pin) -> float:
+    """Width that holds the rows of piles with 5 cm of concrete beside them."""
+    return (rows - 1) * pin["spacing"] + pin["size"] + 0.10
+
+
 def _size(P, L, fc, ctx) -> dict:
     """Smallest footing that passes; when none does, the one that comes closest."""
     opt, kind, pin = ctx["opt"], ctx["kind"], ctx["pin"]
@@ -500,7 +505,7 @@ def _size(P, L, fc, ctx) -> dict:
     # narrowest strip: 15 cm of hooked bar on both sides of the wall, 5 cm beside a column
     narrow = max([tw + 2 * (opt["cover"] + 0.15)] + [((c.get("cy") if P.seg_of(c["x"], c["y"])[0]["axis"] == 0 else c.get("cx")) or 0.0) + 0.10 for c in P.cols])
     up = lambda v: math.ceil(v / B_STEP - 1e-9) * B_STEP                            # noqa: E731
-    t = opt["t"] or T_MIN[kind]
+    t = opt["t"] or max(T_MIN[kind], math.ceil((opt["cover"] + 0.15) / T_STEP - 1e-9) * T_STEP)
     layouts, k = [], 0
     if kind == "piles":
         sp, dp = pin["spacing"], pin["size"]
@@ -511,6 +516,7 @@ def _size(P, L, fc, ctx) -> dict:
                 if not layouts or layouts[-1][0] != r or len(xy) > len(layouts[-1][1]):
                     layouts.append((r, xy))
         layouts.sort(key=lambda q: (len(q[1]), q[0]))
+        layouts = [q for q in layouts if not opt["B"] or opt["B"] >= _least_width(q[0], pin) - 1e-9] or layouts[:1]
         B = lambda: opt["B"] or max(up((layouts[k][0] - 1) * sp + 2 * max(dp, 0.15)), up(narrow)) + wide      # noqa: E731
     else:
         B = lambda: opt["B"] or max(B_MIN, up(narrow)) + wide                       # noqa: E731
@@ -550,9 +556,18 @@ def _evaluate(P, L, B, t, fc, ctx, over, piles, rows) -> dict:
          "columns": [{k: c.get(k) for k in ("node", "label", "x", "y", "cx", "cy", "section", "kind")} for c in P.cols], "flags": [], "checks": [], "rebar": {}, "piles": None, "service": None,
          "places": [{"origin": [float(v) for v in P.o], "ex": [float(v) for v in P.ex], "walls": P.walls, "nodes": [c["node"] for c in P.cols]}], "stop": False}
     checks, flags = g["checks"], g["flags"]
-    if B < max(s["t"] for s in P.segs) + 0.10 - 1e-9:
-        flags.append({"level": "error", "where": "", "text": f"the strip of {B:.2f} m typed in is not wider than the wall: not designed", "text_th":
-                      f"ความกว้างฐานที่ป้อน {B:.2f} ม. ไม่กว้างกว่าผนัง จึงไม่ออกแบบ"})
+    if B < max(s["t"] for s in P.segs) + max(0.10, 2 * opt["cover"] + 0.05) - 1e-9:
+        flags.append({"level": "error", "where": "", "text": f"the strip of {B:.2f} m typed in is hardly wider than the wall, with no room for bars: not designed", "text_th":
+                      f"ความกว้างฐานที่ป้อน {B:.2f} ม. แทบไม่กว้างกว่าผนัง ไม่มีที่ใส่เหล็ก จึงไม่ออกแบบ"})
+        return {**g, "stop": True}
+    if opt["t"] and tc - cover - 1.5 * max(BARS[b][0] for b in opt["bars"]) < 5.0:
+        flags.append({"level": "error", "where": "", "text": f"the thickness of {t:.2f} m typed in leaves no depth above the bars with {cover:.1f} cm of cover: not designed",
+                      "text_th": f"ความหนาฐานที่ป้อน {t:.2f} ม. ไม่เหลือความลึกเหนือเหล็กเมื่อหักระยะหุ้ม {cover:.1f} ซม. จึงไม่ออกแบบ"})
+        return {**g, "stop": True}
+    if kind == "piles" and B < _least_width(rows, pin) - 1e-9:
+        need = _least_width(rows, pin)
+        flags.append({"level": "error", "where": "", "text": f"the strip of {B:.2f} m typed in does not hold {rows} row(s) of piles, which need {need:.2f} m: not designed",
+                      "text_th": f"ความกว้างฐานที่ป้อน {B:.2f} ม. ใส่เสาเข็ม {rows} แถวไม่ได้ ต้องกว้างอย่างน้อย {need:.2f} ม. จึงไม่ออกแบบ"})
         return {**g, "stop": True}
     xy = np.array([(q[0], q[1]) for q in piles]) if piles else None
 

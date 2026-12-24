@@ -54,7 +54,7 @@ export function TypicalView() {
         {res && <span className="tag bg-emerald-500/15 text-emerald-300">CALCULATED</span>}
         {res && <span className="text-ink-400">{res.summary.n} types · ok {res.summary.ok} · fail {res.summary.fail}</span>}
         <div className="flex-1" />
-        <button className="btn" onClick={() => set({ dialog: "rebar" })}>Options (footings, slabs, stairs)…</button>
+        <button className="btn" onClick={() => set({ dialog: "rebar" })}>Options (footings, slabs, stairs, walls)…</button>
         <button className="btn" onClick={() => set({ dialog: "drawings" })}>Drawings, A3 (PDF)…</button>
         <button className="btn-primary" disabled={!res || pdf || !res.categories.length} onClick={makePdf}>{pdf ? "Writing the PDF…" : "PDF of this page"}</button>
       </div>

@@ -1,4 +1,4 @@
-import type { BoqOptions, BoqResult, ConnectionResult, FootingOptions, FootingResult, SlabOptions, SlabResult, StairOptions, StairResult, BucklingResult, WindParams, WindSummary, DeflectionLimits, DeflectionResult, Model, PDeltaResult, RcDesignResult, Results, SteelCatalog, SteelDesignResult, SuggestResult, TypicalResult } from "./types";
+import type { BoqOptions, BoqResult, ConnectionResult, FootingOptions, FootingResult, SlabOptions, SlabResult, StairOptions, StairResult, BucklingResult, WindParams, WindSummary, DeflectionLimits, DeflectionResult, Model, PDeltaResult, RcDesignResult, Results, SteelCatalog, SteelDesignResult, SuggestResult, TypicalResult, WallFootingOptions, WallFootingResult, WallOptions, WallResult } from "./types";
 
 const BASE = (import.meta as unknown as { env: Record<string, string> }).env.VITE_API_URL ?? "";
 
@@ -72,6 +72,8 @@ export const api = {
     post<FootingResult>("/api/design/foundations", { model, options, rc_options }),
   slabs: (model: Model, options: Partial<SlabOptions>) => post<SlabResult>("/api/design/slabs", { model, options }),
   stairs: (model: Model, options: Partial<StairOptions>) => post<StairResult>("/api/design/stairs", { model, options }),
+  walls: (model: Model, options: Partial<WallOptions>) => post<WallResult>("/api/design/walls", { model, options }),
+  wallFootings: (model: Model, options: Partial<WallFootingOptions>) => post<WallFootingResult>("/api/design/wall-footings", { model, options }),
   typical: (model: Model, rc_options: Record<string, unknown>) => post<TypicalResult>("/api/design/typical", { model, rc_options }),
   boq: (model: Model, options: BoqOptions) => post<BoqResult>("/api/boq", { model, options }),
   boqXlsx: (model: Model, options: BoqOptions) => postBlob("/api/boq/xlsx", { model, options }),

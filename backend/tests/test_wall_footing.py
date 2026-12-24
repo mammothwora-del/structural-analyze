@@ -261,7 +261,26 @@ def test_typed_in_sizes_are_kept_and_checked():
     _, _, g = _one(_spread(_wall(N=900.0), 100.0, B=0.8, t=0.3))
     assert (g["B"], g["t"], g["status"]) == (0.8, 0.3, "fail") and g["governing"]["id"] == "bearing_soil"
     _, _, g = _one(_spread(_wall(), 100.0, B=0.2))
-    assert g["status"] == "not_covered" and "not wider than the wall" in g["flags"][0]["text"]
+    assert g["status"] == "not_covered" and "hardly wider than the wall" in g["flags"][0]["text"]
     with pytest.raises(ValueError, match="must be > 0"):
         _one(_spread(_wall(), 100.0, t=-1))
     assert math.isfinite(g["area"])
+
+
+# ------------------------------------------------------------------------------------------- sizes typed in that cannot work
+@pytest.mark.parametrize("typed, says", [({"B": 0.30}, "no room for bars"), ({"B": 0.60}, "does not hold 2 row(s) of piles, which need 0.98 m"),
+                                         ({"B": 0.90, "rows": 3}, "3 row(s) of piles, which need 1.64 m"), ({"t": 0.12}, "no depth above the bars")])
+def test_impossible_sizes_are_refused_with_the_reason(typed, says):
+    m = _piles(_wall(), 400.0, **typed)
+    r = analyze(m)
+    d = wall_footing_design(m, None, r, wall_design(m, None, r))
+    json.dumps(d, allow_nan=False)
+    assert d["summary"]["ok"] == 0 and all(g["status"] == "not_covered" and not g["rebar"] and not g["figures"] for g in d["groups"])
+    assert all(any(says in f["text"] for f in g["flags"]) for g in d["groups"]), [f["text"] for g in d["groups"] for f in g["flags"]]
+
+
+def test_a_typed_width_keeps_the_rows_of_piles_that_fit():
+    m = _piles(_wall(), 60.0, B=1.0)                                     # two rows need 0.98 m, three 1.64 m
+    r = analyze(m)
+    d = wall_footing_design(m, None, r, wall_design(m, None, r))
+    assert d["groups"] and all(g["B"] == 1.0 and g["piles"]["rows"] == 2 for g in d["groups"])

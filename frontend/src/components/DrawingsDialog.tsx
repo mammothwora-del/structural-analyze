@@ -10,7 +10,7 @@ const PARTS: [DrawingPart, string][] = [
   ["framing", "Framing plan of every level and roof (แปลนคาน พื้น หลังคา)"],
   ["elevations", "Frame elevations on the grid lines (รูปด้านตามแนวเสา)"],
   ["members", "Beam and column schedules, bar elevations, hooks and laps (ตารางเหล็กคาน เสา)"],
-  ["details", "Footing, slab and stair details (แบบขยายฐานราก พื้น บันได)"],
+  ["details", "Footing, slab, stair and wall details (แบบขยายฐานราก พื้น บันได ผนัง)"],
   ["steel", "Steel sections, piece list, trusses, base plates (งานเหล็กรูปพรรณ)"],
 ];
 type Key = Exclude<keyof ReportInfo, "lang" | "style" | "sheets">;

@@ -449,14 +449,26 @@ def _bar_columns(lw, nl, v, ends, cover, dh):
     return np.array(xs + mids), np.array(As + [ab] * len(mids)), len(mids)
 
 
+def _bar_fits(opt, t, bar, nl) -> bool:
+    """Cover on the outer bars of one layer in the middle; 2.5 cm between two layers."""
+    db = BARS[bar][0]
+    return t * 50 - 1.5 * db >= opt["cover"] * 100 - 1e-9 if nl == 1 else t * 100 - 2 * opt["cover"] * 100 - 4 * db >= 2.5 - 1e-9
+
+
 def _layer_options(opt, t):
+    """Numbers of layers to try; empty when the cover leaves no room for the thinnest bars."""
     if opt["layers"] != "auto":
-        return [opt["layers"]]
-    return [2] if t >= 0.20 - 1e-9 else [1, 2] if t >= 0.15 - 1e-9 else [1]
+        want = [opt["layers"]]
+    else:
+        want = [2] if t >= 0.20 - 1e-9 else [1, 2] if t >= 0.15 - 1e-9 else [1]
+        if t <= 0.25 + 1e-9 and not _bar_fits(opt, t, opt["bars"][0], 2):
+            want = [1]
+    return [n for n in want if _bar_fits(opt, t, opt["bars"][0], n)]
 
 
 def _design_type(name, members, opt, fy):
     P0 = members[0][0]
+    opt = {**opt, "bars": [b for b in opt["bars"] if all(_bar_fits(opt, P0.t, b, n) for n in _layer_options(opt, P0.t))]}
     t, lw, fc, H = P0.t * 100, P0.lw * 100, P0.fc, P0.H
     cover, Ag, r = opt["cover"] * 100, t * lw, math.sqrt(fc)
     high = fy >= FY60
@@ -733,6 +745,9 @@ def wall_design(model: dict, options: dict | None = None, results: dict | None =
             D = _demands(P, res, xyz, combos, dead, opt["strip"])
             if D is None or not len(D["combo"]):
                 P.reason = "no results of the analysis for this wall"
+            elif not _layer_options(opt, P.t):
+                P.reason = (f"clear cover {opt['cover'] * 100:.1f} cm leaves no room for {'two layers' if opt['layers'] == 2 else 'one layer'} of {opt['bars'][0]} "
+                            f"in a wall of {P.t * 100:.0f} cm")
         if P.reason:
             bad += [{"id": i, "label": p["label"], "reason": P.reason} for i, p in zip(P.ids, P.panels)]
             it["reason"] = P.reason

@@ -189,3 +189,13 @@ def test_cross_walls_and_figures():
     assert any("wall" in g["ends"] for g in d["groups"]) and any("T:" in f["text"] for g in d["groups"] for f in g["flags"])
     assert all(v.startswith("<svg") and "nan" not in v for g in d["groups"] for v in g["figures"].values())
     json.dumps(d, allow_nan=False)
+
+
+def test_cover_that_leaves_no_room_for_the_bars_is_refused():
+    m, _ = _shear_wall()                                                          # 20 cm
+    r = analyze(m)
+    d = wall_design(m, {"cover": 0.09, "layers": 2}, r)
+    assert not d["groups"] and "no room for two layers of DB10 in a wall of 20 cm" in _reasons(d)
+    one = wall_design(m, {"cover": 0.075}, r)["groups"][0]                        # auto: one layer in the middle keeps 7.5 cm
+    assert one["rebar"]["layers"] == 1 and 10 - 1.5 * BARS[one["rebar"]["v"]["bar"]][0] >= 7.5
+    json.dumps(d, allow_nan=False)
