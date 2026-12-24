@@ -6,6 +6,7 @@ import type { Model, TypicalPart, TypicalResult } from "../lib/types";
 import { useStore } from "../store";
 import { checkName, noteText } from "../lib/checks";
 import { tr } from "../lib/lang";
+import { barText } from "../lib/names";
 import { Icon, type IconName } from "./icons";
 import { Failed, NotCovered, ratio, tone } from "./rebarCommon";
 import { Notes } from "./tools/kit";
@@ -95,9 +96,9 @@ export function TypicalView() {
                 <tr key={`${c.key}-${i.name}`} className={`border-t align-top ${k === 0 ? "border-ink-600" : "border-ink-800"}`}>
                   <td className="py-1.5 pr-3 text-ink-300">{k === 0 ? title(c) : ""}</td>
                   <td className="py-1.5 pr-3 font-semibold text-ink-100">{i.name}</td>
-                  <td className="whitespace-nowrap py-1.5 pr-3 text-ink-300">{i.size}</td>
-                  <td className="py-1.5 pr-3 text-ink-200">{i.main.map((x) => <div key={x}>{x}</div>)}</td>
-                  <td className="py-1.5 pr-3 text-ink-200">{i.secondary.map((x) => <div key={x}>{x}</div>)}</td>
+                  <td className="whitespace-nowrap py-1.5 pr-3 text-ink-300">{barText(i.size)}</td>
+                  <td className="py-1.5 pr-3 text-ink-200">{i.main.map((x) => <div key={x}>{barText(x)}</div>)}</td>
+                  <td className="py-1.5 pr-3 text-ink-200">{i.secondary.map((x) => <div key={x}>{barText(x)}</div>)}</td>
                   <td className="py-1.5 pr-3 text-ink-300">{i.members.length ? <button className="text-accent underline-offset-2 hover:underline" title={tr("เลือกชิ้นเหล่านี้ในภาพ 3 มิติ", "Select these members in the 3D view")} onClick={() => show(i.members)}>{i.n}</button> : i.n}</td>
                   <td className={`num py-1.5 text-right font-semibold ${tone(i)}`}>{ratio(i.util)}</td>
                 </tr>

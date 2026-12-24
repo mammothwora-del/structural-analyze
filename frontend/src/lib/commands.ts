@@ -196,14 +196,23 @@ export function runCommand(c: Command) {
 
 const plain = (s: string) => s.toLowerCase().replace(/[\s.\-/,]+/g, "");
 
-/** Commands that match every word that was typed, the best first. */
+/** Thai is written without spaces: "เหล็กเสริมพื้น" is three words, and a command may have them in another order. */
+const thaiWords = (q: string) => (typeof Intl !== "undefined" && "Segmenter" in Intl ? [...new Intl.Segmenter("th", { granularity: "word" }).segment(q)].filter((x) => x.isWordLike).map((x) => plain(x.segment)) : [plain(q)]);
+
+/** Commands that match every word that was typed, the best first. When there are none: those with most of the words. */
 export function searchCommands(q: string, s: S = st()): Command[] {
+  const find = (words: string[], least: number) => {
+    const total = words.reduce((a, w) => a + w.length, 0);
+    return COMMANDS.map((c, k) => {
+      const label = plain(c.label[0]) + " " + plain(c.label[1]), more = plain(c.words ?? ""), all = `${label} ${more} ${plain(c.hint?.join(" ") ?? "")}`;
+      const hit = words.filter((w) => all.includes(w)), share = hit.reduce((a, w) => a + w.length, 0) / total;
+      if (share < least) return null;
+      const rank = hit.reduce((a, w) => a + (plain(c.label[0]).startsWith(w) || plain(c.label[1]).startsWith(w) ? 0 : label.includes(w) ? 1 : more.includes(w) ? 2 : 3), 0);
+      return { c, share, rank: rank * 1000 + (c.off?.(s) ? 500 : 0) + k };
+    }).filter((x) => x !== null).sort((a, b) => b.share - a.share || a.rank - b.rank).map((x) => x.c);
+  };
   const words = q.trim().split(/\s+/).map(plain).filter(Boolean);
   if (!words.length) return [];
-  return COMMANDS.map((c, k) => {
-    const label = plain(c.label[0]) + " " + plain(c.label[1]), all = `${label} ${plain(c.words ?? "")} ${plain(c.hint?.join(" ") ?? "")}`;
-    if (!words.every((w) => all.includes(w))) return null;
-    const rank = words.reduce((a, w) => a + (plain(c.label[0]).startsWith(w) || plain(c.label[1]).startsWith(w) ? 0 : label.includes(w) ? 1 : plain(c.words ?? "").includes(w) ? 2 : 3), 0);
-    return { c, rank: rank * 1000 + (c.off?.(s) ? 500 : 0) + k };
-  }).filter((x) => x !== null).sort((a, b) => a.rank - b.rank).map((x) => x.c);
+  const exact = find(words, 1);
+  return exact.length ? exact : find(thaiWords(q), 0.55).slice(0, 8);
 }

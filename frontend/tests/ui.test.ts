@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { searchCommands } from "../src/lib/commands";
 import { checkName, noteText, partCheck } from "../src/lib/checks";
 import { applyLang, type Lang } from "../src/lib/lang";
 import { shownName, todoText } from "../src/lib/names";
@@ -60,4 +61,13 @@ test("names of the generators and of the checks follow the language, numbers and
   assert.equal(shownName("Dead load (self weight)"), "Dead load (self weight)");
   assert.equal(checkName("Shear (ties, 2 legs)"), "Shear (ties, 2 legs)");
   assert.equal(todoText({ key: "wind", text: "x" }), "x");
+});
+
+test("search finds a command by Thai words that are written together, in any order", () => {
+  const first = (q: string) => searchCommands(q).map((c) => c.id);
+  assert.equal(first("เหล็กเสริมพื้น")[0], "rebar-slabs");
+  assert.equal(first("เหล็กเสริมบันได")[0], "rebar-stairs");
+  assert.ok(first("คำนวณแรงแผ่นดินไหว").slice(0, 3).includes("seismic"));
+  assert.ok(first("slab").includes("rebar-slabs"));
+  assert.deepEqual(first("zzzz"), []);
 });

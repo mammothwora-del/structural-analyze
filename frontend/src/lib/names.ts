@@ -43,6 +43,13 @@ const ROLES: Record<string, string> = {
 };
 export const roleName = (role: string) => (lang() === "en" ? role.replace(/_/g, " ") : ROLES[role.replace(/ /g, "_")] ?? role.replace(/_/g, " "));
 
+/** Words in the bar and size descriptions of the typical details ("Bottom, short: DB10 @ 0.20"). */
+const BARS: [RegExp, string][] = [
+  [/^Along, top/, "ตามยาว บน"], [/^Along/, "ตามยาว"], [/^Across/, "ขวางฐาน"], [/^Vertical/, "เหล็กยืน"], [/^Horizontal/, "เหล็กนอน"], [/^Ends/, "ปลายผนัง"], [/^Bottom, short/, "ล่าง ด้านสั้น"], [/^Bottom, long/, "ล่าง ด้านยาว"], [/^Top, short/, "บน ด้านสั้น"], [/^Top, long/, "บน ด้านยาว"],
+  [/^Bottom/, "ล่าง"], [/^Top/, "บน"], [/^Side/, "ข้าง"], [/^Distribution/, "กระจาย"], [/ each face/, " ต่อด้าน"], [/ \((\d) layers\)/, " ($1 ชั้น)"], [/ \(one layer\)/, " (ชั้นเดียว)"], [/ \(constructive\)/, " (เหล็กยึด)"], [/ piles/, " ต้น (เสาเข็ม)"], [/ m wide/, " m กว้าง"], [/\bwaist\b/, "ท้องบันได"], [/ legs/, " ขา"], [/ \(closed\)/, " (ปลอกปิด)"],
+];
+export const barText = (text: string) => (lang() === "en" ? text : BARS.reduce((s, [a, b]) => s.replace(a, b), text));
+
 /** Cross-section of a pile. */
 const PILES: Record<string, string> = { hexagon: "หกเหลี่ยม", square: "สี่เหลี่ยม", I: "รูปตัว I", round: "กลม" };
 export const pileShape = (shape: string) => (lang() === "en" ? shape : PILES[shape] ?? shape);

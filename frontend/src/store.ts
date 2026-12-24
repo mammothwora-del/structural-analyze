@@ -161,7 +161,7 @@ const stillThere = ({ selection: s, multi }: Pick<State, "selection" | "multi">,
 };
 
 export const useStore = create<State>((set, get) => ({
-  step: "model", lang: firstLang(), leftOpen: flag("panel.left", true), rightOpen: flag("panel.right", window.innerWidth >= 1200), bottomOpen: false, leftTab: "generate", notices: [], searchOpen: false, focus: { id: "", n: 0 },
+  step: "model", lang: firstLang(), leftOpen: flag("panel.left", true), rightOpen: flag("panel.right", globalThis.innerWidth >= 1200), bottomOpen: false, leftTab: "generate", notices: [], searchOpen: false, focus: { id: "", n: 0 },
   model: null, fit: 0, results: null, resultsStale: false, busy: false, error: null, backendOk: null,
   mode: "model", view: "3d", loadSel: "DL", selection: null, multi: [], boxSelect: false,
   forceComp: "My", shellComp: "vm", deformScale: 50, animate: true, showLabels: false, showSlabs: true,
