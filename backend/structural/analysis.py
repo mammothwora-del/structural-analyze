@@ -41,6 +41,9 @@ def analyze(model: dict, n_stations: int = 11) -> dict:
     except ValueError as exc:
         raise ModelError(str(exc)) from exc
     warnings += mw
+    if model.get("sketch"):
+        warnings.append({"level": "info", "code": "sketch_lines", "message": f"{len(model['sketch'])} sketch line(s) in the model are not "
+                         "members and are not part of this analysis: turn them into members with the drawing toolbar, or delete them."})
     if meta:
         nw = sum(1 for g in meta["groups"].values() if g["kind"] == "wall")
         log.append(f"Shell mesh: {len(fe_model['shells'])} elements ({len(meta['groups']) - nw} slab and {nw} wall panels), "

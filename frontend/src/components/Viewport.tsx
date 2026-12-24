@@ -20,6 +20,9 @@ import { Legend } from "./Legend";
 import { StabilityPanel } from "./StabilityPanel";
 import { DesignPanel, deflDisplay, designDisplay } from "./DesignPanel";
 import { BucklingShape } from "../three/BucklingShape";
+import { DrawLayer, splitByPlane } from "../three/DrawLayer";
+import { useDraw, setTool, type ViewName } from "../drawStore";
+import { DrawBar } from "./DrawBar";
 
 THREE.Object3D.DEFAULT_UP.set(0, 0, 1);
 
@@ -45,12 +48,15 @@ function Redraw() {
   return null;
 }
 
-type ViewName = "iso" | "top" | "front" | "right";
+/** Height of the drawing toolbar with its option rows, and width of the view buttons (px): kept free in the straight views. */
+const BAR = { top: 190, left: 104 };
 
 function CameraRig({ view, nonce }: { view: ViewName; nonce: number }) {
-  const { camera, controls } = useThree() as unknown as { camera: THREE.Camera & { zoom: number; updateProjectionMatrix: () => void }; controls: { target: THREE.Vector3; update: () => void } | null };
-  const model = useStore((s) => s.model);
+  const { camera, controls, size } = useThree() as unknown as { size: { width: number; height: number }; camera: THREE.Camera & { zoom: number; fov?: number; isOrthographicCamera?: boolean; updateProjectionMatrix: () => void }; controls: { target: THREE.Vector3; update: () => void } | null };
+  const fit = useStore((s) => s.fit);
+  // not on every change of the model: the camera must stay where it is while members are drawn
   useEffect(() => {
+    const model = useStore.getState().model;
     if (!model) return;
     const b = modelBounds(model);
     const c = new THREE.Vector3(...b.center);
@@ -58,12 +64,26 @@ function CameraRig({ view, nonce }: { view: ViewName; nonce: number }) {
     const dirs: Record<ViewName, THREE.Vector3> = {
       iso: new THREE.Vector3(-0.9, -1.25, 0.8), top: new THREE.Vector3(0, -0.001, 1), front: new THREE.Vector3(0, -1, 0.0001), right: new THREE.Vector3(1, 0, 0.0001),
     };
-    camera.position.copy(c.clone().addScaledVector(dirs[view].normalize(), d));
+    let dist = d, zoom = 900 / (b.size * 1.5);
+    if (useDraw.getState().tool && view !== "iso") {
+      // drawing: grid, names and dimensions in the part of the view that the toolbar leaves free
+      const [i, j] = view === "top" ? [0, 1] : view === "front" ? [0, 2] : [1, 2], k = 3 - i - j;
+      const lo = [b.min[i] - (view === "top" ? 4.2 : 2.6), b.min[j] - (view === "top" ? 3.2 : 1.6)], hi = [b.max[i] + 1.6, b.max[j] + 1.6];
+      const W = size.width - BAR.left - 12, H = Math.max(size.height - BAR.top - 12, 120);
+      zoom = Math.min(W / (hi[0] - lo[0]), H / (hi[1] - lo[1]));
+      dist = size.height / (2 * zoom * Math.tan((camera.fov ?? 40) * Math.PI / 360));
+      const at = [0, 0, 0], pl = useDraw.getState().plane;
+      at[i] = (lo[0] + hi[0]) / 2 - (BAR.left - 12) / 2 / zoom;
+      at[j] = (lo[1] + hi[1]) / 2 + (BAR.top - 12) / 2 / zoom;
+      at[k] = pl.kind === "free" ? b.center[k] : pl.at;
+      c.set(at[0], at[1], at[2]);
+    }
+    camera.position.copy(c.clone().addScaledVector(dirs[view].normalize(), dist));
     camera.up.set(0, 0, 1);
-    if ((camera as THREE.OrthographicCamera).isOrthographicCamera) { camera.zoom = 900 / (b.size * 1.5); camera.updateProjectionMatrix(); }
+    if (camera.isOrthographicCamera) { camera.zoom = zoom; camera.updateProjectionMatrix(); }
     if (controls) { controls.target.copy(c); controls.update(); }
     else camera.lookAt(c);
-  }, [view, nonce, model?.name, model?.nodes.length, controls]);
+  }, [view, nonce, fit, controls]);
   return null;
 }
 
@@ -86,6 +106,11 @@ export function Viewport() {
   const panels = (op?: number) => (<>{s.showSlabs && <Slabs model={model!} opacity={op} />}<WallPanels model={model!} /></>);
 
   const setView = (v: ViewName) => setCam((c) => ({ view: v, nonce: c.nonce + 1 }));
+  // drawing: the working plane in full, the rest faint
+  const drawing = useDraw((d) => d.tool !== null) && mode === "model", plane = useDraw((d) => d.plane), ask = useDraw((d) => d.view);
+  useEffect(() => { if (ask.nonce) setView(ask.name); }, [ask]);
+  useEffect(() => { if (s.boxSelect && useDraw.getState().tool) setTool(null); }, [s.boxSelect]);
+  const cut = useMemo(() => (drawing && model ? splitByPlane(model, plane) : null), [drawing, model, plane]);
 
   if (!model) return <div className="flex-1 grid place-items-center text-ink-400">Generate or open a model to start.</div>;
 
@@ -99,7 +124,8 @@ export function Viewport() {
     <div ref={wrap} className="relative flex-1 min-h-0 viewport-bg">
       <Canvas frameloop={s.animate && MOVING.has(mode) ? "always" : "demand"} dpr={[1, 2]} gl={{ antialias: true, preserveDrawingBuffer: true }} onPointerMissed={() => useStore.setState({ selection: null, multi: [] })}>
         {ortho ? <OrthographicCamera makeDefault near={-1000} far={5000} /> : <PerspectiveCamera makeDefault fov={40} near={0.1} far={5000} />}
-        <OrbitControls makeDefault enableDamping dampingFactor={0.12} />
+        <OrbitControls makeDefault enableDamping dampingFactor={0.12}
+          mouseButtons={{ LEFT: THREE.MOUSE.ROTATE, MIDDLE: drawing ? THREE.MOUSE.ROTATE : THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN }} />
         <Redraw />
         <CameraRig view={cam.view} nonce={cam.nonce + (ortho ? 1000 : 0)} />
         <ambientLight intensity={c.ambient} />
@@ -109,7 +135,7 @@ export function Viewport() {
 
         {/* the key redraws every layer when the theme changes, since result colours are written into the meshes; the camera stays */}
         <group key={s.theme}>
-        <GridLines model={model} />
+        {(!drawing || plane.kind === "free" || plane.kind === "level") && <GridLines model={model} z={drawing && plane.kind === "level" ? plane.at : undefined} />}
         <SelectProbe model={model} />
 
         {/* MODEL & LOADS */}
@@ -129,7 +155,20 @@ export function Viewport() {
           </>
         )}
 
-        {mode !== "stability" && mode !== "design" && (mode === "model" || mode === "loads" || !showResults) && (
+        {cut && (
+          <>
+            <Members model={cut.on} results={null} display={null} deform={0} colorMode="type" />
+            {cut.off && <Members model={cut.off} results={null} display={null} deform={0} colorMode="type" opacity={plane.kind === "level" ? 0.14 : 0.05} />}
+            {cut.near && <Members model={cut.near} results={null} display={null} deform={0} colorMode="type" opacity={plane.kind === "level" ? 0.55 : 0.12} />}
+            {panels(0.05)}
+            <Footings model={cut.on} results={null} res={null} />
+            <NodesLayer model={cut.on} />
+            <Hinges model={cut.on} />
+          </>
+        )}
+        {mode === "model" && <DrawLayer model={model} />}
+
+        {!cut && mode !== "stability" && mode !== "design" && (mode === "model" || mode === "loads" || !showResults) && (
           <>
             <Members model={model} results={usable} display={null} deform={0} colorMode={mode === "loads" ? "neutral" : "type"} />
             {panels()}
@@ -200,7 +239,8 @@ export function Viewport() {
 
       <BoxSelectOverlay />
       <ModeBar />
-      <ViewTools onView={setView} wrap={wrap} />
+      {mode === "model" && <DrawBar model={model} />}
+      <ViewTools onView={(v) => { setView(v); if (!drawing) useDraw.setState({ aligned: "" }); }} wrap={wrap} />
       {showResults && display && <Legend display={display} flows={flows} shellScale={sScale} />}
       {needsResults && !usable && (
         <div className="absolute z-20 inset-x-0 top-16 mx-auto w-fit rounded border border-amber-500/40 bg-amber-500/10 px-4 py-2 text-amber-200 text-xs">

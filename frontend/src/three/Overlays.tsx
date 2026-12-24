@@ -150,7 +150,8 @@ function useEdgeOn() {
   return edge;
 }
 
-export function GridLines({ model }: { model: Model }) {
+/** z = height at which the grid is drawn; under the model when not given. */
+export function GridLines({ model, z: at }: { model: Model; z?: number }) {
   const { showDims: dims, labelSize } = useStore();
   const c = useScene();
   const edge = useEdgeOn();
@@ -160,7 +161,7 @@ export function GridLines({ model }: { model: Model }) {
   const ext = 1.5 * k;
   const { x, y } = model.grid;
   const x0 = x[0].pos - ext, x1 = x[x.length - 1].pos + ext, y0 = y[0].pos - ext, y1 = y[y.length - 1].pos + ext;
-  const z = b.min[2] - 0.02;
+  const z = (at ?? b.min[2]) - 0.02;
   const xs = x.map((g) => g.pos), ys = y.map((g) => g.pos);
   // outward from the building: grid line ends, grid names, the chain of spans, then the overall length (a little lower,
   // so that in an elevation it reads as a second row). A chain seen end-on in an elevation is hidden.

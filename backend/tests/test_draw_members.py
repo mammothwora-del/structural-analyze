@@ -109,3 +109,12 @@ def test_a_beam_that_cannot_carry_the_slab_is_reported():
     assert codes(_slab_bay(1.3, slab_model="tributary")) == ["NEW"]             # load goes to the panel edges only
     skew = analyze(_slab_bay(1.3, far=2.9))
     assert skew["ok"] and [w["element"] for w in skew["warnings"] if w["code"] == "beam_not_on_slab"] == ["NEW"]
+
+
+def test_sketch_lines_are_mentioned_and_change_nothing():
+    m = _frame()
+    ref = analyze(m)
+    m["sketch"] = [{"id": "SK1", "a": [0, 0, 3], "b": [8, 4, 3]}]
+    r = analyze(m)
+    assert [w["code"] for w in r["warnings"]] == ["sketch_lines"] and r["ok"] and not ref["warnings"]
+    assert r["cases"]["LL"]["displacements"] == ref["cases"]["LL"]["displacements"]

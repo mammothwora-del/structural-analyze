@@ -55,6 +55,7 @@ const MATS: Record<string, string[]> = { TH: ["TH-fc240", "TH-fc280", "TH-fc320"
 const KGM2 = 0.00980665; // kN/m² per kg/m²
 
 const STRUCT_LABEL: Record<StructType, string> = {
+  blank: "Blank: draw it yourself (วาดเอง)",
   house: "House (plan per storey, balconies, pitched roof)",
   building: "Multi-storey building (frame, slabs, walls, bracing)",
   truss2d: "Planar truss (12 types)",
@@ -71,6 +72,7 @@ function Generator() {
       <select className="input mb-3" value={type} onChange={(e) => set({ genType: e.target.value as StructType })}>
         {(Object.keys(STRUCT_LABEL) as StructType[]).map((t) => <option key={t} value={t}>{STRUCT_LABEL[t]}</option>)}
       </select>
+      {type === "blank" && <BlankGen key={genKey} />}
       {type === "house" && <HouseGen key={genKey} />}
       {type === "building" && <BuildingGen key={genKey} />}
       {type === "truss2d" && <TrussGen key={genKey} />}
@@ -113,6 +115,40 @@ function useSI<T extends Record<string, unknown>>(init: T) {
 
 function GenNote({ children }: { children: React.ReactNode }) {
   return <div className="text-[10px] text-ink-400 leading-snug mb-2">{children}</div>;
+}
+
+/** Grid, levels and starting sizes only: the members are drawn in the 3D view (components/DrawBar.tsx). */
+function BlankGen() {
+  const { generate, busy } = useStore();
+  const { p, setP, num, u } = useSI({ x: [4, 4, 4], y: [4, 4], h: [3, 3], support: "fixed", standard: defaultStandard() as string, qa: 100 });
+  const L = u.u("length");
+  const [text, setText] = useState<Record<string, string>>({});
+  const spans = (k: "x" | "y" | "h") => (
+    <input className="input" value={text[k + u.sys] ?? p[k].map((v) => +u.c("length", v).toFixed(3)).join(", ")} onChange={(e) => {
+      setText({ ...text, [k + u.sys]: e.target.value });
+      const v = list(e.target.value).map((x) => u.si("length", x));
+      if (v.length) setP({ ...p, [k]: v });
+    }} />
+  );
+  const params = { type: "blank", x_spans: p.x, y_spans: p.y, story_heights: p.h, support: p.support, standard: p.standard, allowable_bearing: p.qa };
+  useGenRun(params);
+  return (
+    <div>
+      <div className="mb-2 rounded border border-accent/40 bg-accent/10 p-2 text-[11px] leading-snug text-ink-200">
+        ได้เส้นกริดเปล่าไว้วาดเอง: เลือกเสา คาน ค้ำยัน หรือโครงถัก กับวัสดุและขนาดที่แถบเครื่องมือเหนือภาพ 3 มิติ แล้วลากเส้น เส้นนั้นเป็นชิ้นส่วนทันที
+      </div>
+      <F label="Standard (combinations, materials)"><select className="input" value={p.standard} onChange={(e) => setP({ ...p, standard: e.target.value })}>{STD_OPTIONS}</select></F>
+      <F label={`X spans (${L})`} hint="grid 1, 2, 3…">{spans("x")}</F>
+      <F label={`Y spans (${L})`} hint="grid A, B, C…">{spans("y")}</F>
+      <F label={`Storey heights (${L})`} hint="bottom → top">{spans("h")}</F>
+      <div className="grid grid-cols-2 gap-x-2">
+        <F label="Column bases"><select className="input" value={p.support} onChange={(e) => setP({ ...p, support: e.target.value })}><option value="fixed">fixed</option><option value="pinned">pinned</option></select></F>
+        <F label={`Soil bearing (${u.u("soil")})`}>{num("qa", "soil")}</F>
+      </div>
+      <GenNote>The grid only helps to place the lines: members can also be drawn off the grid. Section sizes and footings are starting values, not designed. The model has self-weight only: add the other loads to the members, then run the checks.</GenNote>
+      <button className="btn-primary w-full" disabled={busy} onClick={() => generate(params)}>Start a blank model</button>
+    </div>
+  );
 }
 
 function TrussGen() {
@@ -489,7 +525,7 @@ function ModelTree() {
         <ul className="text-[10px] text-amber-200/80 leading-snug list-disc pl-4 space-y-0.5">{model.notes.map((n) => <li key={n}>{n}</li>)}</ul>
       </>) : null}
       <AddNode />
-      <div className="mt-4 text-[10px] text-ink-400 leading-snug">Editing: add nodes here; add a member by shift-clicking two nodes in Model mode; set end releases (pin / truss), sections, supports and loads in the right panel. Slabs and shear walls are analysed with shell elements.</div>
+      <div className="mt-4 text-[10px] text-ink-400 leading-snug">Editing: draw members with the toolbar above the 3D view (เสา คาน ค้ำยัน โครงถัก); nodes are made at their ends. A node can also be added here; set end releases (pin / truss), sections, supports and loads in the right panel. Slabs and shear walls are analysed with shell elements.</div>
     </div>
   );
 }

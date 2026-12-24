@@ -10,6 +10,7 @@ import { MODES, Viewport } from "./components/Viewport";
 import { api } from "./lib/api";
 import { autosave, startHidden } from "./lib/workflow";
 import { projectSettings, useStore } from "./store";
+import { removeMembers } from "./lib/draw";
 import { visibleMembers } from "./lib/select";
 import { elementColorKey } from "./three/Members";
 
@@ -43,13 +44,13 @@ export default function App() {
       if (e.key === "Delete" && st.multi.length > 1 && !st.selection) {
         const ids = new Set(st.multi);
         if (st.model?.elements.some((x) => ids.has(x.id))) {
-          st.editModel((md) => { md.elements = md.elements.filter((x) => !ids.has(x.id)); md.loads = md.loads.filter((l) => !l.element || !ids.has(l.element)); });
+          st.editModel((md) => removeMembers(md, ids));
           st.set({ multi: [] });
         }
       }
       if (e.key === "Delete" && st.selection?.kind === "element") {
         const id = st.selection.id;
-        st.editModel((md) => { md.elements = md.elements.filter((x) => x.id !== id); md.loads = md.loads.filter((l) => l.element !== id); });
+        st.editModel((md) => removeMembers(md, [id]));
         st.set({ selection: null });
       }
     };

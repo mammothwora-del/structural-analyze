@@ -3,7 +3,7 @@
  * Pure functions on the model (no screen code): tested in frontend/tests/draw.test.ts, rules in docs/conventions.md.
  */
 import { localAxes } from "./geometry";
-import type { Element, Load, Model, Vec3 } from "./types";
+import type { Element, Load, Model, Section, Vec3 } from "./types";
 
 export type MemberKind = "column" | "beam" | "brace" | "truss";
 export type DrawTool = "sketch" | MemberKind;
@@ -309,6 +309,19 @@ export function usedNodes(m: Model) {
   return new Set([...m.elements.flatMap((e) => [e.i, e.j]), ...m.supports.map((s) => s.node), ...m.slabs.flatMap((s) => s.corners), ...(m.walls ?? []).flatMap((w) => w.corners)]);
 }
 
+/** Delete members with their loads, and the joints and supports that only they used. */
+export function removeMembers(m: Model, ids: Iterable<string>) {
+  const gone = new Set(ids), at = new Set(m.elements.filter((e) => gone.has(e.id)).flatMap((e) => [e.i, e.j]));
+  m.elements = m.elements.filter((e) => !gone.has(e.id));
+  const supports = m.supports;
+  m.supports = [];
+  const used = usedNodes(m);
+  const free = (n?: string) => !!n && at.has(n) && !used.has(n);
+  m.supports = supports.filter((s) => !free(s.node));
+  m.nodes = m.nodes.filter((n) => !free(n.id));
+  m.loads = m.loads.filter((l) => !(l.element && gone.has(l.element)) && !free(l.node));
+}
+
 /* ------------------------------------------------------------------ joints that need a look */
 /** Joints on the line of a member that they are not joined to: they look connected, but no force passes. */
 export function touching(m: Model): { node: string; element: string }[] {
@@ -360,16 +373,51 @@ export function dropSketch(m: Model, ids: string[]) {
   if (left.length) m.sketch = left; else delete m.sketch;
 }
 
-/** The section to start with: the one most used for this kind and role, else the start section of a blank model. */
-export function startSection(m: Model, kind: MemberKind, role: string): string {
-  const count = (f: (e: Element) => boolean) => {
+/** Material that new sections of this kind start with: the one that the sections of the model use, else the usual one of the standard. */
+export function startMaterial(m: Model, kind: "steel" | "concrete"): string {
+  const of = (k: string) => m.materials[k]?.kind === kind;
+  const used: Record<string, number> = {};
+  for (const s of Object.values(m.sections)) if (of(s.material)) used[s.material] = (used[s.material] ?? 0) + 1;
+  const usual = { TH: ["TH-fc240", "SS400"], ASCE7: ["C30/37", "A992"] }[m.settings.standard] ?? ["C30/37", "S355"];
+  return Object.entries(used).sort((a, b) => b[1] - a[1])[0]?.[0] ?? [usual[kind === "concrete" ? 0 : 1], ...Object.keys(m.materials)].find(of) ?? Object.keys(m.materials)[0] ?? "";
+}
+
+/** Starting steel sizes (not designed) for members that a model has none of; the same as in backend/structural/blank.py. */
+const H200 = { id: "SBM", shape: "I", fab: "rolled", h: 0.2, bf: 0.1, tw: 0.0055, tf: 0.008, catalog: "H 200x100x5.5x8" } as const;
+const STARTERS: Record<string, { id: string } & Partial<Section>> = {
+  column: { id: "SCOL", shape: "I", fab: "rolled", h: 0.15, bf: 0.15, tw: 0.007, tf: 0.01, catalog: "H 150x150x7x10" },
+  main: H200, secondary: H200, rafter: H200,
+  brace: { id: "BR", shape: "pipe", fab: "cold", d: 0.0605, t: 0.0032, catalog: "CHS 60.5x3.2" },
+  chord: { id: "CH", shape: "box", fab: "cold", h: 0.075, b: 0.075, t: 0.0032, catalog: "SHS 75x75x3.2" },
+  web: { id: "WEB", shape: "box", fab: "cold", h: 0.05, b: 0.05, t: 0.0023, catalog: "SHS 50x50x2.3" },
+  purlin: { id: "PUR", shape: "lipchannel", fab: "cold", h: 0.1, b: 0.05, c: 0.02, t: 0.0023, catalog: "LC 100x50x20x2.3" },
+};
+export function starter(m: Model, role: string): Section {
+  const { id: _id, ...dims } = STARTERS[role] ?? H200, material = startMaterial(m, "steel");
+  return { ...dims, material, name: `${dims.catalog} ${material}` } as Section;
+}
+
+/**
+ * The section to draw with until another one is chosen: the one most used for this kind and role, else the start section of a blank
+ * model, else (main and secondary beams) the one of the other beams, else a starting steel size (`isNew`: it is added to the model
+ * with the first member).
+ */
+export function startSection(m: Model, kind: MemberKind, role: string): { id: string; section?: Section; isNew?: boolean } {
+  const most = (f: (e: Element) => boolean) => {
     const c: Record<string, number> = {};
     for (const e of m.elements) if (f(e) && m.sections[e.section]) c[e.section] = (c[e.section] ?? 0) + 1;
     return Object.entries(c).sort((a, b) => b[1] - a[1])[0]?.[0];
   };
-  const preset = (m.generator?.type === "blank" ? (m.generator.sections as Record<string, string> | undefined) : undefined)?.[kind === "beam" || kind === "truss" ? role : kind];
-  return count((e) => e.type === kind && e.role === role) ?? (preset && m.sections[preset] ? preset : undefined) ?? count((e) => e.type === kind)
-    ?? Object.keys(m.sections)[0] ?? "";
+  const preset = m.generator?.type === "blank" ? (m.generator.sections as Record<string, string> | undefined)?.[role] : undefined;
+  const has = most((e) => e.type === kind && e.role === role) ?? (preset && m.sections[preset] ? preset : undefined)
+    ?? (role === "main" || role === "secondary" ? most((e) => e.type === "beam" && (e.role === "main" || e.role === "secondary")) : undefined);
+  if (has) return { id: has, section: m.sections[has] };
+  const section = starter(m, role), root = (STARTERS[role] ?? H200).id;
+  const same = Object.keys(m.sections).find((k) => m.sections[k].catalog === section.catalog && m.sections[k].material === section.material);
+  if (same) return { id: same, section: m.sections[same] };
+  let id = root;
+  for (let k = 2; m.sections[id]; k++) id = `${root}-${k}`;
+  return { id, isNew: true, section };
 }
 
 /* ------------------------------------------------------------------ working plane and snapping */

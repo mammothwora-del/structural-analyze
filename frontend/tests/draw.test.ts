@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import test from "node:test";
-import { addMembers, addSketch, dropSketch, fits, joinTouching, looseEnds, snap, snapIndex, startSection, touching, type AddOptions, type Plane } from "../src/lib/draw";
+import { addMembers, addSketch, dropSketch, fits, joinTouching, looseEnds, removeMembers, snap, snapIndex, startSection, touching, type AddOptions, type Plane } from "../src/lib/draw";
 import type { Element, Model, Vec3 } from "../src/lib/types";
 
 const FIXTURE = "../backend/tests/data/drawn_frame.json";
@@ -159,9 +159,9 @@ test("joints that touch a member without being joined are found and joined; loos
 test("kind and slope of the line have to fit; ids and start sections", () => {
   assert.ok(!fits("beam", [0, 0, 0], [0, 0, 3]) && !fits("column", [0, 0, 0], [3, 0, 0]) && fits("beam", [0, 0, 0], [3, 0, 3]));
   const m = blank();
-  assert.equal(startSection(m, "beam", "main"), "COL");
+  assert.equal(startSection(m, "beam", "main").id, "SBM");
   m.generator = { type: "blank", sections: { main: "BM" } };
-  assert.equal(startSection(m, "beam", "main"), "BM");
+  assert.equal(startSection(m, "beam", "main").id, "BM");
   assert.equal(addMembers(m, [[[0, 0, 0], [0.01, 0, 0]]], BEAM).short, 1);
 });
 
@@ -175,6 +175,17 @@ test("sketch lines are kept apart from the members until they are converted", ()
   dropSketch(m, ["SK1", "SK2"]);
   assert.equal(m.elements.length, 2);
   assert.ok(!("sketch" in m));
+});
+
+test("deleting a member takes its loads and the joint and support that only it used", () => {
+  const m = blank();
+  addMembers(m, [[[0, 0, 0], [0, 0, 3]], [[4, 0, 0], [4, 0, 3]]], COLUMN);
+  addMembers(m, [[[0, 0, 3], [4, 0, 3]]], BEAM);
+  m.loads.push({ case: "LL", kind: "point", element: "C1", a: 1, P: 1 }, { case: "LL", kind: "nodal", node: m.elements[0].i, values: [1, 0, 0, 0, 0, 0] }, { case: "LL", kind: "point", element: "B1", a: 1, P: 1 });
+  removeMembers(m, ["C1"]);
+  assert.deepEqual([m.elements.length, m.nodes.length, m.supports.length, m.loads.length], [2, 3, 1, 1]);   // the top joint holds the beam
+  removeMembers(m, ["C2", "B1"]);
+  assert.deepEqual([m.elements.length, m.nodes.length, m.supports.length, m.loads.length], [0, 0, 0, 0]);
 });
 
 /* plan at 100 px per metre, y up */
@@ -200,6 +211,20 @@ test("snapping: joint, grid crossing, middle, member, grid line, steps, straight
   assert.deepEqual(s(1.2, 0.2, [1.3, 1, 3], { step: 0, ortho: true }).slice(0, 1), ["free"]);
   assert.deepEqual(s(1.5, 0.08, [1.3, 1, 3], ortho), ["member", 1.3, 0, 3]);   // and at the beam
   assert.deepEqual(look(m, { kind: "level", at: 1.5 }, 1.32, 1.02)!.kind, "member");   // a column cut by the plane
+});
+
+test("a model without braces, trusses or purlins starts with the sizes of the blank model", () => {
+  const ref = JSON.parse(readFileSync("../backend/tests/data/blank_model.json", "utf8")) as Model;
+  const m = { ...blank(), materials: ref.materials };
+  delete m.sections.BR;
+  for (const [kind, role] of [["brace", "brace"], ["truss", "chord"], ["truss", "web"], ["beam", "purlin"], ["beam", "rafter"]] as const) {
+    const s = startSection(m, kind, role), r = startSection(ref, kind, role);
+    assert.ok(s.isNew && !r.isNew);
+    assert.deepEqual([s.id, s.section], [r.id, ref.sections[r.id]]);
+  }
+  addMembers(m, [[[0, 0, 3], [4, 0, 3]]], BEAM);
+  assert.equal(startSection(m, "beam", "secondary").id, "BM");              // the size that the model uses for beams
+  assert.equal(startSection({ ...m, sections: { ...m.sections, PUR: m.sections.BM } }, "beam", "purlin").id, "PUR-2");
 });
 
 test("the drawn frame of the backend test is what these lines give", () => {
