@@ -95,18 +95,17 @@ def plan(g: dict, opt: dict) -> Fig:
     for v, w in ((r0[1], -1), (r0[3], 1)):
         F.line(us, v + w * 0.3 * m, us, v + w * 1.3 * m, w=0.9)
         F.text(us, v + w * 1.3 * m, "A", size=8, bold=True, dy_pt=8 if w < 0 else -2)
-    ub = s0["a"] + 0.30 * (s0["b"] - s0["a"])
-    F.leader(ub, r0[3] - c - 0.02, ub - 0.02 * m, r0[3] + 1.4 * m, f"{tx['T']} (BOTTOM, ACROSS)", size=6, color=BAR, anchor="middle", dy_pt=-3)
-    F.leader(s0["a"] + 0.55 * (s0["b"] - s0["a"]), r0[1] + c, s0["a"] + 0.42 * (s0["b"] - s0["a"]), y0 - 1.6 * m,
-             f"{tx['L']} (BOTTOM, ALONG" + (f"; {tx['top']} TOP" if tx["top"] else "") + ")", size=6, color=BAR, anchor="middle", dy_pt=6)
-    F.dim(x0, y0, x1, y0, f"{(x1 - x0) * 1000:.0f}", off=-3.4 * m)
+    ub, ul = s0["a"] + 0.30 * (s0["b"] - s0["a"]), s0["a"] + 0.60 * (s0["b"] - s0["a"])
+    F.leader(ub, r0[1] + c + 0.02, ub, y0 - (2.3 if g['piles'] else 1.3) * m, f"{tx['T']} (BOTTOM, ACROSS)", size=6, color=BAR, anchor="middle", dy_pt=6)
+    F.leader(ul, r0[1] + c, ul, y0 - (3.3 if g['piles'] else 2.3) * m, f"{tx['L']} (BOTTOM, ALONG" + (f"; {tx['top']} TOP" if tx["top"] else "") + ")", size=6, color=BAR, anchor="middle", dy_pt=6)
+    F.dim(x0, y0, x1, y0, f"{(x1 - x0) * 1000:.0f}", off=-(4.6 if g["piles"] else 3.7) * m)
     F.dim(x1, r0[1], x1, r0[3], f"{B * 1000:.0f}", off=-0.8 * m, size=6)
     if y1 - y0 > B + 1e-3:
         F.dim(x0, y0, x0, y1, f"{(y1 - y0) * 1000:.0f}", off=1.6 * m)
     if g["piles"]:
         row = sorted({round(p[0], 3) for p in g["piles"]["layout"] if abs(p[1] - s0["c"]) < B / 2})
         for a, b in zip(row, row[1:]):
-            F.dim(a, y0, b, y0, f"{(b - a) * 1000:.0f}", off=-2.6 * m, size=5)
+            F.dim(a, y0, b, y0, f"{(b - a) * 1000:.0f}", off=-1.1 * m, size=5)
     return F
 
 
@@ -125,7 +124,8 @@ def section(g: dict, opt: dict) -> Fig:
         F.text(max(off[-1] + size / 2, B / 2) + 0.04, -lean - 0.32, f"PILE {g['piles']['shape'].upper()} {size * 1000:.0f} mm", size=5.5, anchor="start", color=HIDDEN)
     if lean > 0:
         F.rect(-B / 2 - 0.05, -lean, B / 2 + 0.05, 0, w=0.4, color=HIDDEN)
-        F.text(-B / 2 - 0.05, -lean / 2, f"LEAN CONCRETE {lean * 1000:.0f} (PRACTICE) ", size=5, anchor="end", color=HIDDEN, dy_pt=1.8)
+        F.text(-B / 2 - 0.05, -lean / 2, f"LEAN CONCRETE {lean * 1000:.0f} ", size=5, anchor="end", color=HIDDEN, dy_pt=0)
+        F.text(-B / 2 - 0.05, -lean / 2, "(PRACTICE) ", size=5, anchor="end", color=HIDDEN, dy_pt=6)
     F.rect(-B / 2, 0, B / 2, t, w=1.0)
     h = max(0.45, 0.5 * B)
     F.poly([(-tw / 2, t + h), (-tw / 2, t), (tw / 2, t), (tw / 2, t + h)], w=0.9, closed=False)
@@ -145,13 +145,14 @@ def section(g: dict, opt: dict) -> Fig:
         xs = [(-1, tw / 2 - (wb["cover"] + BARS[wb["v"]][0] / 2) / 100), (1, tw / 2 - (wb["cover"] + BARS[wb["v"]][0] / 2) / 100)] if wb["layers"] == 2 else [(1, 0.0)]
         for sg, x in xs:
             F.poly([(sg * x, t + h - 0.04), (sg * x, z0), (sg * (x + max(12 * db, 0.15)), z0)], w=0.9, color=BAR, closed=False)
-        F.leader(xs[-1][1], t + 0.55 * h, B / 2 + 0.05 * B, t + 0.75 * h, f"WALL BARS {wb['v']} @ {spacing(wb['s'] / 100)}, 90° BEND ON THE MAT", size=5.5, color=BAR)
+        F.leader(xs[-1][1], t + 0.55 * h, B / 2 + 0.05 * B, t + 0.75 * h, f"WALL BARS {wb['v']} @ {spacing(wb['s'] / 100)}", size=5.5, color=BAR)
+        F.text(B / 2 + 0.05 * B, t + 0.75 * h, "90° BEND ON THE MAT", size=5.5, color=BAR, anchor="start", dy_pt=5.5)
     F.leader(0.30 * B, zT, B / 2 + 0.07 * B, -0.08 - lean, tx["T"] + (" 90° HOOKS" if T["hook"] else ""), size=6, color=BAR)
     F.leader(-xa + (2 * xa / max(L["n"] - 1, 1) if L["n"] > 2 else 0), zL, -B / 2 - 0.06 * B, t * 0.75, f"{tx['L']} (ALONG)", size=6, color=BAR, anchor="end")
     F.dim(B / 2, 0, B / 2, t, f"{t * 1000:.0f}", off=-0.08 * B)
     F.dim(-tw / 2, t, tw / 2, t, f"{tw * 1000:.0f}", off=h + 0.06)
     F.dim(-B / 2, 0, B / 2, 0, f"{B * 1000:.0f}", off=-(lean + 0.08 + (0.5 if g["piles"] else 0.0)))
-    F.text(0.10 * B, zT, f"COVER {g['cover'] * 10:.0f}", size=5, anchor="start", color=DIM, dy_pt=9)
+    F.text(0.30 * B, 0.62 * t, f"COVER {g['cover'] * 10:.0f}", size=5, color=DIM)
     return F
 
 

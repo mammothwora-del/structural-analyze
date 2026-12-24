@@ -212,6 +212,27 @@ def run_stair_design(req: dict):
         raise HTTPException(400, f"Stair design could not be run: {exc}") from exc
 
 
+@app.post("/api/design/walls")
+def run_wall_design(req: dict):
+    """{"model": {...}, "options": {"grade": "SD40", "bars": [...], "cover": 0.02, "layers": "auto", ...}} -> RC wall design per type:
+    bars, checks and detail drawings (SVG); see wall_design.py. Options are merged over model["wall_design"]."""
+    from .api_util import api_errors
+    from .wall_design import wall_design
+    with api_errors("The wall design"):
+        return _r(wall_design(req["model"], req.get("options") or {}))
+
+
+@app.post("/api/design/wall-footings")
+def run_wall_footing_design(req: dict):
+    """{"model": {...}, "options": {"B", "t", "rows", "pile_step", "gap", "type", "grade", ...}} -> footings under the walls on the ground
+    (strips on soil or pile caps along the walls) with sizes, bars, checks and drawings (SVG); see wall_footing.py. Options are merged
+    over model["foundation_design"] and model["wall_footing"]."""
+    from .api_util import api_errors
+    from .wall_footing import design_wall_footings
+    with api_errors("The design of the footings under walls"):
+        return _r(design_wall_footings(req["model"], req.get("options") or {}))
+
+
 @app.post("/api/design/typical")
 def run_typical_details(req: dict):
     """{"model": {...}, "rc_options": {...}} -> typical reinforcement details of every RC part that was designed (footings,

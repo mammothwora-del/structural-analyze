@@ -203,10 +203,25 @@ def test_the_force_under_the_walls_is_reported_and_adds_up():
     assert column_loads(m)["walls"] == []
 
 
-def test_check_all_never_passes_walls():
-    rows = {r["part"]: r for r in check_all(_drawn())["rows"]}
-    assert rows["walls"]["status"] == rows["wall_base"]["status"] == "not_covered"
-    assert "kN/m" in json.dumps(rows["wall_base"])
+def test_check_all_covers_the_walls_and_their_footings():
+    """Piles without a safe load and strips without a bearing pressure are missing inputs, not a pass."""
+    m = _drawn()
+    m["settings"]["mesh_size"] = 1.0
+    rows = {r["part"]: r for r in check_all(m)["rows"]}
+    assert rows["walls"]["status"] == "ok" and rows["walls"]["max_util"] > 0 and rows["walls"]["n"] == 1
+    assert rows["wall_footings"]["status"] == "not_covered" and rows["wall_footings"]["not_covered"] == ["the safe load of a pile is not entered"]
+    m["connections"] = {"piles": {"safe_load": 200.0}}
+    rows = {r["part"]: r for r in check_all(m)["rows"]}
+    assert rows["wall_footings"]["status"] == "ok"
+    m["connections"] = {"piles": {"enabled": False}}
+    m["settings"].pop("allowable_bearing", None)
+    rows = {r["part"]: r for r in check_all(m)["rows"]}
+    assert rows["wall_footings"]["status"] == "not_covered" and "no allowable bearing pressure" in rows["wall_footings"]["not_covered"][0]
+    m["settings"]["allowable_bearing"] = 100.0
+    assert next(r for r in check_all(m)["rows"] if r["part"] == "wall_footings")["status"] == "ok"
+    m["walls"][0]["base_support"] = None                                          # hangs between its columns: not designed here
+    r = next(r for r in check_all(m)["rows"] if r["part"] == "walls")
+    assert r["status"] == "not_covered" and r["n_not_covered"] == 1
 
 
 def test_masonry_is_a_plain_line_load_for_the_analysis():

@@ -131,7 +131,10 @@ class Plan:
         a = self.lines[0]
         self.ex, self.ey, self.z = a["ex"], a["n"], a["z"]
         self.walls = [w for q in self.lines for w in q["walls"]]
-        self.labels = [w for q in self.lines for w in q["labels"]]
+        name = {i: n for q in self.lines for i, n in zip(q["walls"], q["labels"])}
+        order = {w["id"]: k for k, w in enumerate(model.get("walls") or [])}
+        self.walls.sort(key=lambda w: order.get(w, 0))
+        self.labels = [name[w] for w in self.walls]
         self.reason = None
         if any(min(abs(q["ex"] @ self.ey), abs(q["ex"] @ self.ex)) > 1e-3 for q in self.lines):
             self.reason = "walls that meet at another angle than 90 degrees: the footing under them is not designed"
@@ -693,7 +696,7 @@ def _evaluate(P, L, B, t, fc, ctx, over, piles, rows) -> dict:
         phi = PHI_B * As * fy * max(d - a / 2, 1e-6) / 100 / K
         v, combo, det = M
         checks.append(_chk(cid, name, clause, v, phi, unit, {"d (cm)": d, "As (cm²)": As, "As req (cm²)": more, **det}, combo))
-        checks.append(_chk(f"rho_max_{cid[-1]}", f"Max. steel ratio, {name[0].lower() + name[1:]}", "10.3.3", As / (b * d), 0.75 * rho_balanced(fc, fy), "ratio"))
+        checks.append(_chk(f"rho_max_{cid.split('_')[1]}", f"Max. steel ratio, {name[0].lower() + name[1:]}", "10.3.3", As / (b * d), 0.75 * rho_balanced(fc, fy), "ratio"))
     if "MT" in env:
         flex("flexure_T", "Bending across the strip, at the wall face", "15.4.2 / 10.2", env["MT"], 100.0, dT, rbT["As"], "kN·m/m", rbT["As_req"])
     if "ML" in env:

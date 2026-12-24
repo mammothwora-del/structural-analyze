@@ -271,6 +271,25 @@ TH: dict[str, str] = {
     "their section.":
         "รายการคำนวณนี้ไม่ได้ตรวจ รอยต่อ แผ่นฐานเหล็ก พื้น ผนัง ความล้า ไฟ การสั่นสะเทือน กำลังรับน้ำหนักของเข็ม การทรุดตัว "
         "และรายละเอียดเหล็กเสริมคานและเสา (ระยะฝัง ระยะทาบ การตัดเหล็ก) ฐานรากตรวจเฉพาะรายการในหัวข้อฐานราก",
+    # walls and the footings under them
+    "Wall design could not run: {e}": "ออกแบบผนังไม่ได้: {e}",
+    "The design of the footings under walls could not run: {e}": "ออกแบบฐานรากใต้ผนังไม่ได้: {e}",
+    "RC wall design: {code}": "ออกแบบผนัง คสล.: {code}",
+    "Footings under walls: {code}": "ออกแบบฐานรากใต้ผนัง: {code}",
+    "WALL_INTRO": "ผนัง {n} ผนัง จัดเป็น {g} แบบ ความหนาเป็นข้อมูลจากแบบจำลอง เหล็ก {grade} ระยะหุ้ม {cover} ซม. โปรแกรมเลือกเหล็กจากแรงในการวิเคราะห์แผ่นเปลือก",
+    "WFOOT_INTRO": "ฐานราก {n} ฐาน ({kind}) จัดเป็น {g} แบบ รวมเสาบนแนวผนัง โปรแกรมเลือกขนาดฐาน เสาเข็ม และเหล็ก {grade}",
+    "WFOOT_PILES": "แรงลงเข็มใช้งาน {lo} ถึง {hi} kN ({combo})",
+    "WALL_HAND": "แรงตามแนวแกน {lo} ถึง {hi} kN แรงเฉือนในระนาบ {v} kN โมเมนต์ในระนาบ {m} kN·m (ค่ามากสุดของทุกสมการ) เทียบด้วยมือตามสูตร 14.5.2: Pu = {pu} kN/m, φPnw = {pnw} kN/m ({app})",
+    "eccentricity within h/6": "ความเยื้องศูนย์ไม่เกิน h/6", "not valid: eccentricity over h/6": "ใช้ไม่ได้ ความเยื้องศูนย์เกิน h/6",
+    "pile caps along the walls": "ฐานเสาเข็มตามแนวผนัง", "strip footings on soil": "ฐานแถบบนดิน",
+    "Walls": "จำนวนผนัง", "Lw × H (m)": "Lw × H (ม.)", "Vertical bars": "เหล็กยืน", "Horizontal bars": "เหล็กนอน", "Layers": "ชั้น", "Wall ends": "ปลายผนัง", "Where": "ตำแหน่ง",
+    "B × t (m)": "B × t (ม.)", "Piles": "เข็ม", "Bars across": "เหล็กขวางฐาน", "Bars along": "เหล็กตามยาว", "top": "บน",
+    "Wall {name}: {members}": "ผนัง {name}: {members}",
+    "Wall design notes and assumptions": "หมายเหตุและสมมติฐานการออกแบบผนัง",
+    "Notes and assumptions for the footings under walls": "หมายเหตุและสมมติฐานการออกแบบฐานรากใต้ผนัง",
+    "RC walls and the footings under them only as listed in their sections; ductile (seismic) detailing of walls, lintels and deep beams, "
+    "sliding and settlement of footings are not checked.":
+        "ผนัง คสล. และฐานรากใต้ผนังตรวจเฉพาะรายการในหัวข้อนั้น ไม่ได้ตรวจรายละเอียดเหนียวต้านแผ่นดินไหวของผนัง คานทับหลังและคานลึก การเลื่อนไถลและการทรุดตัวของฐานราก",
     # slabs
     "Slab design could not run: {e}": "ออกแบบพื้นไม่ได้: {e}",
     "RC slab design: {code}": "ออกแบบพื้น คสล.: {code}",
@@ -310,7 +329,7 @@ TH: dict[str, str] = {
     "Stair design notes and assumptions": "หมายเหตุและสมมติฐานการออกแบบบันได",
     # typical details
     "Typical reinforcement details": "แบบขยายเหล็กเสริมทั่วไป (Typical details)",
-    "TYP_INTRO": "รวมแบบฐานราก เสา คาน พื้น และบันได {n} แบบ พร้อมเหล็กเสริมที่โปรแกรมเลือก ({code}) มี {fail} แบบที่ตรวจไม่ผ่าน "
+    "TYP_INTRO": "รวมแบบฐานราก เสา คาน พื้น บันได และผนัง {n} แบบ พร้อมเหล็กเสริมที่โปรแกรมเลือก ({code}) มี {fail} แบบที่ตรวจไม่ผ่าน "
                  "รูปมีเครื่องหมาย N.G. ห้ามนำไปใช้ก่อนแก้ขนาด",
     "Part": "ส่วน", "Size": "ขนาด", "Main bars": "เหล็กหลัก", "Stirrups / other bars": "เหล็กปลอก / เหล็กอื่น", "Number": "จำนวน",
     "Members without a type: change their section first": "ชิ้นส่วนที่ยังไม่มีแบบ ต้องแก้ขนาดหน้าตัดก่อน",

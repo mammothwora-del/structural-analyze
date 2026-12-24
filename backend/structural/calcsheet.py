@@ -496,6 +496,19 @@ def build_calcsheet(model: dict, info: dict | None = None, steel_code: str | Non
                 stn = stair_design(model, None, res)
             except (ValueError, KeyError) as exc:
                 notes_err.append(f"ออกแบบบันไดไม่ได้: {exc}")
+    wln = wfn = None
+    if model.get("walls"):
+        from .wall_design import wall_design
+        from .wall_footing import wall_footing_design, wall_lines
+        try:
+            wln = wall_design(model, None, res)
+        except (ValueError, KeyError) as exc:
+            notes_err.append(f"ออกแบบผนังไม่ได้: {exc}")
+        if wall_lines(model):
+            try:
+                wfn = wall_footing_design(model, None, res, wln)
+            except (ValueError, KeyError) as exc:
+                notes_err.append(f"ออกแบบฐานรากใต้ผนังไม่ได้: {exc}")
     dopt = deflection or {}
     from .serviceability import deflection_checks
     try:
@@ -530,6 +543,8 @@ def build_calcsheet(model: dict, info: dict | None = None, steel_code: str | Non
     sum_rows += slab_summary_rows(sdn)
     from .calcsheet_stair import add_stair_pages, stair_summary_rows
     sum_rows += stair_summary_rows(stn)
+    from .calcsheet_wall import add_wall_footing_pages, add_wall_pages, wall_summary_rows
+    sum_rows += wall_summary_rows(wln, wfn)
     dmax = {}
     if defl:
         for it in defl["items"]:
@@ -552,7 +567,7 @@ def build_calcsheet(model: dict, info: dict | None = None, steel_code: str | Non
     lead = f'<p class="lead">{esc(title)}: ตรวจชิ้นส่วน {n_chk:,} ชิ้น ผ่าน {n_chk - n_fail:,} ไม่ผ่าน {n_fail:,}'
     lead += (f" ตรวจไม่ได้ {n_nc:,}" if n_nc else "") + (f" การแอ่นตัวไม่ผ่าน {d_fail}" if d_fail else "")
     clean = not (n_fail or n_nc or d_fail or notes_err)
-    for dsg, lab in ((fdn, "ฐานราก"), (sdn, "พื้น"), (stn, "บันได")):
+    for dsg, lab in ((fdn, "ฐานราก"), (sdn, "พื้น"), (stn, "บันได"), (wln, "ผนัง"), (wfn, "ฐานรากใต้ผนัง")):
         gs = (dsg or {}).get("groups", [])
         bad = [g["name"] for g in gs if g["status"] == "fail"]
         part = [g["name"] for g in gs if g["status"] not in ("ok", "fail")] + [
@@ -722,9 +737,11 @@ def build_calcsheet(model: dict, info: dict | None = None, steel_code: str | Non
     add_footing_pages(S, fdn)
     add_slab_pages(S, sdn)
     add_stair_pages(S, stn)
+    add_wall_pages(S, wln)
+    add_wall_footing_pages(S, wfn)
     from .calcsheet_typical import add_typical_pages
     from .typical import typical_sheet
-    add_typical_pages(S, typical_sheet(model, rc, fdn, sdn, stn))
+    add_typical_pages(S, typical_sheet(model, rc, fdn, sdn, stn, wln=wln, wfn=wfn))
 
     # ---- deflection
     if dmax:

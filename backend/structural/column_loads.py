@@ -101,8 +101,8 @@ def column_loads(model: dict, options: dict | None = None) -> dict:
     walls = wall_base_loads(model, res)
     if walls:
         notes.append(f"Walls on the ground: {len(walls)} wall(s) bring D + L = {sum(w['DL'] for w in walls):.0f} kN to the ground between the supports. It is NOT in "
-                     "the rows of the supports and the program designs no footing for it: see the list of walls. How the load is shared between a wall and the columns at its ends is that of a "
-                     "base that does not settle: design the footing of the wall together with those columns.")
+                     "the rows of the supports: see the list of walls. How the load is shared between a wall and the columns at its ends is that of a base that does not settle, so "
+                     "the program designs one footing for the wall and those columns together (Design, Wall footings).")
     return {"rows": rows, "walls": walls, "totals": {**tot, "piles": sum(r["piles"] or 0 for r in rows) if safe else None}, "options": opt, "notes": notes,
             "has": {"W": bool(lateral["W"]), "E": bool(lateral["E"])}}
 
@@ -158,8 +158,8 @@ def column_loads_xlsx(model: dict, options: dict | None = None) -> bytes:
              "Nu, Hu, Mu = ค่าครอบคลุมจากสมการรวมน้ำหนักประลัย ค่าสูงสุดของแต่ละตัวอาจไม่ได้เกิดพร้อมกัน",
              "จำนวนเข็มคิดจากแรงดิ่ง D+L เท่านั้น ช่องสีเหลืองเป็นค่าที่ผู้ใช้กำหนด ยังไม่รวมโมเมนต์ ลม แผ่นดินไหว และระยะห่างเข็ม"]
     if q["walls"]:
-        notes.append("แรงใต้ผนังด้านล่างไม่รวมอยู่ในตารางฐานรากข้างบน และโปรแกรมยังไม่ออกแบบฐานรากใต้ผนัง ปลายผนังที่ตั้งบนฐานเสานับอยู่ในฐานเสานั้นแล้ว")
-        notes.append("สัดส่วนแรงระหว่างผนังกับเสาที่ปลายผนังคิดจากฐานที่ไม่ทรุด ให้ออกแบบฐานรากใต้ผนังร่วมกับเสาปลายผนัง")
+        notes.append("แรงใต้ผนังด้านล่างไม่รวมอยู่ในตารางฐานรากข้างบน ปลายผนังที่ตรงกับเสานับอยู่ในแถวของเสานั้นแล้ว")
+        notes.append("สัดส่วนแรงระหว่างผนังกับเสาที่ปลายผนังคิดจากฐานที่ไม่ทรุด โปรแกรมจึงออกแบบฐานรากใต้ผนังเป็นฐานร่วมกับเสาบนแนวผนัง")
     for i, n in enumerate(notes):
         ws.cell(last + 3 + i, 1, n)
     if q["walls"]:
