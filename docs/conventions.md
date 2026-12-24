@@ -175,13 +175,15 @@ segments changed the first three buckling factors and the P-Delta amplification 
 | Steel member utilisation (AISC 360-16 LRFD, EN 1993-1-1, Thai EIT via AISC) | Calculated for the listed clauses only (verified against hand calculations); members outside them are reported **not covered** |
 | Effective length factors K, unbraced length, Cb / C1 | **Assumed** K = 1.0 and unbraced length = member length unless set per member; Cb / C1 from the moment diagram |
 | Hollow-section buckling curve (EN 1993) | **Assumed** cold-formed (curve c) unless the section says `fab: "hot"` |
-| Connections, net section, web crippling, open-section torsion, seismic detailing | **Not** checked |
+| Connections, net section, web crippling, open-section torsion, seismic detailing of steel | **Not** checked |
 | RC beam and column reinforcement (EIT 1008-38 / ACI 318-95) | Calculated for the listed clauses (verified against hand calculations); members outside them reported **not covered** |
 | RC column slenderness | **Assumed** nonsway (braced), k = 1.0, Lu = member length |
-| RC deflection, cracking, anchorage, joints, seismic detailing | **Not** designed |
+| RC deflection and cracking; anchorage outside the drawings and the seismic details | **Not** designed |
+| Seismic details of RC frames and special walls: hoops, joints, strong column, boundary elements (DPT 1301/1302-61 chapter 5.2) | Calculated for the listed clauses (verified against hand calculations) at the level of the lateral system; the clauses that are not checked are listed with every result ([seismic-detailing.md](tools/seismic-detailing.md)) |
+| Seismic details: side bars counted in the joint shear, φ = 0.60 for the shear of special walls, c1 of eq. 5.2-6, DB12 hanger bars | **Assumed** where the text of the standard is open, on the safe side |
 | RC wall bars and checks (straight walls of the shell model; ACI 318-95 14, 11.10, 10.12 as the base of EIT 1008-38) | Calculated for the listed clauses (verified against hand calculations and one published slender-wall example); the clause numbers were **not compared with the printed EIT text**; thickness is model **input** |
 | RC walls: cover 20 mm, two layers from 200 mm, 2-DB16 at free ends, μ = 0.6 at joints, averaging over 1 m, cross walls as side support | **Assumed**, editable except the last |
-| Lintels, deep beams, ductile (boundary element) detailing of walls, openings that are not in the model, second-order analysis over kLu/r = 100 | **Not** designed; such walls are reported **not covered** |
+| Lintels, deep beams, coupling beams, openings that are not in the model, second-order analysis over kLu/r = 100 | **Not** designed; such walls are reported **not covered** |
 | Footings under RC walls (strips on soil, pile caps along the walls) | Calculated: width, thickness, bars and pile positions are chosen by the program; allowable bearing, pile size and safe load are **input** |
 | Rigid footing under walls, openings up to 2.5 m bridged by the footing | **Assumed** |
 | Sliding and settlement of wall footings, piles in tension, soil stiffness | **Not** checked |
@@ -196,7 +198,7 @@ segments changed the first three buckling factors and the P-Delta amplification 
 | Stair top-bar extension 0.25 × clear span, bars crossed at the knee, distribution DB10, 20 mm cover, spacing 10-30 cm | **Assumed** practice values, editable |
 | Stair deflection by calculation, vibration, other stair forms (single flights, cantilever treads, spiral) | **Not** checked |
 | Typical details: beam and column types | Calculated: every beam type is designed for the envelope of its members' demands; column types keep the designed bars. Members without a passing design are listed, not drawn |
-| Typical details: stirrup hooks, bar bends, bars constant along the span | **Assumed** practice, not designed; anchorage, laps, cut-offs, joints and seismic hoops are neither designed nor drawn |
+| Typical details: stirrup hooks, bar bends, bars constant along the span | **Assumed** practice, not designed; anchorage, laps, cut-offs, joints and seismic hoops come from the seismic details when the model has seismic loads, else they are neither designed nor drawn |
 | Deflection of beam spans, cantilevers and planar trusses; storey drift | Calculated (linear, gross sections; verified against 5wL⁴/384EI, PL³/3EI) |
 | Deflection and drift limits (L/360, L/240, L/180, H/400, H/200) and the wind factor for deflection | **Assumed** defaults, editable |
 | Vibration, ponding, long-term concrete deflection | **Not** checked (seismic drift: in the seismic load dialog and CHECK ALL) |
@@ -497,7 +499,9 @@ Tests: `frontend/tests/panels.test.ts` (rules), `backend/tests/test_draw_panels.
   45 cm; two layers above 25 cm (the program starts at 20 cm); 2-DB16 at free ends and beside openings.
 - On screen: Analyze > RC reinforcement and details > Walls, or the button in the panel of a selected wall; a CHECK ALL row opens it too.
 - **Not covered** (listed with the reason, never passed): a cover that leaves no room for the bars, panels that span between supports (lintels, deep beams), walls shorter than 4 h, not vertical, or
-  too slender. **Not designed**: boundary elements and other ductile details for earthquakes, bearing under single beams, openings not in the model.
+  too slender. **Not designed**: bearing under single beams, openings not in the model.
+- With a special wall system the shear, the distributed steel and the boundary elements follow DPT 1301/1302-61 5.2.11 (`structural/ductile_wall.py`,
+  [seismic-detailing.md](tools/seismic-detailing.md)); ordinary walls have the strength design only.
 
 ## Footings under RC walls (`structural/wall_footing.py`)
 - Walls with a base support that meet, and the columns on their lines, share one footing (WF1, ...): these columns have no pad of their own in the footing
@@ -580,8 +584,10 @@ the model. `include` turns the parts on and off:
   piling plan. Without a safe load it is an open point (not checked), with one it is an open point when it is over the safe load.
 - **ASSUMED**: plan positions are the member centrelines of the model (no eccentricity); the top of RC beams is at the floor level;
   lap positions, the first stirrup at 50 mm, ties through the joints and lean concrete are practice.
-- **Not drawn because not designed**: bar cut-offs (beam bars are constant along a type), joint shear, seismic hoops, gussets, web welds,
+- **Not drawn because not designed**: bar cut-offs (beam bars are constant along a type), gussets, web welds,
   splices, lintels over openings in RC walls, and base plates or truss-to-column joints without entered sizes. ACI 318-95 12.11.2 is not checked.
+- **Seismic details** (`drawing_seismic.py`, when the model has seismic loads): hoops of the hinge zones and of the middle in the schedules and elevations,
+  135° hooks, a sheet of the joints with their hoops and checks, boundary elements of walls, notes with the clauses that are not checked.
 - **Open points**: a part whose check fails is red with its ratio (`N.G. 1.20`); a part the design does not cover is red `NOT COVERED`
   or `NOT DESIGNED`. Spans over the default deflection limits are listed too. All are listed on S-01, and any one of them keeps every sheet at "PRELIMINARY - NOT FOR CONSTRUCTION",
   whatever issue status was chosen. "Issued for construction" is the user's statement, not a check by the program.

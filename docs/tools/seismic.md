@@ -46,9 +46,11 @@ Two districts are not in the table because they are newer than its list: เว�
 - For a dual system of limited-ductility frame and ordinary walls the lower height limit (40 m) is used.
 
 ## Not included
-Response spectrum and time history analysis (chapter 4), ductile detailing (chapter 5: hoops, joints, strong column), Ω0 combinations for walls or columns that stop above the ground,
+Response spectrum and time history analysis (chapter 4), Ω0 combinations for walls or columns that stop above the ground,
 soft storey, mass, set-back and re-entrant corner irregularities, distance to the neighbour building, precast walls, foundation flexibility, non-structural parts,
 soil liquefaction, site class F.
+
+The hoops, joints, strong columns and special walls of chapter 5.2 are a separate step that uses the system chosen here: see [seismic-detailing.md](seismic-detailing.md).
 
 ## Tests
 `backend/tests/test_seismic.py`: the published Chiang Mai example (Fa, Fv, SDS and SD1 with 2.5 % damping), storey forces by hand, equilibrium after analysis, portal stiffness with cracked members,

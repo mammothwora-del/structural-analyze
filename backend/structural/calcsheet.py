@@ -509,6 +509,16 @@ def build_calcsheet(model: dict, info: dict | None = None, steel_code: str | Non
                 wfn = wall_footing_design(model, None, res, wln)
             except (ValueError, KeyError) as exc:
                 notes_err.append(f"ออกแบบฐานรากใต้ผนังไม่ได้: {exc}")
+    eqd = None
+    if rc or wln:
+        from .ductile import ductile_design, wanted
+        from .typical import with_eq_walls
+        try:
+            if wanted(model):
+                eqd = ductile_design(model, None, res, {"rc": rc, "sdn": sdn, "wln": wln}, rc_options)
+                wln = with_eq_walls(wln, eqd)
+        except (ValueError, KeyError) as exc:
+            notes_err.append(f"ออกแบบรายละเอียดต้านแผ่นดินไหวไม่ได้: {exc}")
     dopt = deflection or {}
     from .serviceability import deflection_checks
     try:
@@ -740,8 +750,10 @@ def build_calcsheet(model: dict, info: dict | None = None, steel_code: str | Non
     add_wall_pages(S, wln)
     add_wall_footing_pages(S, wfn)
     from .calcsheet_typical import add_typical_pages
+    from .report_seismic import add_seismic_pages
     from .typical import typical_sheet
-    add_typical_pages(S, typical_sheet(model, rc, fdn, sdn, stn, wln=wln, wfn=wfn))
+    add_seismic_pages(S, eqd)
+    add_typical_pages(S, typical_sheet(model, rc, fdn, sdn, stn, wln=wln, wfn=wfn, eqd=eqd))
 
     # ---- deflection
     if dmax:

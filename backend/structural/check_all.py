@@ -1,6 +1,6 @@
 """One-click check: the analysis and every design the model has, run once, with a pass / fail line per part and what to do next.
 
-The rows are the results of the design modules (steel, RC, footings, slabs, stairs, walls and the footings under them, deflection, seismic rules, and the base plates, truss joints
+The rows are the results of the design modules (steel, RC, footings, slabs, stairs, walls and the footings under them, seismic details, deflection, seismic rules, and the base plates, truss joints
 and piles once their sizes are entered); nothing is judged here.
 A part without a design (not covered, or a module that could not run) is shown as such and never as a pass."""
 from __future__ import annotations
@@ -111,6 +111,19 @@ def check_all(model: dict, steel_code: str | None = None, rc_options: dict | Non
             d = ds[k]
             if d and (d["groups"] or d["not_covered"]):
                 rows.append(_row(act, act, [_wall_item(g) for g in d["groups"]] + [(n["label"], None, "not_covered", n["reason"], None) for n in d["not_covered"]], act, lab))
+    q = ds.get("eqd")
+    if q:
+        why = lambda d: f"{d['governing']['name']} ({d['governing']['clause']})" if d.get("governing") else ""             # noqa: E731
+        first = lambda i: (i.get("members") or [None])[0]                                                                  # noqa: E731
+        parts = [("ductile_beam", "Seismic hoops of beams", [(t["name"], t["ductile"]["util"], t["ductile"]["status"], why(t["ductile"]), first(t)) for t in q["beams"]]),
+                 ("ductile_column", "Seismic hoops of columns", [(t["name"], t["ductile"]["util"], t["ductile"]["status"], why(t["ductile"]), first(t)) for t in q["columns"]]),
+                 ("ductile_joint", "Beam-column joints", [(f"{j['name']} ({j['column']})", j["util"], j["status"], why(j), None) for j in q["joints"]]),
+                 ("ductile_wall", "Special walls", [(g["name"], g["ductile"]["util"], g["ductile"]["status"], why(g["ductile"]), None) for g in q["walls"]]
+                  + [(n["label"], None, "not_covered", n["reason"], None) for n in q["not_covered"] if n["part"] == "walls"]),
+                 ("ductile", "Seismic details", [(n["label"], None, "not_covered", n["reason"], None) for n in q["not_covered"] if n["part"] != "walls"])]
+        for k, lab, it in parts:
+            if it:
+                rows.append(_row(k, "ductile", it, "ductile", lab))
     try:
         dset = deflection or {}
         d = deflection_checks(model, res, dset.get("limits") or None, dset.get("wind_factor"))

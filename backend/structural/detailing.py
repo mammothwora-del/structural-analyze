@@ -9,7 +9,8 @@ Calculated here:
   * hooked bars: ldh (12.5) times As required / As provided at the face of the support (12.5.3.4), at least 8 db and 150 mm.
     The reductions for side cover and ties around the hook (0.7 and 0.8) are not used (conservative);
   * bends and hook tails (7.1, 7.2).
-Not checked: 12.11.2 (bottom bars of frames that carry wind or earthquake anchored for fy), joint shear, seismic detailing.
+Not checked here: 12.11.2 (bottom bars of frames that carry wind or earthquake anchored for fy), joint shear, seismic detailing (see ductile.py). For
+frames with seismic details (ductile.py) the hooks of beams in columns are those for the full fy.
 """
 from __future__ import annotations
 
@@ -156,8 +157,9 @@ def _line(ms, d, p0, at) -> Line:
             x0, x1 = sorted((float(m.a @ d), float(m.b @ d)))
             if parts and parts[-1]["m"].label == m.label and parts[-1]["m"].depth == m.depth:
                 parts[-1]["b"] = x1
+                parts[-1]["ms"].append(m)
             else:
-                parts.append({"a": x0, "b": x1, "m": m})
+                parts.append({"a": x0, "b": x1, "m": m, "ms": [m]})
         if parts:
             parts[0]["a"], parts[-1]["b"] = a + wa / 2, b - wb / 2
         ln.spans.append({"a": a + wa / 2, "b": b - wb / 2, "ca": a, "cb": b, "parts": parts})
@@ -223,6 +225,12 @@ def end_anchorage(ctx, lines: list[Line]) -> list[dict]:
             dm = _end_demand(ctx, m, sp["node"], min(sp["w"] / 2, 0.45 * m.L), combos) if t else None
             if dm:
                 it["need"], it["bars"] = _end_needs(t, dm, fy, fyt)
+                if t.get("ductile") and sp["col"] is not None and rc_support:       # earthquake frames: for the full fy, inside the bars of the column
+                    from .ductile import hook_length
+                    it["need"] = {f: max(0.7 * v, 80 * BARS[split_set(t["rebar"][f])[1]][0], 150.0) if f == "side" else hook_length(split_set(t["rebar"][f])[1], t["fc"], fy, t["ductile"]["level"])[0] * 10
+                                  for f, v in it["need"].items()}
+                    ct = colt.get(sp["name"])
+                    it["avail"] = avail = avail - (BARS[split_set(ct["rebar"]["bars"])[1]][0] * 10 if ct else 0.0)
                 it["status"] = "ok" if rc_support and all(v <= avail + 0.5 for v in it["need"].values()) else "short"
             ln.ends.append(it)
             out.append(it)

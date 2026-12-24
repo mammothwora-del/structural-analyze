@@ -34,8 +34,8 @@ from collections import OrderedDict
 import numpy as np
 
 from .foundations import pile_inputs
-from .member_draw import crossties
-from .rc_design import BARS, KSC_PER_MPA
+from .member_draw import column_ties, hoop_run
+from .rc_design import BARS, KSC_PER_MPA, hoop_grade
 from .sections import MATERIALS, section_properties
 from .slab_design import _overlap
 from .solver import ModelError, local_axes
@@ -253,6 +253,15 @@ class Geometry:
             b["Lc"] = max(b["L"] - sum(b["cut"].values()), 0.0)
         for b in self.beams.values():
             b["run"] = find(b["id"])
+        runs: dict[str, list] = {}
+        for b in self.beams.values():
+            runs.setdefault(b["run"], []).append(b)
+        for bs in runs.values():                         # place of every member in its clear span
+            u = self.xyz[bs[0]["e"]["j"]] - self.xyz[bs[0]["e"]["i"]]
+            bs.sort(key=lambda b: float((self.xyz[b["e"]["i"]] + self.xyz[b["e"]["j"]]) @ u))
+            x = 0.0
+            for b in bs:
+                b["span"], x = (x, sum(q["Lc"] for q in bs)), x + b["Lc"]
 
     def _on_wall(self, nid):
         return any(nid in w.get("corners", []) for w in self.m.get("walls") or [])
@@ -400,13 +409,16 @@ def stirrup_length(b: float, h: float, cover: float, bar: str) -> float:
     return 2 * ((b - 2 * cover - ds) + (h - 2 * cover - ds)) + 2 * hook(ds)
 
 
-def beam_bars(b: dict, rb: dict, cover: float, first: bool) -> list[tuple]:
-    """[(position th, position en, bar, number, length)] of one beam member; ``first``: first member of its span."""
+def beam_bars(b: dict, rb: dict, cover: float, first: bool, span: tuple | None = None) -> list[tuple]:
+    """[(position th, position en, bar, number, length)] of one beam member; ``first``: first member of its span. ``span``: (start of the member
+    in the clear span, clear span) for the closer hoops at both ends of the span."""
     out = []
     for key, th, en in (("top", "เหล็กบน", "top"), ("bottom", "เหล็กล่าง", "bottom")):
         out += [(th, en, bar, n, b["L"]) for n, bar in _set(rb.get(key))]
     out += [("เหล็กข้าง", "side", bar, 2 * n, b["L"]) for n, bar in _set(rb.get("side"))]
     n = max(count(b["Lc"], rb["tie_s"]) - (0 if first else 1), 0)
+    if rb.get("hoop") and span:
+        n = len(hoop_run(span[0], span[0] + b["Lc"], 0.0, span[1], rb))
     out.append(("เหล็กปลอก", "stirrups", rb["tie_bar"], n, stirrup_length(b["b"], b["h"], cover, rb["tie_bar"])))
     ds = BARS[rb["tie_bar"]][0] / 100
     if int(rb.get("legs", 2)) > 2:
@@ -418,9 +430,11 @@ def column_bars(c: dict, rb: dict, cover: float, clear: float) -> list[tuple]:
     out = [("เหล็กยืน", "main", bar, n, c["L"]) for n, bar in _set(rb.get("bars"))]
     ds = BARS[rb["tie_bar"]][0] / 100
     n = count(clear, rb["tie_s"])
+    if rb.get("hoop") and clear > 0:                    # with the closer hoops at both ends, over the lap in the middle and through the joint
+        lap = rb["hoop"]["lap"]
+        n = len(hoop_run(0.0, clear, 0.0, clear, rb, ((clear - lap) / 2, (clear + lap) / 2))) + max(math.ceil((c["L"] - clear) / rb["hoop"]["s"] - 1e-6) - 1, 0)
     out.append(("เหล็กปลอก", "ties", rb["tie_bar"], n, stirrup_length(c["b"], c["h"], cover, rb["tie_bar"])))
-    db = rb["sketch"][0][2]
-    ys, zs = crossties(c["b"], c["h"], rb["nb"], rb["nh"], db, cover + ds + db / 2)
+    ys, zs = column_ties({"b": c["b"], "h": c["h"], "cover": cover, "rebar": rb})
     for k, w in ((len(ys), c["h"]), (len(zs), c["b"])):
         if k:
             out.append(("เหล็กปลอกขวาง", "crossties", rb["tie_bar"], n * k, w - 2 * cover - ds + 2 * hook(ds)))
@@ -451,7 +465,21 @@ def wall_bars(g: dict) -> list[tuple]:
     leg = min(12 * dh, (t - 2 * c) * 0.9) if two else 0.0                      # as in wall_draw.section
     out = [("เหล็กยืน", "vertical", v["bar"], v["n"] * rb["layers"], H),
            ("เหล็กนอน", "horizontal", h["bar"], rb["layers"] * count(H, h["s"] / 100), lw - 2 * c + 2 * leg)]
-    if e:
+    zones = (g.get("boundary") or {}).get("zones") or []
+    if zones:                                                                   # boundary elements: their bars take the place of the others there
+        from .wall_draw import _v_positions
+        out[0] = (*out[0][:3], len(_v_positions(g)[1]) * rb["layers"], H)
+        ends = 2 - sum(z["column"] is None for z in zones)
+        if e and ends:
+            out.append(("เหล็กยืนปลายผนัง", "vertical, wall ends", e["bar"], ends * e["n"], H))
+        for z in zones:
+            dt = BARS[z["hoop"]["bar"]][0] / 100
+            n, a, b = count(H, z["hoop"]["s"]), z["len"] - c - dt, t - 2 * c - dt
+            out.append(("เหล็กยืนชิ้นส่วนขอบเขต", "vertical, boundary element", z["bar"], z["n"], H))
+            out.append(("เหล็กปลอกชิ้นส่วนขอบเขต", "hoops, boundary element", z["hoop"]["bar"], n, 2 * (a + b) + 2 * hook(dt)))
+            if len(z["x"]) > 2:
+                out.append(("เหล็กปลอกขวางชิ้นส่วนขอบเขต", "crossties, boundary element", z["hoop"]["bar"], n * (len(z["x"]) - 2), b + 2 * hook(dt)))
+    elif e:
         out.append(("เหล็กยืนปลายผนัง", "vertical, wall ends", e["bar"], 2 * e["n"], H))
         if e.get("tie"):
             db, dt = BARS[e["bar"]][0] / 100, BARS[e["tie"]["bar"]][0] / 100
@@ -543,7 +571,7 @@ def _designs(model: dict, rc_options: dict | None, have: dict | None) -> dict:
     try:
         return design_all(model, rc_options or {}, have.pop("results", None), have)
     except (ModelError, ValueError, KeyError, np.linalg.LinAlgError) as exc:
-        return {"rc": None, "fdn": None, "sdn": None, "stn": None, "wln": None, "wfn": None, "errors": [f"The model could not be analysed: {exc}"]}
+        return {"rc": None, "fdn": None, "sdn": None, "stn": None, "wln": None, "wfn": None, "eqd": None, "errors": [f"The model could not be analysed: {exc}"]}
 
 
 def takeoff(model: dict, rc_options: dict | None = None, have: dict | None = None) -> dict:
@@ -577,7 +605,7 @@ def takeoff(model: dict, rc_options: dict | None = None, have: dict | None = Non
                 d_ = ds[GRADE_OF[src or cat]] or {}
                 g_ = (d_.get("options") or {}).get("grade", "SD40")
             else:
-                g_ = rc["options"]["tie_grade" if "ปลอก" in th else "main_grade"]
+                g_ = hoop_grade(bar, rc["options"]) if "ปลอก" in th else rc["options"]["main_grade"]
             grades.setdefault(bar, set()).add("SR24" if bar.startswith("RB") and g_.startswith("SD") else g_)
             r = bars.setdefault((cat, level, typ, th, bar, n, _r(L, 3), ok),
                                 {"cat": cat, "level": level, "type": typ, "pos": th, "pos_en": en, "bar": bar, "pieces": 0, "n": n,
@@ -603,9 +631,9 @@ def takeoff(model: dict, rc_options: dict | None = None, have: dict | None = Non
     kinds, names = {}, {}
     cover = 0.04
     if rc:
-        from .typical import member_types
+        from .typical import types_of
         cover = rc["options"]["cover"]
-        mt = member_types(model, rc)
+        mt = types_of(model, ds)
         for t in mt["beams"] + mt["columns"]:
             for i in t["members"]:
                 kinds[i], names[i] = t["rebar"], t["name"]
@@ -633,7 +661,7 @@ def takeoff(model: dict, rc_options: dict | None = None, have: dict | None = Non
         z = max(G.xyz[e["i"]][2], G.xyz[e["j"]][2])
         gb = str(e.get("label", "")).lower().startswith("ground beam")
         cat, level = ("ground_beam", "") if gb else ("beam", G.level_name(e, z))
-        typ = member(it, cat, level, lambda rb, b=it: beam_bars(b, rb, cover, b["run"] == b["id"]))
+        typ = member(it, cat, level, lambda rb, b=it: beam_bars(b, rb, cover, b["run"] == b["id"], b["span"]))
         add(cat, level, it["mat"], typ, "คานคอดิน" if gb else "คาน", it["id"], it["b"], it["h"], it["Lc"], form=G.beam_formwork(it))
     for it in G.other:                              # inclined columns, round columns, concrete braces: gross section x length
         e, p = it["e"], section_properties(it["sec"])

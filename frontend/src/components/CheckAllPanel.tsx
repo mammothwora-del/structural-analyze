@@ -13,7 +13,7 @@ export function openCheck(r: CheckRow, element?: string | null) {
   if (r.action === "warnings") s.set({ bottomTab: "warnings" });
   else if (r.action === "connections") s.set({ dialog: "connections" });
   else if (r.action === "seismic") s.set({ dialog: "seismic" });
-  else if (r.action === "footings" || r.action === "slabs" || r.action === "stairs" || r.action === "walls" || r.action === "wall_footings") s.set({ dialog: "rebar", rebarTab: r.action });
+  else if (r.action === "footings" || r.action === "slabs" || r.action === "stairs" || r.action === "walls" || r.action === "wall_footings" || r.action === "ductile") s.set({ dialog: "rebar", rebarTab: r.action });
   else {
     s.set({ mode: "design", designTab: r.action, view: "3d" });
     if (r.action === "steel" && !s.steel) s.runSteel();
@@ -66,7 +66,7 @@ export function CheckAllPanel() {
         <div className="flex items-center gap-3 mb-1">
           <button className="btn-primary !py-0.5" disabled={checkBusy} onClick={() => runCheckAll()}>{checkBusy ? "Checking…" : check ? "Check again" : "Check everything (F6)"}</button>
           {head && <span className={`font-semibold ${head[1]}`}>{head[0]}</span>}
-          {!check && !checkBusy && <span className="text-ink-400">Runs the analysis, steel, RC, footing, slab, stair, wall, connection and deflection checks of this model in one go (ตรวจทุกส่วนในครั้งเดียว).</span>}
+          {!check && !checkBusy && <span className="text-ink-400">Runs the analysis, steel, RC, footing, slab, stair, wall, seismic detail, connection and deflection checks of this model in one go (ตรวจทุกส่วนในครั้งเดียว).</span>}
           {checkBusy && <span className="text-ink-400">A model with many slabs can take 10 to 20 seconds.</span>}
         </div>
         {checkError && <div className="rounded border border-red-500/40 bg-red-500/10 p-1.5 text-red-200">{checkError}</div>}

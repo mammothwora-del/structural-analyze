@@ -34,7 +34,7 @@ from .serviceability import DEFAULT_LIMITS as DEFL_DEFAULTS
 from .steel_design import combine_member, design_combinations
 
 INCLUDE_DEFAULTS = {"model": True, "loads": True, "analysis": True, "members": True, "stability": False,
-                    "steel": True, "rc": True, "footings": True, "slabs": True, "stairs": True, "walls": True, "typical": True,
+                    "steel": True, "rc": True, "footings": True, "slabs": True, "stairs": True, "walls": True, "ductile": True, "typical": True,
                     "deflection": True, "boq": True}
 QTY = ("N", "Vy", "Vz", "T", "My", "Mz")
 QTY_UNIT = {"N": "kN", "Vy": "kN", "Vz": "kN", "T": "kN·m", "My": "kN·m", "Mz": "kN·m"}
@@ -416,11 +416,21 @@ def _build(model, include, steel_code, rc_options, image_png, stability_load, pr
                 wfn = wall_footing_design(model, None, res, wln)
             except (ValueError, KeyError) as exc:
                 errors.append(tr("The design of the footings under walls could not run: {e}", e=exc))
+    eqd = None
+    if inc["ductile"] and (rc or wln):
+        from .ductile import ductile_design, wanted
+        from .typical import with_eq_walls
+        try:
+            if wanted(model):
+                eqd = ductile_design(model, None, res, {"rc": rc, "sdn": sdn, "wln": wln}, rc_options)
+                wln = with_eq_walls(wln, eqd)
+        except (ValueError, KeyError) as exc:
+            errors.append(tr("The seismic details could not run: {e}", e=exc))
     typ = None
     if inc["typical"] and (has_conc or model.get("walls") or any(sp.get("footing") for sp in model.get("supports", []))):
         from .typical import design_all, typical_sheet
-        ds = design_all(model, rc_options, res, {"rc": rc, "fdn": fdn, "sdn": sdn, "stn": stn, "wln": wln, "wfn": wfn})
-        typ = typical_sheet(model, ds["rc"], ds["fdn"], ds["sdn"], ds["stn"], wln=ds["wln"], wfn=ds["wfn"])
+        ds = design_all(model, rc_options, res, {"rc": rc, "fdn": fdn, "sdn": sdn, "stn": stn, "wln": wln, "wfn": wfn, "eqd": eqd})
+        typ = typical_sheet(model, ds["rc"], ds["fdn"], ds["sdn"], ds["stn"], wln=ds["wln"], wfn=ds["wfn"], eqd=ds["eqd"])
         errors += [e for e in ds["errors"] if not any(e.split(": ", 1)[1] in x for x in errors)]
     if inc["deflection"]:
         from .serviceability import deflection_checks
@@ -709,6 +719,9 @@ def _build(model, include, steel_code, rc_options, image_png, stability_load, pr
             walls(d, wln, st)
         if wfn and (wfn["groups"] or wfn["not_covered"]):
             wall_footings(d, wfn, st)
+    if eqd and (any(eqd[k] for k in ("beams", "columns", "joints", "walls")) or eqd["not_covered"]):
+        from .report_seismic import seismic
+        seismic(d, eqd, st)
     if typ and (typ["categories"] or typ["excluded"]):
         _typical(d, typ, st)
 
@@ -842,8 +855,12 @@ def _build(model, include, steel_code, rc_options, image_png, stability_load, pr
     if (ds["wln"] if typ else wln) or not model.get("walls"):            # the RC walls are designed, or there are none
         lims[2] = lims[2].replace("walls, ", "").replace(" ผนัง", "")
     if ds["wln"] if typ else wln:
-        lims.insert(3, tr("RC walls and the footings under them only as listed in their sections; ductile (seismic) detailing of walls, lintels and deep beams, "
-                          "sliding and settlement of footings are not checked."))
+        lims.insert(3, tr("RC walls and the footings under them only as listed in their sections; lintels and deep beams, sliding and settlement of footings are not checked.")
+                    if eqd and eqd["walls"] else
+                    tr("RC walls and the footings under them only as listed in their sections; ductile (seismic) detailing of walls, lintels and deep beams, "
+                       "sliding and settlement of footings are not checked."))
+    if eqd and (eqd["beams"] or eqd["columns"] or eqd["walls"]):
+        lims.insert(3, tr("Seismic details only as listed in their section, with the clauses of DPT 1301/1302-61 that are not checked."))
     d.bullets(lims)
 
     buf = io.BytesIO()

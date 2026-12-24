@@ -77,8 +77,8 @@ export function DrawingsDialog({ onDone }: { onDone: () => void }) {
       </div>
       <div className="mb-3 rounded border border-amber-500/30 bg-amber-500/10 p-2 text-amber-200">
         Parts that fail a check or have no design are drawn in red and listed on sheet S-01, and the set then stays PRELIMINARY whatever status is
-        chosen. Development, hook and lap lengths are calculated. Bar cut-offs, joint shear, seismic hoops, truss gussets, welds and splices are
-        not designed and not drawn; base plates and truss-to-column joints only with the sizes entered under Analyze → Connections. The
+        chosen. Development, hook and lap lengths are calculated. Seismic hoops and joints are designed and drawn
+        when the seismic system or the level under Reinforcement, Seismic details, asks for them. Bar cut-offs, truss gussets, welds and splices are not designed and not drawn; base plates and truss-to-column joints only with the sizes entered under Analyze → Connections. The
         responsible engineer has to check the drawings before use.
       </div>
       {err && <div className="mb-3 rounded border border-red-500/40 bg-red-500/10 p-2 text-red-200">{err}</div>}

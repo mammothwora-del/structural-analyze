@@ -44,7 +44,7 @@ export function FileDialogs() {
   if (dialog === "wind") return <Modal title="Wind loads: DPT 1311-50 (low-rise buildings)" onClose={close} wide><WindDialog onDone={close} /></Modal>;
   if (dialog === "boq") return <Modal title="Quantities and cost (BOQ)" onClose={close} wide><BoqDialog onDone={close} /></Modal>;
   if (dialog === "connections") return <Modal title="Connections: base plates (J-bolts) and truss-to-column joints" onClose={close} wide><ConnectionsDialog onDone={close} /></Modal>;
-  if (dialog === "rebar") return <Modal title="RC reinforcement design and details: footings, slabs, stairs, walls" onClose={close} xwide><RebarDialog onDone={close} /></Modal>;
+  if (dialog === "rebar") return <Modal title="RC reinforcement design and details: footings, slabs, stairs, walls, seismic hoops and joints" onClose={close} xwide><RebarDialog onDone={close} /></Modal>;
   if (dialog === "drawings") return <Modal title="Structural drawings, A3 (PDF)" onClose={close} wide><DrawingsDialog onDone={close} /></Modal>;
   if (dialog === "report") return <Modal title="PDF calculation report" onClose={close}><ReportDialog onDone={close} /></Modal>;
   if (dialog === "purlin") return <Modal title="Purlin design: lip channel (แปเหล็กตัวซี)" onClose={close} xwide><PurlinTool onDone={close} /></Modal>;
@@ -139,6 +139,7 @@ const PARTS: [string, string, boolean][] = [
   ["slabs", "RC slabs: reinforcement and details", true],
   ["stairs", "RC stairs: reinforcement and details", true],
   ["walls", "RC walls and the footings under them: reinforcement and details", true],
+  ["ductile", "Seismic details: hoops, beam-column joints, special walls (when the seismic system needs them)", true],
   ["typical", "Typical reinforcement details: all RC parts together (แบบขยายรวม)", true],
   ["deflection", "Deflection and drift (serviceability)", true],
   ["boq", "Quantities and cost (BOQ)", true],

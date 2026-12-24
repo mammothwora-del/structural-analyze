@@ -62,7 +62,7 @@ interface State {
   check: CheckAllResult | null;
   checkBusy: boolean;
   checkError: string | null;
-  rebarTab: "footings" | "slabs" | "stairs" | "walls" | "wall_footings";
+  rebarTab: "footings" | "slabs" | "stairs" | "walls" | "wall_footings" | "ductile";
   /** footings under walls as designed last, drawn in 3D; cleared whenever the model changes */
   wallFootings: WallFootingGroup[] | null;
   /** stability results, cleared whenever the model changes */
