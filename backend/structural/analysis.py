@@ -103,6 +103,9 @@ def _mesh_out(meta):
     out = {"size": meta["mesh_size"], "nodes": meta["mesh_nodes"], "groups": meta["groups"]}
     if meta["wall_base"]:
         out["wall_base"] = meta["wall_base"]          # wall id -> nodes on the ground that no support of the model holds
+    if meta["wall_rows"]:                             # axes of the walls: the frame of res["cases"][c]["wall_cuts"]
+        out["wall_axes"] = {k: {"ex": w["ex"].tolist(), "n": w["n"].tolist(), "mid": w["mid"].tolist(), "L": w["L"], "z0": w["z0"], "z1": w["z1"]}
+                            for k, w in meta["wall_rows"].items()}
     return out
 
 

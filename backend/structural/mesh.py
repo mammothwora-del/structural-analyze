@@ -21,9 +21,10 @@
 * wall base nodes get the wall's base support.
 
 ``merge_case`` puts the sub-element results back together under the original
-member ids, averages shell resultants at nodes per panel for contour plots and
+member ids, averages shell resultants at nodes per panel for contour plots,
 reports the force each panel delivers to each member (slab -> beam transfer
-computed by FEM, not by a tributary assumption).
+computed by FEM, not by a tributary assumption) and the forces on horizontal cuts
+through every wall (for the wall design).
 """
 from __future__ import annotations
 
@@ -386,8 +387,67 @@ def build_fe_model(model: dict, slabs_as_shells: bool):
 
     meta = {"split": split, "groups": groups, "mesh_nodes": new_nodes, "mesh_size": h, "mesh_grading": graded,
             "original_nodes": set(xyz.keys()), "wall_base": wall_base, "shell_group": {s["id"]: s["group"] for s in shells},
-            "shell_nodes": {s["id"]: s["nodes"] for s in shells}}
+            "shell_nodes": {s["id"]: s["nodes"] for s in shells}, "wall_rows": _wall_rows(panels, shells, all_xyz), "xyz": all_xyz}
     return out, meta, warnings
+
+
+def _wall_rows(panels, shells, xyz) -> dict:
+    """For every vertical rectangular wall: its axes and its rows of elements, for the section cuts of ``merge_case``.
+
+    {wall id: {"ex": along the wall, "n": normal = ez x ex, "mid": plan centre, "L", "z0", "z1", "rows": [(z bottom, z top,
+    [(shell id, corner)] on the lower line, the same on the upper line)]}}"""
+    out = {}
+    by_group: dict[str, list] = {}
+    for s in shells:
+        by_group.setdefault(s["group"], []).append(s)
+    for p in panels:
+        C = p["C"]
+        z0, z1 = float(C[:, 2].min()), float(C[:, 2].max())
+        foot = C[C[:, 2] < z0 + TOL]
+        if p["kind"] != "wall" or z1 - z0 < TOL or len(foot) != 2 or np.sum(C[:, 2] > z1 - TOL) != 2:
+            continue
+        ex = foot[1] - foot[0]
+        L = float(np.linalg.norm(ex))
+        ex = ex / L
+        if next(v for v in ex if abs(v) > 1e-9) < 0:
+            ex = -ex
+        rows: dict[float, list] = {}
+        for s in by_group.get(p["id"], []):
+            z = np.array([xyz[n][2] for n in s["nodes"]])
+            lo, hi = z < z.min() + TOL, z > z.max() - TOL
+            if lo.sum() != 2 or hi.sum() != 2:
+                break
+            r = rows.setdefault(round(float(z.min()), 6), [float(z.min()), float(z.max()), [], []])
+            r[2] += [(s["id"], a) for a in np.where(lo)[0]]
+            r[3] += [(s["id"], a) for a in np.where(hi)[0]]
+        else:
+            top = C[C[:, 2] > z1 - TOL]
+            if abs((top.mean(axis=0) - foot.mean(axis=0)) @ ex) > TOL or abs(np.linalg.norm(top[1] - top[0]) - L) > TOL or \
+                    abs(np.linalg.norm((top.mean(axis=0) - foot.mean(axis=0))[:2])) > TOL:
+                continue                                                   # leaning or trapezoidal panel
+            out[p["id"]] = {"ex": ex, "n": np.cross([0.0, 0.0, 1.0], ex), "mid": foot.mean(axis=0), "L": L, "z0": z0, "z1": z1,
+                            "rows": [rows[k] for k in sorted(rows)]}
+    return out
+
+
+def _wall_cuts(fe: dict, meta: dict, xyz) -> dict:
+    """Forces on horizontal cuts through the walls, from the nodal forces of the elements: exact equilibrium, not the
+    average of stresses. Two cuts per row of elements: just above its lower line and just below its upper line.
+
+    {wall id: [[z, C, V, Vo, Mi, Mo], ...]} in kN, m, about the middle of the wall at that height: C compression, V horizontal
+    force along the wall and Vo across it that the part below gives to the part above, Mi = sum of (compression x distance along ex),
+    Mo = the same across the wall (along n)."""
+    out = {}
+    for wid, w in meta["wall_rows"].items():
+        cuts = []
+        for zb, zt, lower, upper in w["rows"]:
+            for z, nodes, sg in ((zb, lower, 1.0), (zt, upper, -1.0)):
+                f = sg * np.array([fe[sid][6 * a: 6 * a + 6] for sid, a in nodes])
+                x = np.array([xyz[meta["shell_nodes"][sid][a]] for sid, a in nodes]) - (w["mid"][0], w["mid"][1], z)
+                F, M = f[:, :3].sum(axis=0), f[:, 3:].sum(axis=0) + np.cross(x, f[:, :3]).sum(axis=0)
+                cuts.append([z, F[2], float(F @ w["ex"]), float(F @ w["n"]), -float(M @ w["n"]), float(M @ w["ex"])])
+        out[wid] = cuts
+    return out
 
 
 def _split_member_load(ld, info):
@@ -449,12 +509,14 @@ def merge_case(res: dict, meta: dict) -> dict:
 
     # forces delivered by each panel to the members it is connected to (interior nodes of split members)
     fe = res.pop("_shell_fe", {})
+    if meta["wall_rows"]:
+        res["wall_cuts"] = _wall_cuts(fe, meta, meta["xyz"])
     group_node: dict[str, dict[str, np.ndarray]] = {}
     for sid, f in fe.items():
         g = meta["shell_group"][sid]
         gn = group_node.setdefault(g, {})
         for a, n in enumerate(meta["shell_nodes"][sid]):
-            gn[n] = gn.get(n, 0) - np.asarray(f[3 * a: 3 * a + 3])
+            gn[n] = gn.get(n, 0) - np.asarray(f[6 * a: 6 * a + 3])
     transfer = {}
     for pid, info in split.items():
         interior = [sb["j"] for sb in info["subs"][:-1]]
