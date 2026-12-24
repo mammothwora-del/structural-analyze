@@ -6,10 +6,12 @@ import math
 import pytest
 from fastapi.testclient import TestClient
 
+from structural import drawings
 from structural.analysis import analyze
 from structural.api import app
 from structural.calcsheet import build_calcsheet
 from structural.check_all import check_all
+from structural.drawing_sheet import AREA
 from structural.drawings import build_drawings
 from structural.ductile import Curve, beam_mn, ductile_design, hook_length, levels
 from structural.rc_design import BARS, KGF_PER_KN as K, KSC_PER_MPA
@@ -27,17 +29,17 @@ RB9, DB10, DB12, DB16, DB20, DB25 = (math.pi / 4 * d ** 2 for d in (0.9, 1.0, 1.
 W_D, W_L, SPANS, H = 14.0, 6.0, (6.0, 5.0), 3.5
 
 
-def frame(level="auto", system=None, category="D", P=600.0, E=25.0, col=0.4, **more):
-    """Four columns 400 x 400, beams 250 x 500 on two floors, line loads on the beams, a point load on every column, no self weight."""
+def frame(level="auto", system=None, category="D", P=600.0, E=25.0, col=0.4, floors=2, **more):
+    """Four columns 400 x 400, beams 250 x 500 on every floor, line loads on the beams, a point load on every column, no self weight."""
     X, Y = SPANS
     P0 = [(0, 0), (X, 0), (X, Y), (0, Y)]
     N = lambda k, f: f"N{k}{f}"                                                                                    # noqa: E731
-    beams = [(f"B{k}{f}", N(k, f), N((k + 1) % 4, f)) for f in (1, 2) for k in range(4)]
+    beams = [(f"B{k}{f}", N(k, f), N((k + 1) % 4, f)) for f in range(1, floors + 1) for k in range(4)]
     m = {"name": "Frame", "settings": {"standard": "TH"},
          "materials": {},
          "sections": {"COL": {"name": "COL", "shape": "rect", "material": "TH-fc240", "b": col, "h": col}, "BM": {"name": "BM", "shape": "rect", "material": "TH-fc240", "b": 0.25, "h": 0.5}},
-         "nodes": [{"id": N(k, f), "x": x, "y": y, "z": f * H} for k, (x, y) in enumerate(P0) for f in range(3)], "slabs": [],
-         "elements": [{"id": f"C{k}{f}", "type": "column", "i": N(k, f - 1), "j": N(k, f), "section": "COL"} for f in (1, 2) for k in range(4)]
+         "nodes": [{"id": N(k, f), "x": x, "y": y, "z": f * H} for k, (x, y) in enumerate(P0) for f in range(floors + 1)], "slabs": [],
+         "elements": [{"id": f"C{k}{f}", "type": "column", "i": N(k, f - 1), "j": N(k, f), "section": "COL"} for f in range(1, floors + 1) for k in range(4)]
          + [{"id": i, "type": "beam", "i": a, "j": b, "section": "BM"} for i, a, b in beams],
          "supports": [{"node": N(k, 0), "dofs": [1] * 6} for k in range(4)],
          "load_cases": [{"id": "DL", "name": "Dead", "type": "dead", "self_weight": False}, {"id": "LL", "name": "Live", "type": "live"},
@@ -46,8 +48,8 @@ def frame(level="auto", system=None, category="D", P=600.0, E=25.0, col=0.4, **m
          + [{"id": f"{e}{i}", "name": f"{e}{i}", "factors": {"DL": d, "LL": q, e: s}} for e in ("EX", "EY") for i, (d, q, s) in enumerate(((1.05, 1.275, 1.0), (1.05, 1.275, -1.0), (0.9, 0.0, 1.0), (0.9, 0.0, -1.0)))],
          "loads": [{"case": c, "kind": "dist", "element": i, "direction": [0, 0, -1], "points": [[0, w], [X if i[1] in "02" else Y, w]]}
                    for c, w in (("DL", W_D), ("LL", W_L)) for i, a, b in beams]
-         + [{"case": "DL", "kind": "nodal", "node": N(k, 2), "values": [0, 0, -P, 0, 0, 0]} for k in range(4)]
-         + [{"case": c, "kind": "nodal", "node": N(k, f), "values": [E * f / 2 if c == "EX" else 0, E * f / 2 if c == "EY" else 0, 0, 0, 0, 0]} for c in ("EX", "EY") for k in range(4) for f in (1, 2)],
+         + [{"case": "DL", "kind": "nodal", "node": N(k, floors), "values": [0, 0, -P, 0, 0, 0]} for k in range(4)]
+         + [{"case": c, "kind": "nodal", "node": N(k, f), "values": [E * f / 2 if c == "EX" else 0, E * f / 2 if c == "EY" else 0, 0, 0, 0, 0]} for c in ("EX", "EY") for k in range(4) for f in range(1, floors + 1)],
          "ductile": {"frame": level}, **more}
     if system:
         m["seismic"] = {"params": {"system": system}, "category": category}
@@ -377,6 +379,21 @@ def test_drawings_reports_and_check_all_show_the_same_hoops(special):
     rows_ = {r["label"]: r for r in out["rows"] if r["action"] == "ductile"}
     assert rows_["Beam-column joints"]["n"] == 8 or rows_["Beam-column joints"]["n"] == len(eq["joints"])
     assert rows_["Seismic hoops of beams"]["status"] == "ok" and rows_["Seismic hoops of columns"]["status"] == "ok"
+
+
+def test_the_column_schedule_of_a_tall_building_stays_on_its_sheets(monkeypatch):
+    """Seven storeys: the schedule is split by storeys, nothing reaches into the title block."""
+    placed = []
+    old = drawings.frame
+    monkeypatch.setattr(drawings, "frame", lambda c, s, *a: (placed.append(s), old(c, s, *a))[1])
+    m = frame("intermediate", floors=7, P=100.0, E=4.0)
+    txt = " ".join(p.extract_text() for p in pypdf.PdfReader(io.BytesIO(build_drawings(m, lang="en"))).pages)
+    assert "COLUMN SCHEDULE" in txt and "(CONT.)" in txt and all(f"{H * k:+.2f}" in txt for k in range(8))
+    x0, y0, x1, y1 = AREA
+    for s in placed:
+        for r, x, y in s.placed:
+            w, h = r.size()
+            assert x >= x0 - 1 and y >= y0 - 1 and x + w <= x1 + 1 and y + h <= y1 + 1, (s.no, s.title_en)
 
 
 def test_a_model_without_seismic_loads_is_drawn_as_before():

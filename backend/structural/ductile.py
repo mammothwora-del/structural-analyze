@@ -1220,8 +1220,8 @@ def _notes(lv, opt, frame) -> tuple[list[str], list[str]]:
         add("Inner legs of beam hoops go around main bars. Where a leg meets no main bar at the top or bottom, add a DB12 hanger bar there (practice, not in the bar quantities).",
             "ขาในของเหล็กปลอกคานต้องเกี่ยวเหล็กแกน ตำแหน่งที่ไม่มีเหล็กแกนด้านบนหรือล่างให้เสริมเหล็กยึด DB12 (แนวปฏิบัติ ไม่ได้นับในปริมาณเหล็ก)")
         add("Crossties of columns count for shear and confinement; they have the size and spacing of the hoops.", "เหล็กยึดขวางของเสานำมาคิดกำลังเฉือนและการโอบรัด ใช้ขนาดและระยะเท่าเหล็กปลอก")
-        add("Joint shear: the top, bottom and side bars of the beams at yield, less the shear of the column. Slab bars are not counted there.",
-            "แรงเฉือนในข้อต่อ: เหล็กบน เหล็กล่าง และเหล็กข้างของคานรับแรงถึงจุดคราก หักด้วยแรงเฉือนของเสา ไม่นับเหล็กของพื้น")
+        add("Joint shear: the top, bottom and side bars of the beams at yield, less the shear of the column. Figure 5.2-5 shows top and bottom bars only; side bars for torsion yield too and are counted, which is safer. Slab bars are not counted there.",
+            "แรงเฉือนในข้อต่อ: เหล็กบน เหล็กล่าง และเหล็กข้างของคานรับแรงถึงจุดคราก หักด้วยแรงเฉือนของเสา รูปที่ 5.2-5 แสดงเฉพาะเหล็กบนและล่าง แต่เหล็กข้างรับแรงบิดก็ครากด้วย จึงนับรวมซึ่งปลอดภัยกว่า ส่วนเหล็กของพื้นไม่ได้นับ")
     if lv["frame"] == "intermediate":
         add("Shear of beams and columns: the smaller of the shear from the strengths at both ends (5.2.7.2.1) and the shear with the seismic force doubled (5.2.7.2.2), never below the analysis.",
             "แรงเฉือนคานและเสา: ใช้ค่าน้อยระหว่างแรงเฉือนจากกำลังดัดที่ปลาย (ข้อ 5.2.7.2.1) กับแรงเฉือนเมื่อคูณแรงแผ่นดินไหว 2 เท่า (ข้อ 5.2.7.2.2) แต่ไม่น้อยกว่าผลวิเคราะห์")

@@ -27,7 +27,7 @@ from structural.slabs import distribute, expand_area_loads
 from structural.stability import pdelta
 from structural.steel_design import Forces, Params, check_member, free_nodes, steel_design
 from structural.steel_sizing import suggest_sections
-from structural.wall_design import wall_design
+from structural.wall_design import wall_design as rc_wall_design
 from structural.wind import generate_wind
 
 KGF = 101.971621
@@ -510,7 +510,7 @@ def test_check_all_counts_piles_and_walls():
     m = generate({"standard": "TH", "n_levels": 1, "n_x": 2, "n_y": 1, "mesh_size": 1.5, "walls": "xy"})
     out = check_all(m)
     row = {r["part"]: r for r in out["rows"]}
-    d = wall_design(m)                                                            # the walls have a design now: the row carries its result
+    d = rc_wall_design(m)                                                            # the walls have a design now: the row carries its result
     assert d["summary"]["n_walls"] == len(m["walls"]) and not d["not_covered"]
     assert (row["walls"]["status"], row["walls"]["n"]) == ("ok", len(d["groups"])) and row["walls"]["max_util"] == pytest.approx(d["summary"]["max_util"])
     assert row["wall_footings"]["status"] == "not_covered" and "tension" in row["wall_footings"]["not_covered"][0] and out["status"] != "ok"      # no safe pile load, piles in tension

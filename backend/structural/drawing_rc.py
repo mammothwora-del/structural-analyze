@@ -475,15 +475,30 @@ def _storeys(ctx, stacks) -> list[tuple[str, float, float]]:
 
 
 def column_schedule(ctx, ds, stacks) -> list[Rec]:
-    """Matrix: one column per stack of concrete columns, one row per storey (top storey first)."""
+    """Matrix: one column per stack of concrete columns, one row per storey (top storey first). Tall buildings: smaller sections, then the
+    storeys in parts, each no higher than a sheet."""
     types = {t["name"]: t for t in ctx.types.get("columns", [])}
     if not types or not stacks:
         return []
-    figs, s = _section_cells(list(types.values()), column_section, 44, 44)
     st = _storeys(ctx, stacks)[::-1]
+    high = lambda recs: max(r.size()[1] for r in recs) > AH                                     # noqa: E731
+    for size in (44, 34):
+        out = _column_matrices(ctx, types, stacks, [st], size)
+        if not high(out):
+            return out
+    for n in range(2, len(st) + 1):
+        k = math.ceil(len(st) / n)
+        out = _column_matrices(ctx, types, stacks, [st[i:i + k] for i in range(0, len(st), k)], 44)
+        if not high(out):
+            break
+    return out
+
+
+def _column_matrices(ctx, types, stacks, parts, size) -> list[Rec]:
+    figs, s = _section_cells(list(types.values()), column_section, size, size)
     out = []
     per = max(1, min(int((AW - 26) // 46), 8))
-    for k in range(0, len(stacks), per):
+    for k, st in ((k, st) for k in range(0, len(stacks), per) for st in parts):
         part = stacks[k:k + per]
         rows = [(["COLUMN LINE"], [q["name"] for q in part]),
                 (["GRID"], [_wrap(sorted((_grid_name(ctx, *p) for p in q["at"]), key=natural), 40) for q in part])]
@@ -505,9 +520,10 @@ def column_schedule(ctx, ds, stacks) -> list[Rec]:
                         c += [f"{m.label}", size_text(m.sec)]
                 cells.append(c or ["-"])
             rows.append(([name, f"{z0:+.2f}", f"{z1:+.2f}"], cells))
-        rows.append((["FOOTING"], [(q["footing"] or {}).get("name", "-") for q in part]))
+        if st is parts[-1]:
+            rows.append((["FOOTING"], [(q["footing"] or {}).get("name", "-") for q in part]))
         rows.append((["COLUMNS"], [str(len(q["at"])) for q in part]))
-        out.append(matrix("COLUMN SCHEDULE  ตารางเหล็กเสา" + (" (CONT.)" if k else "") + f"   SECTIONS 1:{s}", rows, len(part), min_w=46.0))
+        out.append(matrix("COLUMN SCHEDULE  ตารางเหล็กเสา" + (" (CONT.)" if out else "") + f"   SECTIONS 1:{s}", rows, len(part), min_w=46.0))
     return out
 
 
