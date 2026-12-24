@@ -9,7 +9,7 @@ Calculated here:
   * hooked bars: ldh (12.5) times As required / As provided at the face of the support (12.5.3.4), at least 8 db and 150 mm.
     The reductions for side cover and ties around the hook (0.7 and 0.8) are not used (conservative);
   * bends and hook tails (7.1, 7.2).
-Not checked here: 12.11.2 (bottom bars of frames that carry wind or earthquake anchored for fy), joint shear, seismic detailing. For
+Not checked here: 12.11.2 (bottom bars of frames that carry wind or earthquake anchored for fy), joint shear, seismic detailing (see ductile.py). For
 frames with seismic details (ductile.py) the hooks of beams in columns are those for the full fy.
 """
 from __future__ import annotations
