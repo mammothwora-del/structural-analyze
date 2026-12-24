@@ -89,8 +89,8 @@ def plan(g: dict, opt: dict) -> Fig:
         if q.get("cx"):
             F.rect(q["x"] - q["cx"] / 2, q["y"] - q["cy"] / 2, q["x"] + q["cx"] / 2, q["y"] + q["cy"] / 2, w=0.8, fill="#ffffff")
             F.hatch(q["x"] - q["cx"] / 2, q["y"] - q["cy"] / 2, q["x"] + q["cx"] / 2, q["y"] + q["cy"] / 2, max(q["cx"], q["cy"]) / 5, color=INK, w=0.35)
-    s0 = g["segments"][0]                                                     # the longest line runs along x
-    r0 = rects[0]
+    k0 = min((k for k, q in enumerate(g["segments"]) if q["axis"] == 0), key=lambda k: g["segments"][k]["c"])       # the lowest line along x
+    s0, r0 = g["segments"][k0], rects[k0]
     us = s0["a"] + 0.68 * (s0["b"] - s0["a"])
     for v, w in ((r0[1], -1), (r0[3], 1)):
         F.line(us, v + w * 0.3 * m, us, v + w * 1.3 * m, w=0.9)

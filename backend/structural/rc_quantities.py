@@ -1,7 +1,7 @@
 """Quantity take-off of the reinforced concrete work (ถอดปริมาณงานโครงสร้าง คสล.): concrete, formwork, reinforcement.
 
 Geometry comes from the model, bars from the finished designs (the same types as the typical details and the drawings:
-typical.member_types, footing_design, slab_design, stair_design). Nothing is designed here.
+typical.member_types, footing_design, slab_design, stair_design, wall_design, wall_footing). Nothing is designed here.
 
 Rules of measurement (one rule per joint, so no concrete is counted twice):
   * Footings: B x L x t.
@@ -10,12 +10,13 @@ Rules of measurement (one rule per joint, so no concrete is counted twice):
     a column, the through beam (else the deeper one) runs through and the others stop at its face.
   * Slabs: thickness x area between the beam faces (less the column corners that stick out of the beams).
   * Stairs: waist and landing between the beam faces, plus the triangular steps.
-  * Walls: thickness x area between column faces, below the beam or slab at the top.
+  * Walls: thickness x area between column faces, below the beam or slab at the top; walls that meet run to each other's centre line.
+  * Footings under walls: plan area of the strips (what two strips share counts once) x t.
 Formwork is the contact area: column sides less the beam ends, beam soffit and both sides below the slab less the ends of
 the beams that frame in, slab soffit and free edges, footing sides, stair soffit, risers and both sides, both wall faces.
 
 Bars: member length (node to node) x number of main bars; stirrups and ties = clear length / spacing + 1, cut length = the
-centre line of the closed stirrup + 2 hooks; footing, slab and stair bars with the lengths on their detail drawings.
+centre line of the closed stirrup + 2 hooks; footing, slab, stair and wall bars with the lengths on their detail drawings.
 Laps, end anchorage of beam and column bars, bar supports and waste are NOT designed: they enter only as the user's
 percentage per bar size (0 unless given). Parts that fail or are not covered keep their concrete, but their bars are left
 out of the totals and listed (option ``include_failing`` adds the bars of failing parts).
@@ -39,6 +40,8 @@ from .sections import MATERIALS, section_properties
 from .slab_design import _overlap
 from .solver import ModelError, local_axes
 from .stair_design import LABEL as STAIR_LABEL
+from .wall_footing import wall_footing_nodes, wall_lines
+from .wall_footing_draw import outline, wall_parts
 
 KG_M = {"RB6": 0.222, "RB9": 0.499, "DB10": 0.616, "DB12": 0.888, "DB16": 1.578, "DB20": 2.466, "DB25": 3.853, "DB28": 4.834,
         "DB32": 6.313}      # kg/m, nominal masses of TIS 20 (round bars) and TIS 24 (deformed bars)
@@ -62,7 +65,7 @@ CATS = OrderedDict([("ground", ("Piles and earthwork", "งานเสาเข
                     ("ground_beam", ("Ground beams", "งานคานคอดิน")), ("column", ("Columns", "งานเสา")),
                     ("beam", ("Beams", "งานคาน")), ("slab", ("Slabs", "งานพื้น")), ("stair", ("Stairs", "งานบันได")),
                     ("wall", ("Walls", "งานผนัง คสล.")), ("misc", ("Sundries", "งานเบ็ดเตล็ด"))])
-GRADE_OF = {"footing": "fdn", "slab": "sdn", "stair": "stn"}
+GRADE_OF = {"footing": "fdn", "slab": "sdn", "stair": "stn", "wall": "wln", "wall_footing": "wfn"}
 _CACHE: OrderedDict = OrderedDict()
 _LOCK = threading.Lock()
 
@@ -440,6 +443,55 @@ def footing_bars(g: dict) -> list[tuple]:
     return out
 
 
+def wall_bars(g: dict) -> list[tuple]:
+    """Bars of one wall (one storey) as on its detail drawing: vertical bars over the storey height, laps not included."""
+    rb, H, lw, t, c = g["rebar"], g["H"], g["lw"], g["t"], g["rebar"]["cover"] / 100
+    v, h, e, two = rb["v"], rb["h"], rb["ends"], rb["layers"] == 2
+    dh = BARS[h["bar"]][0] / 100
+    leg = min(12 * dh, (t - 2 * c) * 0.9) if two else 0.0                      # as in wall_draw.section
+    out = [("เหล็กยืน", "vertical", v["bar"], v["n"] * rb["layers"], H),
+           ("เหล็กนอน", "horizontal", h["bar"], rb["layers"] * count(H, h["s"] / 100), lw - 2 * c + 2 * leg)]
+    if e:
+        out.append(("เหล็กยืนปลายผนัง", "vertical, wall ends", e["bar"], 2 * e["n"], H))
+        if e.get("tie"):
+            db, dt = BARS[e["bar"]][0] / 100, BARS[e["tie"]["bar"]][0] / 100
+            a, b = (e["cols"] - 1) * e["step"] / 100 + db + dt, t - 2 * (c + dh) - dt
+            out.append(("เหล็กปลอกปลายผนัง", "ties at the wall ends", e["tie"]["bar"], 2 * count(H, e["tie"]["s"] / 100), 2 * (a + b) + 2 * hook(dt)))
+    return out
+
+
+def wall_starters(g: dict, f: dict) -> list[tuple]:
+    """Vertical bars of a wall (type ``g``) from the mat of its footing (type ``f``) to the top of the footing, hooked on the mat."""
+    z0 = f["cover"] / 100 + sum(BARS[f["rebar"][k]["bar"]][0] / 100 for k in ("T", "L"))
+    out = []
+    for th, en, bar, n in [("เหล็กยืนผนังในฐานราก", "wall bars in the footing", g["rebar"]["v"]["bar"], g["rebar"]["v"]["n"] * g["rebar"]["layers"])] + \
+            ([("เหล็กปลายผนังในฐานราก", "wall end bars in the footing", g["rebar"]["ends"]["bar"], 2 * g["rebar"]["ends"]["n"])] if g["rebar"]["ends"] else []):
+        out.append((th, en, bar, n, f["t"] - z0 + max(12 * BARS[bar][0] / 100, 0.15)))
+    return out
+
+
+def strip_bars(g: dict) -> list[tuple]:
+    """Bars of a footing under walls: every strip has its full mat, also where two strips cross (as drawn)."""
+    c, t, rb, out = g["cover"] / 100, g["t"], g["rebar"], []
+    T, L = rb["T"], rb["L"]
+    leg = min(12 * BARS[T["bar"]][0] / 100, t - 2 * c) if T["hook"] else 0.0
+    lng = [(r[2] - r[0]) if q["axis"] == 0 else (r[3] - r[1]) for q, r in zip(g["segments"], g["rects"])]
+    for ln in lng:
+        out.append(("เหล็กล่าง ขวางฐาน", "bottom, across", T["bar"], count(ln, T["s"] / 100), g["B"] - 2 * c + 2 * leg))
+        out.append(("เหล็กล่าง ตามยาวฐาน", "bottom, along", L["bar"], L["n"], ln - 2 * c))
+        if rb["top"]:
+            out.append(("เหล็กบน ตามยาวฐาน", "top, along", rb["top"]["bar"], rb["top"]["n"], ln - 2 * c))
+    return out
+
+
+def _grown(rects, d: float) -> float:
+    """Area of the union of rectangles, each made larger by ``d`` on all sides."""
+    R = [(a - d, b - d, c + d, e + d) for a, b, c, e in rects]
+    xs, ys = sorted({v for r in R for v in (r[0], r[2])}), sorted({v for r in R for v in (r[1], r[3])})
+    return sum((x1 - x0) * (y1 - y0) for x0, x1 in zip(xs, xs[1:]) for y0, y1 in zip(ys, ys[1:])
+               if any(r[0] < (x0 + x1) / 2 < r[2] and r[1] < (y0 + y1) / 2 < r[3] for r in R))
+
+
 def slab_bars(p: dict, g: dict) -> list[tuple]:
     """Bars of one panel with the group's bars and the extents of the detail drawing."""
     c, t, out = g["cover"] / 100, g["t"], []
@@ -491,7 +543,7 @@ def _designs(model: dict, rc_options: dict | None, have: dict | None) -> dict:
     try:
         return design_all(model, rc_options or {}, have.pop("results", None), have)
     except (ModelError, ValueError, KeyError, np.linalg.LinAlgError) as exc:
-        return {"rc": None, "fdn": None, "sdn": None, "stn": None, "errors": [f"The model could not be analysed: {exc}"]}
+        return {"rc": None, "fdn": None, "sdn": None, "stn": None, "wln": None, "wfn": None, "errors": [f"The model could not be analysed: {exc}"]}
 
 
 def takeoff(model: dict, rc_options: dict | None = None, have: dict | None = None) -> dict:
@@ -517,12 +569,12 @@ def takeoff(model: dict, rc_options: dict | None = None, have: dict | None = Non
 
     grades: dict[str, set] = {}
 
-    def steel(cat, level, typ, ident, rows, ok=True):
+    def steel(cat, level, typ, ident, rows, ok=True, src=None):
         for th, en, bar, n, L in rows:
             if n <= 0 or L <= 0:
                 continue
             if cat in GRADE_OF:
-                d_ = ds[GRADE_OF[cat]]
+                d_ = ds[GRADE_OF[src or cat]] or {}
                 g_ = (d_.get("options") or {}).get("grade", "SD40")
             else:
                 g_ = rc["options"]["tie_grade" if "ปลอก" in th else "main_grade"]
@@ -597,10 +649,10 @@ def takeoff(model: dict, rc_options: dict | None = None, have: dict | None = Non
     # ---- footings
     fdn = ds["fdn"]
     g_of = {n: g for g in (fdn or {}).get("groups", []) for n in g["nodes"]}
-    foot = []
+    foot, wfn, on_walls = [], ds.get("wfn"), set(wall_footing_nodes(model))
     for s in model.get("supports", []):
         f_ = s.get("footing")
-        if not f_:
+        if not f_ or s["node"] in on_walls:              # this column stands on the footing of the walls
             continue
         B, L, t = float(f_["B"]), float(f_["L"]), float(f_["t"])
         g = g_of.get(s["node"])
@@ -621,6 +673,32 @@ def takeoff(model: dict, rc_options: dict | None = None, have: dict | None = Non
             flag = next((x["text"] for x in g.get("flags", []) if x.get("level") == "error"), "")
             text, util = why(g)
             missing("footing", typ, ident, g["status"], text or g.get("reason") or flag or "not covered by the footing design", bool(rows), util)
+
+    # ---- footings under walls
+    strips, strip_of = [], {}
+    for g in (wfn or {}).get("groups", []):
+        flag = next((x["text"] for x in g["flags"] if x.get("level") == "error"), "")
+        for pl, label in zip(g["places"], g["members"]):
+            strip_of.update({w: g for w in pl["walls"]})
+            if not g["rebar"]:
+                missing("footing", g["name"], label, g["status"], flag or "not covered by the design of the footings under walls", False)
+                continue
+            edge = sum(abs(x1 - x0) + abs(y1 - y0) for x0, y0, x1, y1 in outline(g["rects"]))
+            add("footing", "", g["segments"][0]["material"], g["name"], "ฐานรากใต้ผนัง", label, None, g["t"], area=g["area"], form=edge * g["t"])
+            stub = _grown([r for q in g["segments"] for r in wall_parts(q)], 0.0)
+            strips.append({"type": g["name"], "id": label, "rects": g["rects"], "area": g["area"], "t": g["t"], "stub": stub, "piles": (g["piles"] or {}).get("n", 0)})
+            ok = g["status"] == "ok"
+            steel("footing", "", g["name"], label, strip_bars(g), ok=ok, src="wall_footing")
+            if not ok:
+                text, util = why(g)
+                missing("footing", g["name"], label, g["status"], text or flag or "not covered by the design of the footings under walls", True, util)
+    if not wfn:
+        for w in model.get("walls") or []:
+            if any(w["id"] in q["walls"] for q in wall_lines(model)):
+                missing("footing", "WF", w.get("label") or w["id"], "not_run", "footing under the wall not designed", False)
+    else:
+        for x in wfn["not_covered"]:
+            missing("footing", "WF", x["label"], "not_covered", x["reason"], False)
 
     # ---- slabs and stairs
     sdn, stn = ds["sdn"], ds["stn"]
@@ -684,23 +762,40 @@ def takeoff(model: dict, rc_options: dict | None = None, have: dict | None = Non
         if not a["rect"]:
             warn.append(f"{label}: not a rectangle, area between beam faces is approximate.")
 
-    # ---- walls: volume and formwork only
+    # ---- walls
+    wln = ds.get("wln")
+    wall_type = {i: g for g in (wln or {}).get("groups", []) for ids in g["members"] for i in ids}
+    left = {x["id"]: x["reason"] for x in (wln or {}).get("not_covered", [])}
     for w in model.get("walls") or []:
         W, H = G.wall_area(w)
         t = float(w["thickness"])
         label = w.get("label") or w["id"]
         mat = w.get("material") or next((v.get("material") for v in model["sections"].values()), "")
+        g = wall_type.get(w["id"])
+        typ = g["name"] if g else f"ผนังหนา {t * 100:g} ซม."
         if W * H > 0:
-            add("wall", "", mat, f"ผนังหนา {t * 100:g} ซม.", "ผนัง", label, W, t, H, form=2 * W * H)
-        missing("wall", f"t = {t * 100:g} cm", label, "not_covered", "RC wall design is not in the program", False)
+            add("wall", "", mat, typ, "ผนัง", label, W, t, H, form=2 * W * H)
+        if not g:
+            missing("wall", f"t = {t * 100:g} cm", label, "not_covered" if w["id"] in left else "not_run", left.get(w["id"]) or "wall not designed", False)
+    for g in (wln or {}).get("groups", []):
+        ok = g["status"] == "ok"
+        for ids, label in zip(g["members"], g["labels"]):
+            steel("wall", "", g["name"], label, wall_bars(g), ok=ok)
+            f = strip_of.get(ids[0])
+            if f and f["rebar"]:
+                steel("footing", "", f["name"], label, wall_starters(g, f), ok=ok and f["status"] == "ok", src="wall")
+            if not ok:
+                missing("wall", g["name"], label, g["status"], why(g)[0] or "not covered", True, why(g)[1])
 
     piles = None
-    if fdn and fdn.get("type") == "piles" and foot:
+    extra = sum(q["piles"] for q in strips)
+    if (fdn and fdn.get("type") == "piles" and foot) or extra:
         p, _, _ = pile_inputs(model)
-        piles = {"n": p["n"] * len(foot), "per_footing": p["n"], "shape": p["shape"], "size": p["size"], "length": p["length"],
+        own = p["n"] * len(foot) if (fdn or {}).get("type") == "piles" else 0
+        piles = {"n": own + extra, "per_footing": p["n"] if own else None, "walls": extra, "shape": p["shape"], "size": p["size"], "length": p["length"],
                  "assumed": not (model.get("connections") or {}).get("piles")}
-    lean = (fdn or {}).get("options", {}).get("lean", 0.05)
-    return {"concrete": list(conc.values()), "bars": list(bars.values()), "missing": list(miss.values()), "footings": foot,
+    lean = ((fdn or {}).get("options") or (wfn or {}).get("options") or {}).get("lean", 0.05)
+    return {"concrete": list(conc.values()), "bars": list(bars.values()), "missing": list(miss.values()), "footings": foot, "strips": strips,
             "piles": piles, "lean": lean, "warnings": warn, "has_concrete": bool(conc), "grades": grades}
 
 
@@ -765,6 +860,20 @@ def rc_quantities(model: dict, options: dict | None = None, rc_options: dict | N
                    - B * t * L - c1 * c2 * max(o["exc_depth"] - need, 0.0))
             earth.append({"cat": "ground", "level": "", "item": "backfill", "type": typ, "part": "ถมดินกลับ (ขุด - ส่วนที่ก่อสร้าง)", "n": len(ids),
                           "w": None, "t": 1.0, "L": None, "area": _r(max(vol, 0.0)), "form": 0.0, "ids": list(ids)})
+    for f in T["strips"]:                                 # the same layers along the strips under walls
+        x, m, depth = o["lean_ext"] or 0.0, o["exc_margin"] or 0.0, o["exc_depth"]
+        need = f["t"] + lean_t + o["sand"]
+        if depth and depth < need - 1e-9:
+            raise ValueError(f"RC quantities: the excavation depth {depth:g} m is less than sand + lean concrete + footing {f['type']} ({need:.2f} m)")
+        A = {k: _grown(f["rects"], v) for k, v in (("excavation", m), ("sand", x), ("lean", x))}
+        for item, part, th in (("excavation", "ขุดดินฐานรากใต้ผนัง", depth), ("sand", "ทรายหยาบรองพื้น", o["sand"]), ("lean", "คอนกรีตหยาบ (lean)", lean_t)):
+            if th:
+                earth.append({"cat": "ground", "level": "", "item": item, "type": f["type"], "part": part, "n": 1, "w": None, "t": _r(th), "L": None, "area": _r(A[item]),
+                              "form": 0.0, "ids": [f["id"]]})
+        if depth:
+            vol = A["excavation"] * depth - A["lean"] * (o["sand"] + lean_t) - f["area"] * f["t"] - f["stub"] * max(depth - need, 0.0)
+            earth.append({"cat": "ground", "level": "", "item": "backfill", "type": f["type"], "part": "ถมดินกลับ (ขุด - ส่วนที่ก่อสร้าง)", "n": 1,
+                          "w": None, "t": 1.0, "L": None, "area": _r(max(vol, 0.0)), "form": 0.0, "ids": [f["id"]]})
     rows = earth + rows
     for r in rows:
         r["volume"] = r["n"] * (r["area"] * r["t"] if r["area"] is not None else r["w"] * r["t"] * r["L"])
@@ -879,7 +988,7 @@ def rc_quantities(model: dict, options: dict | None = None, rc_options: dict | N
 def _notes(o, T, lean_t):
     zero = not any(v for v in o["allow"].values())
     en = [
-        "Concrete: columns full height through the joints, beams b x h between column (or main beam) faces, slabs between beam faces, footings B x L x t. "
+        "Concrete: columns full height through the joints, beams b x h between column (or main beam) faces, slabs between beam faces, footings B x L x t, walls between column faces. "
         "Formwork: contact area.",
         "Bars: as in the designs and their detail drawings. Main bars of beams and columns over the member length (node to node); stirrups and ties = "
         "clear length / spacing + 1, with two 135° hooks of 6 db (at least 7.5 cm, practice). Masses: TIS 20 / TIS 24 nominal kg/m.",
@@ -889,7 +998,7 @@ def _notes(o, T, lean_t):
         "overheads, profit and VAT.",
     ]
     th = [
-        "คอนกรีต: เสาคิดเต็มความสูงผ่านรอยต่อ คานคิด b x h ระหว่างผิวเสา (หรือผิวคานหลัก) พื้นคิดพื้นที่ระหว่างผิวคาน ฐานรากคิด B x L x t จึงไม่นับซ้ำ "
+        "คอนกรีต: เสาคิดเต็มความสูงผ่านรอยต่อ คานคิด b x h ระหว่างผิวเสา (หรือผิวคานหลัก) พื้นคิดพื้นที่ระหว่างผิวคาน ฐานรากคิด B x L x t ผนังคิดระหว่างผิวเสา จึงไม่นับซ้ำ "
         "ไม้แบบคิดพื้นที่สัมผัสคอนกรีต",
         "เหล็กเสริม: ตามผลออกแบบและแบบขยายในโปรแกรม เหล็กแกนคานและเสาคิดตามความยาวชิ้นส่วน (ศูนย์กลางถึงศูนย์กลาง) เหล็กปลอก = ระยะช่องว่าง / ระยะเรียง + 1 "
         "รวมของอ 135° สองข้าง ข้างละ 6 db ไม่น้อยกว่า 7.5 ซม. (แนวปฏิบัติ) น้ำหนักต่อเมตรตามค่าระบุ มอก. 20 / มอก. 24",
@@ -897,14 +1006,14 @@ def _notes(o, T, lean_t):
          "ระยะทาบ ระยะฝังที่ปลาย เหล็กรองหนุน และเศษเสียหาย ใช้ % เผื่อที่ผู้ใช้กำหนด ไม่ได้มาจากการออกแบบ"),
         "ไม่รวม: พื้นวางบนดิน ทับหลังและเสาเอ็น งานก่อฉาบ ช่องเปิด ค้ำยัน ค่าปั๊มคอนกรีต ค่าดำเนินการ กำไร และภาษี",
     ]
-    if T["footings"] and lean_t:
+    if (T["footings"] or T["strips"]) and lean_t:
         src = o["lean"] is None
         en.append(f"Lean concrete {lean_t * 100:g} cm, {100 * (o['lean_ext'] or 0):g} cm beyond the footing" + (" (as drawn on the footing detail, practice, ASSUMED)." if src else " (user)."))
         th.append(f"คอนกรีตหยาบหนา {lean_t * 100:g} ซม. ยื่นจากขอบฐานราก {100 * (o['lean_ext'] or 0):g} ซม." + (" (ตามแบบขยายฐานราก แนวปฏิบัติ สมมติ)" if src else " (ผู้ใช้กำหนด)"))
     if o["exc_depth"]:
         en.append("Excavation: pits with vertical sides under every footing; ground beams, bulking and dewatering not included.")
         th.append("งานขุดดิน: คิดหลุมฐานรากผนังดิ่ง ไม่รวมร่องคานคอดิน การพองตัวของดิน และการสูบน้ำ")
-    elif T["footings"]:
+    elif T["footings"] or T["strips"]:
         en.append("Excavation and backfill are not counted until a depth is entered.")
         th.append("ยังไม่คิดงานขุดดินและถมกลับ จนกว่าจะใส่ความลึก")
     if T["piles"] and T["piles"]["assumed"]:

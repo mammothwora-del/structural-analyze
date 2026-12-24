@@ -239,12 +239,14 @@ def wall_piers(model: dict, res: dict) -> tuple[list[Pier], list[dict]]:
                if abs(a[2] - P.z0) < TOL and abs(a @ P.n - P.d) < TOL and abs(b @ P.n - P.d) < TOL]
         P.sup = _covered(iv + walls + onb, P.s0, P.s1) / P.lw
         P.on_beam = _covered(iv + walls, P.s0, P.s1) / P.lw < 0.95 <= P.sup
-        P.ends = []
+        P.ends, P.cross = [], []
         for s in (P.s0, P.s1):
             e = P.at(s, 0.0)
             other = any(q["id"] not in P.ids and abs(e @ q["n"] - q["d"]) < TOL and q["s0"] - TOL <= e @ q["ex"] <= q["s1"] + TOL
                         and min(q["z1"], P.z1) - max(q["z0"], P.z0) > 0.5 * P.H for q in panels)
             P.ends.append("column" if column_on(e, P.z0, P.z1) else "wall" if other else "free")
+            P.cross.append(max((Q.lw for Q in piers if Q is not P and abs(Q.n @ P.n) < 0.72 and abs(e @ Q.n - Q.d) < TOL and Q.s0 - TOL <= e @ Q.ex <= Q.s1 + TOL
+                                and min(Q.z1, P.z1) - max(Q.z0, P.z0) > 0.9 * P.H), default=0.0))
         P.brace = {round(z, 3): braced(P, z) for z in (P.z0, P.z1)}
     by_plane: dict[tuple, list] = {}
     for P in piers:
@@ -264,7 +266,12 @@ def wall_piers(model: dict, res: dict) -> tuple[list[Pier], list[dict]]:
                 free = True
                 break
             hi = nxt(hi, True)
-        P.lu, P.k, P.free_top = hi.z1 - lo.z0, 2.0 if free else 1.0, free
+        P.lu, P.k, P.free_top, P.by_walls = hi.z1 - lo.z0, 2.0 if free else 1.0, free, False
+        if P.lw < P.k * P.lu - TOL and min(P.cross) >= P.lu / 5:            # held at both ends by cross walls that are closer than the floors
+            P.flags.append({"level": "info", "text": f"held by cross walls at both ends: the unsupported length is the distance between them, {P.lw:.2f} m, "
+                            f"instead of k Lu = {P.k * P.lu:.2f} m between floors (14.5.3 counts the shorter of height and length)",
+                            "text_th": f"มีผนังขวางยึดปลายทั้งสองด้าน ใช้ระยะระหว่างผนังขวาง {P.lw:.2f} ม. แทน k Lu = {P.k * P.lu:.2f} ม. ระหว่างพื้น (ข้อ 14.5.3 ใช้ค่าที่สั้นกว่าระหว่างความสูงและความยาว)"})
+            P.lu, P.k, P.by_walls, free = P.lw, 1.0, True, False
         lo = hi = P
         while nxt(lo, False):
             lo = nxt(lo, False)
@@ -746,7 +753,8 @@ def wall_design(model: dict, options: dict | None = None, results: dict | None =
         "In-plane forces: axial force, shear and moment on every horizontal line of the wall mesh, from the nodal forces of the shell elements (exact "
         "equilibrium). Columns at the ends of a wall are designed on their own for their own forces.",
         f"Out-of-plane forces: FEM moments (with |Mxy| added, Wood-Armer), axial force and shear per metre, averaged over strips {opt['strip']:g} m wide.",
-        "Slenderness across the wall: height between floors, k = 1.0 (2.0 when the top is free), Cm = 1.0, eccentricity at least 1.5 cm + 0.03 h, "
+        "Slenderness across the wall: height between floors, k = 1.0 (2.0 when the top is free), or the distance between cross walls at both ends where that is "
+        "shorter (ASSUMED, after 14.5.3; EN 1992-1-1 12.6.5.1 allows about half of it), Cm = 1.0, eccentricity at least 1.5 cm + 0.03 h, "
         "EI = Ec Ig (0.5 - e/h) / beta between 0.1 and 0.4 Ec Ig / beta (PCA Notes on ACI 318, walls), at most 0.4 Ec Ig / (1 + beta_d).",
         f"Bars {opt['grade']} (fy = {fy:.0f} ksc), clear cover {opt['cover'] * 100:.1f} cm (walls against soil or weather need 4 to 5 cm, 7.7.1: change it). "
         f"Horizontal bars outside. Sizes {', '.join(opt['bars'])}, spacing {opt['s_min'] * 100:.0f} to {opt['s_max'] * 100:.0f} cm.",

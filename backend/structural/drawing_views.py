@@ -91,6 +91,25 @@ class Member:
         return [(self.a[0] + y * self.ey[0] + z * self.ez[0], self.a[1] + y * self.ey[1] + z * self.ez[1]) for y, z in self.outline()]
 
 
+class Strip:
+    """A footing under walls at its place in the building (metres of the model)."""
+
+    def __init__(self, g, place):
+        self.group, self.name, self.bad, self.t = g, g["name"], g["status"] != "ok", float(g["t"])
+        self.nodes, self.z = place["nodes"], float(place["origin"][2])
+        (ox, oy), (cx, cy) = place["origin"][:2], place["ex"][:2]
+        at = lambda x, y: (ox + cx * x - cy * y, oy + cy * x + cx * y)                       # noqa: E731
+        from .wall_footing_draw import outline
+        self.rects = [[at(*q) for q in ((a, b), (c, b), (c, d), (a, d))] for a, b, c, d in g["rects"]]
+        self.edges = [(at(*e[:2]), at(*e[2:])) for e in outline(g["rects"])]
+        self.piles = [at(*p) for p in (g["piles"] or {}).get("layout", [])]
+
+    @property
+    def note(self):
+        u = self.group["util"]
+        return "" if not self.bad else f" {ng_text(u)}" if self.group["status"] == "fail" else " NOT COVERED"
+
+
 class Ctx:
     """Model, grid and marks shared by all views."""
 
@@ -156,6 +175,11 @@ class Ctx:
         for gr in (ds.get("fdn") or {}).get("groups", []):
             for n in gr["nodes"]:
                 self.footing[n] = gr
+        self.wall_mark = {i: (gr["name"], gr["status"] != "ok") for gr in (ds.get("wln") or {}).get("groups", []) for ids in gr["members"] for i in ids}
+        self.strips = [Strip(gr, pl) for gr in (ds.get("wfn") or {}).get("groups", []) if gr["rebar"] for pl in gr["places"]]
+        self.no_strip = [(gr["name"], pl) for gr in (ds.get("wfn") or {}).get("groups", []) if not gr["rebar"] for pl in gr["places"]]
+        self.on_strip = {n: s.group for s in self.strips for n in s.nodes}
+        self.on_walls = set(self.on_strip) | {n for _, pl in self.no_strip for n in pl["nodes"]}
 
     def is_floor(self, m) -> bool:
         return m.type == "beam" and m.horiz and (m.role in FLOOR_ROLES or (not m.role and round(float(m.a[2]), 2) in self.floor_z))
@@ -185,15 +209,24 @@ class Ctx:
         return [f for f in out.values() if f["beams"] or f["mid"] or f["slabs"]]
 
     def walls_at(self, z):
-        out = []
+        """[(ends on plan, thickness, text, True when red)] of the walls cut or ending at the level z."""
+        out: dict = {}
         for w in self.model.get("walls", []):
             C = [self.xyz[c] for c in w["corners"]]
-            if min(c[2] for c in C) - TOL <= z <= max(c[2] for c in C) + TOL:
+            lo, hi = min(c[2] for c in C), max(c[2] for c in C)
+            if lo - TOL <= z <= hi + TOL:
                 p = max(((a, b) for a in C for b in C), key=lambda q: math.hypot(*(q[0] - q[1])[:2]))
                 key = tuple(sorted((tuple(np.round(p[0][:2], 3)), tuple(np.round(p[1][:2], 3)))))
-                if key not in [o[0] for o in out]:
-                    out.append((key, float(w["thickness"])))
-        return out
+                q = out.setdefault(key, {"t": float(w["thickness"]), "up": None, "down": None})
+                q["t"] = max(q["t"], float(w["thickness"]))
+                q["down" if hi <= z + TOL else "up"] = self.wall_mark.get(w["id"], ("WALL", True))
+        res = []
+        for key, q in out.items():
+            up, dn = q["up"], q["down"]
+            name = (up or dn)[0] if not (up and dn) or up[0] == dn[0] else f"{up[0]} UP, {dn[0]} BELOW"
+            lost = any(m and m[0] == "WALL" for m in (up, dn))
+            res.append((key, q["t"], f"{name} {q['t'] * 1000:.0f}" + (" NOT DESIGNED" if lost else ""), any(m and m[1] for m in (up, dn))))
+        return res
 
     def roofs(self) -> list[dict]:
         """Sloping and roof members, one plan per roof (storey), ties at the bottom chords on their own plan."""
@@ -218,6 +251,15 @@ class Ctx:
                            "cols": [m for m in self.members if m.col], "z0": min(zt), "z1": max(zt)})
         return out
 
+    def walls_on(self, ax, p) -> list[tuple]:
+        """[(corners, (mark, red))] of the walls in the plane of a grid line."""
+        out = []
+        for w in self.model.get("walls", []):
+            C = [self.xyz[c] for c in w["corners"]]
+            if all(abs(c[ax] - p) < 0.01 for c in C):
+                out.append((C, self.wall_mark.get(w["id"], ("WALL NOT DESIGNED", True))))
+        return out
+
     def elevations(self) -> list[dict]:
         """Frames on the grid lines; equal frames share one drawing."""
         lines = [(0, n, p) for n, p in self.gx] + [(1, n, p) for n, p in self.gy]
@@ -230,15 +272,18 @@ class Ctx:
         same: OrderedDict = OrderedDict()
         for ax, name, p in lines:
             ms = [m for m in self.members if abs(m.a[ax] - p) < 0.01 and abs(m.b[ax] - p) < 0.01]
-            if len(ms) < 3 and self.flat is None:
+            ws = self.walls_on(ax, p)
+            if len(ms) < 3 and not ws and self.flat is None:
                 continue
             o = 1 - ax
             sig = (ax,) + tuple(sorted((round(float(min(m.a[o], m.b[o])), 2), round(float(max(m.a[o], m.b[o])), 2), round(float(m.a[2] + m.b[2]), 2),
-                                        round(float((m.b[o] - m.a[o]) * (m.b[2] - m.a[2])), 2), m.label) for m in ms))
+                                        round(float((m.b[o] - m.a[o]) * (m.b[2] - m.a[2])), 2), m.label) for m in ms)) + \
+                tuple(sorted((round(min(c[o] for c in C), 2), round(max(c[o] for c in C), 2), round(min(c[2] for c in C), 2), round(max(c[2] for c in C), 2), mk[0]) for C, mk in ws)) + \
+                tuple(sorted({(round(float(self.xyz[n][o]), 2), g["name"]) for m in ms for n in (m.i, m.j) for g in (self.footing.get(n) or self.on_strip.get(n),) if g}))
             if sig in same:
                 same[sig]["names"].append(name)
             else:
-                same[sig] = {"axis": ax, "names": [name], "members": ms}
+                same[sig] = {"axis": ax, "names": [name], "members": ms, "walls": ws, "at": p}
         return list(same.values())
 
 
@@ -474,15 +519,33 @@ class Plan:
         xs, ys = [p[0] for p in pts], [p[1] for p in pts]
         self.lab.block(min(xs), min(ys), max(xs), max(ys))
 
-    def walls(self, ws):
-        for (p, q), t in ws:
+    def walls(self, ws, labels=True):
+        for (p, q), t, text, bad in ws:
             pts = _bar((p[0] * self.k, p[1] * self.k), (q[0] * self.k, q[1] * self.k), t * self.k)
-            self.R.poly(pts, w=0.3, fill="#c9ced6")
+            self.R.poly(pts, w=0.3, fill="#c9ced6", color=RED if bad else INK)
+            if not labels:
+                continue
             mid = (np.array(p) + np.array(q)) / 2 * self.k
             ang = _readable(math.degrees(math.atan2(q[1] - p[1], q[0] - p[0])))
             n = np.array([-math.sin(math.radians(ang)), math.cos(math.radians(ang))]) * (t * self.k / 2 + 0.8)
-            self.lab.put([(*(mid + n), "middle", ang), (*(mid - n - n / np.linalg.norm(n) * 1.7), "middle", ang)],
-                         f"WALL {t * 1000:.0f} NOT DESIGNED", 5.8, True, RED)
+            self.lab.put([(*(mid + n), "middle", ang), (*(mid - n - n / np.linalg.norm(n) * 1.7), "middle", ang)], text, 5.8, True, RED if bad else INK)
+
+    def strip_label(self, q, text, size, color):
+        """Name of a footing under walls beside its longest strip."""
+        r = max(q.rects, key=lambda r: np.linalg.norm(np.subtract(r[1], r[0])) * np.linalg.norm(np.subtract(r[3], r[0])))
+        P = [np.array(self.P(p)) for p in r]
+        c = []
+        for t in (0.25, 0.5, 0.75):
+            for a, b in ((P[0], P[1]), (P[1], P[2]), (P[2], P[3]), (P[3], P[0])):
+                if np.linalg.norm(b - a) < 0.6 * max(np.linalg.norm(P[1] - P[0]), np.linalg.norm(P[2] - P[1])):
+                    continue                                       # not at the short ends
+                d = (b - a) / np.linalg.norm(b - a)
+                n = np.array([d[1], -d[0]])                        # out of the strip
+                ang = _readable(math.degrees(math.atan2(d[1], d[0])))
+                up = np.array([-math.sin(math.radians(ang)), math.cos(math.radians(ang))])
+                off = 1.0 if n @ up > 0 else 1.0 + 0.36 * size * 0.75
+                c.append((*(a + (b - a) * t + n * off), "middle", ang))
+        self.lab.put(c, text, size, True, color)
 
     # ---- slabs
     def slab(self, s, C):
@@ -610,9 +673,17 @@ def foundation_plan(ctx: Ctx, title: str):
 
     def build(scale):
         V = Plan(ctx, scale, title)
+        for q in ctx.strips:
+            for r in q.rects:
+                V.R.poly([V.P(p) for p in r], w=0, fill="#ffffff")
+            for a, b in q.edges:
+                V.R.line(*V.P(a), *V.P(b), w=0.35, color=RED if q.bad else INK)
+            pl = q.group["piles"] or {}
+            for p in q.piles:
+                _pile(V, *V.P(p), pl["size"] * V.k / 2, pl["shape"])
         for s in sup:
             f = s.get("footing")
-            if not f:
+            if not f or s["node"] in ctx.on_walls:
                 continue
             x, y = V.P(ctx.xyz[s["node"]])
             b, h = float(f["B"]) * V.k / 2, float(f["L"]) * V.k / 2
@@ -628,8 +699,19 @@ def foundation_plan(ctx: Ctx, title: str):
             name = g["name"] if g else "FOOTING"
             note = "" if not bad else f" {ng_text(g['util'])}" if g and g["status"] == "fail" else " NOT COVERED"
             V.over.append((x, y, b, h, name + note, color))
+        V.walls([w for z in dict.fromkeys(round(float(ctx.xyz[n][2]), 2) for n in ctx.on_walls) for w in ctx.walls_at(z)], labels=False)
+        for q in ctx.strips:
+            for r in q.rects:
+                P = [V.P(p) for p in r]
+                xs, ys = [p[0] for p in P], [p[1] for p in P]
+                V.lab.block(min(xs), min(ys), max(xs), max(ys))
         V.columns([col_at[s["node"]] for s in sup if s["node"] in col_at], labels=False)
-        bare = [s for s in sup if not s.get("footing") and s["node"] not in col_at]
+        for q in ctx.strips:
+            V.strip_label(q, q.name + q.note, 6.8, RED if q.bad else INK)
+        for name, pl in ctx.no_strip:
+            P = np.mean([V.P(ctx.xyz[n]) for n in pl["nodes"]], axis=0)
+            V.lab.put([(P[0], P[1] + d, "middle", 0) for d in (3, -5, 7, -9)], f"{name} FOOTING NOT DESIGNED", 6.8, True, RED)
+        bare = [s for s in sup if not s.get("footing") and s["node"] not in col_at and s["node"] not in ctx.on_walls]
         for s in bare:
             x, y = V.P(ctx.xyz[s["node"]])
             V.R.poly([(x, y), (x - 1.6, y - 2.6), (x + 1.6, y - 2.6)], w=0.25)
@@ -640,7 +722,7 @@ def foundation_plan(ctx: Ctx, title: str):
             m = col_at.get(s["node"])
             if m:
                 x, y = V.P(m.a)
-                f = s.get("footing")
+                f = s.get("footing") if s["node"] not in ctx.on_walls else None
                 b = float(f["B"]) * V.k / 2 if f else m.width * V.k / 2
                 V.lab.put([(x + b + 1, y + 0.9, "start", 0), (x - b - 1, y + 0.9, "end", 0), (x + b + 1, y - 2.8, "start", 0)], m.label, 6.2, False,
                           RED if m.ng else INK)
@@ -657,6 +739,9 @@ def pile_list(ctx: Ctx) -> list[dict]:
         for x, y in sorted(g["piles"]["layout"], key=lambda q: (-round(q[1], 3), round(q[0], 3))):
             out.append({"no": len(out) + 1, "node": n, "footing": g["name"], "x": float(p[0]) + x, "y": float(p[1]) + y, "size": g["piles"]["size"],
                         "shape": g["piles"].get("shape", "hexagon")})
+    for q in sorted(ctx.strips, key=lambda q: (-max(p[1] for r in q.rects for p in r), min(p[0] for r in q.rects for p in r))):
+        for x, y in sorted(q.piles, key=lambda p: (-round(p[1], 3), round(p[0], 3))):
+            out.append({"no": len(out) + 1, "strip": q, "footing": q.name, "x": float(x), "y": float(y), "size": q.group["piles"]["size"], "shape": q.group["piles"]["shape"]})
     return out
 
 
@@ -666,7 +751,10 @@ def piling_plan(ctx: Ctx, piles: list[dict], title: str):
 
     def build(scale):
         V = Plan(ctx, scale, title)
-        for n in dict.fromkeys(p["node"] for p in piles):
+        for q in ctx.strips:
+            for a, b in q.edges:
+                V.R.line(*V.P(a), *V.P(b), w=0.13, color=GREY, dash=(1.6, 0.8))
+        for n in dict.fromkeys(p["node"] for p in piles if "node" in p):
             x, y = V.P(ctx.xyz[n])
             b, h = float(feet[n]["B"]) * V.k / 2, float(feet[n]["L"]) * V.k / 2
             V.R.rect(x - b, y - h, x + b, y + h, w=0.13, color=GREY, dash=(1.6, 0.8))
@@ -680,10 +768,12 @@ def piling_plan(ctx: Ctx, piles: list[dict], title: str):
             x, y = V.P((p["x"], p["y"]))
             r = p["size"] * V.k / 2 + 0.7
             on = [(x, y + r, "middle", 0), (x, y - r - 1.7, "middle", 0)]
-            V.lab.put([*(on if p["y"] < ctx.xyz[p["node"]][1] - 1e-6 else on[::-1]), (x + r, y - 0.7, "start", 0), (x - r, y - 0.7, "end", 0)], str(p["no"]), 5.4, True)
+            V.lab.put([*(on if "node" in p and p["y"] < ctx.xyz[p["node"]][1] - 1e-6 else on[::-1]), (x + r, y - 0.7, "start", 0), (x - r, y - 0.7, "end", 0)], str(p["no"]), 5.4, True)
         for x, y, b, h, s in V.over:
             V.lab.put([(x + b + 0.8, y + h - 1.5, "start", 0), (x - b - 0.8, y + h - 1.5, "end", 0), (x + b, y + h + 1, "end", 0), (x + b, y - h - 2.4, "end", 0)],
                       s, 5.8, False, GREY)
+        for q in ctx.strips:
+            V.strip_label(q, q.name, 5.8, GREY)
         V.grid()
         return V.R
     return build
@@ -758,6 +848,17 @@ def roof_plan(ctx: Ctx, r: dict, title: str):
     return build
 
 
+def _joined(spans) -> list[tuple]:
+    """Overlapping intervals as one."""
+    out: list = []
+    for a, b in sorted(spans):
+        if out and a <= out[-1][1] + 1e-6:
+            out[-1] = (out[-1][0], max(b, out[-1][1]))
+        else:
+            out.append((a, b))
+    return out
+
+
 def elevation(ctx: Ctx, e: dict, title: str):
     ax, o = e["axis"], 1 - e["axis"]
     grid = ctx.gy if ax == 0 else ctx.gx
@@ -778,7 +879,18 @@ def elevation(ctx: Ctx, e: dict, title: str):
         for m in e["members"]:
             for n in (m.i, m.j):
                 nodes[n] = ctx.xyz[n]
+        for q in ctx.strips:                           # footings under walls: along the frame, or cut by it
+            seen_r = [r for r in q.rects if min(p[ax] for p in r) - 1e-6 <= e["at"] <= max(p[ax] for p in r) + 1e-6]
+            for lo, hi in _joined([(min(p[o] for p in r), max(p[o] for p in r)) for r in seen_r]):
+                R.rect(lo * k, (q.z - q.t) * k, hi * k, q.z * k, w=0.3, color=RED if q.bad else INK, fill="#eef0f3")
+                lab.put([((lo + hi) / 2 * k, (q.z - q.t / 2) * k - 0.8, "middle", 0), ((lo + hi) / 2 * k, (q.z - q.t) * k - 2.8, "middle", 0)], q.name, 6, True, RED if q.bad else INK)
+        for C, mk in e["walls"]:
+            us, vs = [float(c[o]) for c in C], [float(c[2]) for c in C]
+            R.rect(min(us) * k, min(vs) * k, max(us) * k, max(vs) * k, w=0.2, color=RED if mk[1] else INK, fill=NG_FILL if mk[1] else "#e3e6ea")
+            nodes.update({("wall", tuple(c)): c for c in C})
         for n, p in nodes.items():
+            if n in ctx.on_walls:
+                continue
             f = (sup.get(n) or {}).get("footing")
             if f:
                 b, t = float(f["B" if o == 0 else "L"]) * k / 2, float(f["t"]) * k
@@ -827,6 +939,9 @@ def elevation(ctx: Ctx, e: dict, title: str):
                 c += [(*(base + n * (w / 2 + 1.0)), "middle", ang), (*(base - n * (w / 2 + 2.6)), "middle", ang)]
             if lab.put(c, m.label, size, True, RED if m.ng else INK if m.rc else ctx.colors[m.sid], must=m.ng or m.label not in seen):
                 seen.setdefault(m.label, []).append(mid)
+        for C, mk in e["walls"]:
+            u, v = sum(float(c[o]) for c in C) / len(C) * k, sum(float(c[2]) for c in C) / len(C) * k
+            lab.put([(u, v + d, "middle", 0) for d in (-0.8, 2.5, -4.1)], mk[0], 6.2, True, RED if mk[1] else INK)
         # levels on the right, grid and spans below
         x0, y0, x1, y1 = _joint_bounds(R, lab.rec)
         lo, hi = min(p[2] for p in nodes.values()), max(p[2] for p in nodes.values())

@@ -303,7 +303,7 @@ def column_stacks(ctx) -> list[dict]:
                     parts[-1].update(z1=z1, beam=dep)
                 else:
                     parts.append({"m": q, "z0": z0, "z1": z1, "beam": dep})
-            ft = ctx.footing.get(lo[0])
+            ft = ctx.footing.get(lo[0]) or ctx.on_strip.get(lo[0])
             key = tuple((q["m"].label, q["m"].sid, round(q["z0"], 2), round(q["z1"], 2), round(q["beam"], 3)) for q in parts)
             it = out.setdefault((key, (ft or {}).get("name")), {"parts": parts, "at": [], "nodes": [], "footing": ft, "beam_foot": beams.get(lo[0], 0.0)})
             it["at"].append(xy)
