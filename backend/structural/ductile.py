@@ -1130,19 +1130,21 @@ class Frame:
                 bj = min(bb + hj, bb + 2 * x, bc)
                 Aj = hj * bj * 1e4
                 M = {sg: self.Mpr[q["name"]] for sg, q in bt.items()}
+                web = {sg: 2 * n * BARS[nm][1] for sg, q in bt.items() if q["rebar"].get("side") for n, nm in [split_set(q["rebar"]["side"])]}       # torsion bars on both sides yield too
                 best = None
                 for s1, s2 in ((1, -1), (-1, 1)):                                                                   # hogging on side s1, sagging on side s2
                     T1 = bt[s1]["rebar"]["top_As_cm2"] * fs if s1 in bt else 0.0
                     T2 = bt[s2]["rebar"]["bottom_As_cm2"] * fs if s2 in bt else 0.0
+                    Ts = max(web.get(s1, 0.0), web.get(s2, 0.0)) * fs                                                  # above or below the side bars of the other beam
                     Mb = (M[s1][1] if s1 in M else 0.0) + (M[s2][0] if s2 in M else 0.0)
                     H = ((J["s"]["z1"] - J["s"]["z0"]) + (J["up"]["z1"] - J["up"]["z0"])) / 2 * 100 if J["up"] else 0.0
                     Vcol = Mb / H if H else 0.0
-                    if best is None or T1 + T2 - Vcol > best["V"]:
-                        best = {"V": T1 + T2 - Vcol, "T1": T1, "T2": T2, "Vcol": Vcol}
+                    if best is None or T1 + T2 + Ts - Vcol > best["V"]:
+                        best = {"V": T1 + T2 + Ts - Vcol, "T1": T1, "T2": T2, "Ts": Ts, "Vcol": Vcol}
                 cap = PHI_J * k * math.sqrt(t["fc"]) * Aj
                 side = "h" if ax == "z" else "b"
                 ch.append(_chk("shear", f"Joint shear along the {side} side of the column", f"แรงเฉือนในข้อต่อ แรงตามด้าน {side} ของเสา", "5.2.10.1, 5.2.10.3" if special else "5.2.7.5", best["V"] / K, cap / K, "kN",
-                               {"T1 top bars (kN)": best["T1"] / K, "T2 bottom bars (kN)": best["T2"] / K, "column shear (kN)": best["Vcol"] / K, "Aj (cm²)": Aj, "effective width (cm)": bj * 100, "coefficient": k,
+                               {"T1 top bars (kN)": best["T1"] / K, "T2 bottom bars (kN)": best["T2"] / K, **({"side bars (kN)": best["Ts"] / K} if best["Ts"] else {}), "column shear (kN)": best["Vcol"] / K, "Aj (cm²)": Aj, "effective width (cm)": bj * 100, "coefficient": k,
                                 "case": case, "fs (ksc)": fs}, where=J["node"]))
                 need = best["V"] / cap
                 if need > 1:
@@ -1218,6 +1220,8 @@ def _notes(lv, opt, frame) -> tuple[list[str], list[str]]:
         add("Inner legs of beam hoops go around main bars. Where a leg meets no main bar at the top or bottom, add a DB12 hanger bar there (practice, not in the bar quantities).",
             "ขาในของเหล็กปลอกคานต้องเกี่ยวเหล็กแกน ตำแหน่งที่ไม่มีเหล็กแกนด้านบนหรือล่างให้เสริมเหล็กยึด DB12 (แนวปฏิบัติ ไม่ได้นับในปริมาณเหล็ก)")
         add("Crossties of columns count for shear and confinement; they have the size and spacing of the hoops.", "เหล็กยึดขวางของเสานำมาคิดกำลังเฉือนและการโอบรัด ใช้ขนาดและระยะเท่าเหล็กปลอก")
+        add("Joint shear: the top, bottom and side bars of the beams at yield, less the shear of the column. Slab bars are not counted there.",
+            "แรงเฉือนในข้อต่อ: เหล็กบน เหล็กล่าง และเหล็กข้างของคานรับแรงถึงจุดคราก หักด้วยแรงเฉือนของเสา ไม่นับเหล็กของพื้น")
     if lv["frame"] == "intermediate":
         add("Shear of beams and columns: the smaller of the shear from the strengths at both ends (5.2.7.2.1) and the shear with the seismic force doubled (5.2.7.2.2), never below the analysis.",
             "แรงเฉือนคานและเสา: ใช้ค่าน้อยระหว่างแรงเฉือนจากกำลังดัดที่ปลาย (ข้อ 5.2.7.2.1) กับแรงเฉือนเมื่อคูณแรงแผ่นดินไหว 2 เท่า (ข้อ 5.2.7.2.2) แต่ไม่น้อยกว่าผลวิเคราะห์")
