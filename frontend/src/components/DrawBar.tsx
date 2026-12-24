@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { baseLevel, dist, dropSketch, joinTouching, planeLines, removeMembers, startMaterial, starter, TOL } from "../lib/draw";
-import type { DrawTool, MemberKind, Plane } from "../lib/draw";
+import type { DrawTool, MemberKind, PanelKind, Plane } from "../lib/draw";
+import { KG, MASONRY, removePanels } from "../lib/panels";
+import type { Kind } from "../lib/units";
 import { freeSectionId, sameSection } from "../lib/select";
 import type { Model, Section } from "../lib/types";
-import { columnTo, KIND_TH, kindOf, lookAt, makeMembers, planeKey, resetDrawing, ROLES, sectionFor, setPlane, setTool, useDraw } from "../drawStore";
+import { byCorners, canDrawOn, caseOf, columnTo, isPanel, KIND_TH, kindOf, lookAt, makeMembers, masonryFor, panelFor, planeKey, resetDrawing, ROLES, sectionFor, setPlane, setTool, useDraw, wallTo } from "../drawStore";
 import { useScene, useStore, useU } from "../store";
 import { openJoints } from "../three/DrawLayer";
 import { SectionEditor } from "./SectionEditor";
@@ -16,6 +18,8 @@ const ICON: Record<string, string> = {
   beam: "M3 9v6M21 9v6M3 10.5h18M3 13.5h18",
   brace: "M5 20L19 4M5 4v16h14",
   truss: "M2 18h20L12 6zM12 6v12M7 12l5 6 5-6",
+  slab: "M2 13l9-6 11 4-9 7zM2 13v3l11 5v-3M13 21l9-7v-3",
+  wall: "M3 5h18v14H3zM3 12h18M9 5v7M15 12v7",
   undo: "M9 7L4 12l5 5M4 12h10a6 6 0 0 1 6 6",
   redo: "M15 7l5 5-5 5M20 12H10a6 6 0 0 0-6 6",
   del: "M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13",
@@ -27,7 +31,7 @@ const Icon = ({ name }: { name: string }) => (
 function ToolButton({ icon, label, title, on, disabled, onClick }: { icon: string; label?: string; title: string; on?: boolean; disabled?: boolean; onClick: () => void }) {
   return (
     <button type="button" title={title} aria-label={title} aria-pressed={on} disabled={disabled} onClick={onClick}
-      className={`flex items-center gap-1 rounded px-2 py-1 text-xs whitespace-nowrap transition-colors disabled:opacity-35 ${on ? "bg-accent text-ink-950 font-semibold" : "text-ink-200 hover:bg-ink-700"}`}>
+      className={`flex items-center gap-1 rounded px-2 max-[1359px]:px-1 py-1 text-xs whitespace-nowrap transition-colors disabled:opacity-35 ${on ? "bg-accent text-ink-950 font-semibold" : "text-ink-200 hover:bg-ink-700"}`}>
       <Icon name={icon} />{label}
     </button>
   );
@@ -47,14 +51,14 @@ const Check = ({ on, onChange, children, title }: { on: boolean; onChange: (v: b
   </label>
 );
 
-/** Number in the display unit; written to the store when the field is left or Enter is pressed. */
-function LengthInput({ value, onChange, label }: { value: number; onChange: (si: number) => void; label: string }) {
+/** Number in the display unit; written to the store when the field is left or Enter is pressed. null = empty field. */
+function NumberInput({ value, onChange, label, kind = "length", digits = 3 }: { value: number | null; onChange: (si: number) => void; label: string; kind?: Kind; digits?: number }) {
   const u = useU();
-  const shown = String(+u.c("length", value).toFixed(3));
+  const shown = value === null ? "" : String(+u.c(kind, value).toFixed(digits));
   const [t, setT] = useState(shown);
   useEffect(() => setT(shown), [shown]);
-  const done = () => { const v = parseFloat(t); if (Number.isFinite(v)) onChange(u.si("length", v)); else setT(shown); };
-  return <input aria-label={label} className="input !w-16 !py-1 num" value={t} onChange={(e) => setT(e.target.value)} onBlur={done} onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }} />;
+  const done = () => { const v = parseFloat(t); if (Number.isFinite(v) && t !== shown) onChange(u.si(kind, v)); setT(shown); };
+  return <input aria-label={label} className="input !w-14 !py-1 num" value={t} onChange={(e) => setT(e.target.value)} onBlur={done} onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }} />;
 }
 
 /* ------------------------------------------------------------------ section and options of the members */
@@ -148,9 +152,60 @@ function MemberOptions({ model, kind }: { model: Model; kind: MemberKind }) {
   );
 }
 
+/* ------------------------------------------------------------------ material, thickness and loads of slabs and walls */
+function PanelOptions({ model, kind }: { model: Model; kind: PanelKind }) {
+  const d = useDraw(), u = useU();
+  const { t, material, isNew } = panelFor(model, d, kind), brick = kind === "wall" ? masonryFor(d) : null;
+  const own = (p: { t?: number; material?: string }) => d.set({ panel: { ...d.panel, [kind]: { ...d.panel[kind], ...p } } });
+  const concrete = Object.keys(model.materials).filter((k) => model.materials[k].kind === "concrete");
+  const plan = kind === "wall" && d.plane.kind === "level" ? d.plane.at : null, to = plan !== null ? wallTo(model, plan, d) : null;
+  const names = concrete.map((k) => <option key={k} value={k}>{kind === "wall" ? "คสล. " : ""}{model.materials[k].name || k}</option>);
+  const load = (key: "sdl" | "live", type: "sdl" | "live", label: string, title: string) => {
+    const c = caseOf(model, type);
+    return c && <Field label={label} title={`${title} (load case ${c}). 0 = none`}><NumberInput label={label} kind="areaLoad" digits={2} value={d.slabLoads[key]} onChange={(v) => d.set({ slabLoads: { ...d.slabLoads, [key]: Math.max(0, v) } })} /></Field>;
+  };
+  return (
+    <>
+      <Field label="วัสดุ" title={kind === "wall" ? "Concrete walls are analysed with shell elements. Masonry is a load on the beam under it" : "Concrete of the slab"}>
+        <select aria-label="วัสดุของแผ่น" className="input !w-auto !py-1 max-w-[250px]" value={brick ? `m:${brick.key}` : material}
+          onChange={(e) => { const v = e.target.value; if (v.startsWith("m:")) d.set({ masonry: v.slice(2) }); else { if (kind === "wall") d.set({ masonry: null }); own({ material: v }); } }}>
+          {kind === "slab" ? names : (
+            <>
+              <optgroup label="คอนกรีตเสริมเหล็ก: ช่วยรับแรง">{names}</optgroup>
+              <optgroup label="ผนังก่อ: เป็นน้ำหนักลงคานอย่างเดียว">{MASONRY.map((x) => <option key={x.key} value={`m:${x.key}`}>{x.label}</option>)}</optgroup>
+            </>
+          )}
+        </select>
+      </Field>
+      {brick ? (
+        <Field label={`หนัก (${u.u("areaLoad")})`} title="Weight per area of wall, plaster included. A usual value to start with: change it to the wall that is used">
+          <NumberInput label="น้ำหนักผนัง" kind="areaLoad" digits={2} value={brick.kg === null ? null : brick.kg * KG} onChange={(v) => { if (v > 0) d.set({ masonryKg: { ...d.masonryKg, [brick.key]: v / KG } }); }} />
+        </Field>
+      ) : (
+        <Field label={`หนา (${u.u("dim")})`} title={isNew ? "A starting thickness, not designed" : "Thickness"}>
+          <NumberInput label="ความหนา" kind="dim" digits={2} value={t} onChange={(v) => { if (v >= 0.03 && v <= 3) own({ t: v }); }} />
+          {isNew && <span>ค่าเริ่มต้น</span>}
+        </Field>
+      )}
+      {kind === "slab" && load("sdl", "sdl", `วัสดุปูผิว (${u.u("areaLoad")})`, "Floor finishes put on the slab")}
+      {kind === "slab" && load("live", "live", `น้ำหนักจร (${u.u("areaLoad")})`, "Live load put on the slab")}
+      {plan !== null && to !== null && (
+        <Field label="ถึงระดับ" title="The wall stands between the plan and this level">
+          <Pick label="ปลายอีกด้านของผนัง" value={String(to)} options={planeLines(model).z.filter((l) => Math.abs(l.pos - plan) > TOL).map((l) => [String(l.pos), `${l.name} ${u.f("length", l.pos, 2)}`])} onChange={(v) => d.set({ other: +v })} />
+        </Field>
+      )}
+      {kind === "wall" && !brick && (
+        <Field label="ฐาน" title="Support along the foot of a wall that stands on the lowest level. No footing is made for it">
+          <Pick label="ฐานรองรับ" value={d.base} options={[["fixed", "ยึดแน่น"], ["pinned", "หมุนได้"], ["none", "ไม่ใส่"]]} onChange={(v) => d.set({ base: v as typeof d.base })} />
+        </Field>
+      )}
+    </>
+  );
+}
+
 /* ------------------------------------------------------------------ working plane */
 function PlanePicker({ model }: { model: Model }) {
-  const { plane } = useDraw(), u = useU();
+  const { plane, tool } = useDraw(), u = useU();
   const g = useMemo(() => planeLines(model), [model]);
   const L = u.u("length"), pos = (v: number) => `${u.f("length", v, 2)} ${L}`;
   const list = plane.kind === "level" ? g.z : plane.kind === "x" ? g.x : plane.kind === "y" ? g.y : [];
@@ -161,12 +216,12 @@ function PlanePicker({ model }: { model: Model }) {
         <select aria-label="ระนาบที่วาด" className="input !w-[168px] !py-1" value={own ? "own" : planeKey(plane)}
           onChange={(e) => { const [k, v] = e.target.value.split(":"); setPlane(k === "free" ? { kind: "free" } : { kind: k as "level" | "x" | "y", at: +v }); }}>
           <optgroup label="แปลน (ระดับพื้น)">{g.z.map((l) => <option key={l.pos} value={`level:${l.pos}`}>แปลน {l.name} {pos(l.pos)}</option>)}</optgroup>
-          <optgroup label="รูปตั้งตามแนว A, B, C">{g.y.map((l) => <option key={l.pos} value={`y:${l.pos}`}>แนว {l.name || "y"} (y = {pos(l.pos)})</option>)}</optgroup>
-          <optgroup label="รูปตั้งตามแนว 1, 2, 3">{g.x.map((l) => <option key={l.pos} value={`x:${l.pos}`}>แนว {l.name || "x"} (x = {pos(l.pos)})</option>)}</optgroup>
-          <option value="free">3 มิติ (จับจุดต่อที่มีอยู่)</option>
+          {tool !== "slab" && <optgroup label="รูปตั้งตามแนว A, B, C">{g.y.map((l) => <option key={l.pos} value={`y:${l.pos}`}>แนว {l.name || "y"} (y = {pos(l.pos)})</option>)}</optgroup>}
+          {tool !== "slab" && <optgroup label="รูปตั้งตามแนว 1, 2, 3">{g.x.map((l) => <option key={l.pos} value={`x:${l.pos}`}>แนว {l.name || "x"} (x = {pos(l.pos)})</option>)}</optgroup>}
+          {canDrawOn(tool, { kind: "free" }) && <option value="free">3 มิติ (จับจุดต่อที่มีอยู่)</option>}
           {own && <option value="own">{plane.kind === "level" ? "แปลน z" : `รูปตั้ง ${plane.kind}`} = {pos((plane as { at: number }).at)}</option>}
         </select>
-        {plane.kind !== "free" && <LengthInput label="ตำแหน่งของระนาบ" value={plane.at} onChange={(at) => { if (Math.abs(at - plane.at) > 1e-6) setPlane({ kind: plane.kind, at }); }} />}
+        {plane.kind !== "free" && <NumberInput label="ตำแหน่งของระนาบ" value={plane.at} onChange={(at) => { if (Math.abs(at - plane.at) > 1e-6) setPlane({ kind: plane.kind, at }); }} />}
       </Field>
       <button type="button" className="btn !px-2" title="Turn the camera straight to the working plane" onClick={() => lookAt(plane)}>มองตรง</button>
     </>
@@ -237,6 +292,8 @@ function Status({ model, joints }: { model: Model; joints: ReturnType<typeof ope
   const hint = edgeOn ? "มองระนาบนี้จากด้านข้างอยู่ กด “มองตรง” ก่อนวาด"
     : tool === "column" && plane.kind === "level" ? "คลิกตำแหน่งเสาบนแปลน"
     : plane.kind === "free" ? "คลิกจุดต่อหรือชิ้นส่วนเดิม แล้วคลิกอีกจุด"
+    : byCorners(tool, plane) ? (start ? "คลิกมุมตรงข้าม หรือพิมพ์ขนาด เช่น 4x3 แล้วกด Enter" : "ลากจากมุมหนึ่งไปอีกมุม หรือคลิกทีละมุม")
+    : tool === "wall" ? (start ? "คลิกปลายผนัง หรือพิมพ์ความยาวแล้วกด Enter · Esc จบ" : "ลากเส้นแนวผนังบนแปลน")
     : start ? "คลิกจุดถัดไป หรือพิมพ์ความยาวแล้วกด Enter · Esc จบเส้น" : "คลิกจุดเริ่ม หรือกดค้างแล้วลาก";
   const at = hover && `x ${u.f("length", hover.p[0], 2)}  y ${u.f("length", hover.p[1], 2)}  z ${u.f("length", hover.p[2], 2)}`;
   return (
@@ -253,6 +310,7 @@ function Status({ model, joints }: { model: Model; joints: ReturnType<typeof ope
 const TOOLS: [DrawTool, string, string][] = [
   ["sketch", "เส้นร่าง", "Sketch: draw lines first, choose the material later"],
   ["column", "เสา", "Draw columns"], ["beam", "คาน", "Draw beams"], ["brace", "ค้ำยัน", "Draw braces (axial force only)"], ["truss", "โครงถัก", "Draw truss members (axial force only)"],
+  ["slab", "พื้น", "Draw slabs: drag a rectangle"], ["wall", "ผนัง", "Draw walls: a line in a floor plan, a rectangle in an elevation"],
 ];
 
 export function DrawBar({ model }: { model: Model }) {
@@ -268,7 +326,8 @@ export function DrawBar({ model }: { model: Model }) {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
   const chosen = new Set([...(s.selection?.kind === "element" ? [s.selection.id] : []), ...s.multi].filter((x) => model.elements.some((e) => e.id === x)));
-  const remove = () => { s.editModel((m) => removeMembers(m, chosen)); s.set({ selection: null, multi: [] }); };
+  const panel = (s.selection?.kind === "slab" || s.selection?.kind === "wall") && [...model.slabs, ...(model.walls ?? [])].some((p) => p.id === s.selection!.id) ? s.selection.id : null;
+  const remove = () => { s.editModel((m) => { if (panel) removePanels(m, [panel]); else removeMembers(m, chosen); }); s.set({ selection: null, multi: [] }); };
   const sketches = model.sketch?.length ?? 0;
   const joints = openJoints(model);
   return (
@@ -284,15 +343,15 @@ export function DrawBar({ model }: { model: Model }) {
           <span className="mx-0.5 h-5 w-px bg-ink-700" />
           <ToolButton icon="undo" title="Undo (Ctrl+Z)" disabled={!s.history.length} onClick={() => { d.set({ start: null, msg: null }); s.undo(); }} />
           <ToolButton icon="redo" title="Redo (Ctrl+Y)" disabled={!s.future.length} onClick={() => { d.set({ start: null, msg: null }); s.redo(); }} />
-          <ToolButton icon="del" label={chosen.size ? `ลบ ${chosen.size}` : undefined} title="Delete the selected members (Del)" disabled={!chosen.size} onClick={remove} />
-          {tool && <span className="ml-auto pl-2 pr-1.5 text-[11px] text-ink-400 whitespace-nowrap max-[1439px]:hidden" title="Middle mouse button, or Alt + drag: rotate. Right button: pan. Wheel: zoom. Shift: straight lines on/off">ปุ่มกลาง/Alt หมุน · ขวา เลื่อน · ล้อ ซูม</span>}
+          <ToolButton icon="del" label={panel ? `ลบ ${panel}` : chosen.size ? `ลบ ${chosen.size}` : undefined} title="Delete what is selected (Del)" disabled={!panel && !chosen.size} onClick={remove} />
+          {tool && <span className="ml-auto pl-2 pr-1.5 text-[11px] text-ink-400 whitespace-nowrap max-[1599px]:hidden" title="Middle mouse button, or Alt + drag: rotate. Right button: pan. Wheel: zoom. Shift: straight lines on/off">ปุ่มกลาง/Alt หมุน · ขวา เลื่อน · ล้อ ซูม</span>}
         </div>
         {tool && (
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-ink-700 px-2 py-1.5">
             <PlanePicker model={model} />
             <StepPicker />
-            {!(tool === "column" && d.plane.kind === "level") && d.plane.kind !== "free" && <Check on={!!d.ortho[tool]} onChange={(v) => d.set({ ortho: { ...d.ortho, [tool]: v } })} title="Lines run along the two directions of the plane; hold Shift for the opposite">เส้นตรงแนวแกน</Check>}
-            {tool !== "sketch" && <MemberOptions model={model} kind={kindOf(d)} />}
+            {!(tool === "column" && d.plane.kind === "level") && d.plane.kind !== "free" && !isPanel(tool) && <Check on={!!d.ortho[tool]} onChange={(v) => d.set({ ortho: { ...d.ortho, [tool]: v } })} title="Lines run along the two directions of the plane; hold Shift for the opposite">เส้นตรงแนวแกน</Check>}
+            {isPanel(tool) ? <PanelOptions model={model} kind={tool} /> : tool !== "sketch" && <MemberOptions model={model} kind={kindOf(d)} />}
           </div>
         )}
         {!tool && !!sketches && <div className="flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-ink-700 px-2 py-1.5"><ConvertRow model={model} /></div>}

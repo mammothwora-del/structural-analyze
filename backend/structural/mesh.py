@@ -13,7 +13,9 @@
   sub-elements;
 * a member that runs under a panel (not along its edges) gets its own mesh line,
   and so does every member joint on a panel, so a beam added under an existing
-  slab carries that slab without the slab having to be divided by hand;
+  slab carries that slab without the slab having to be divided by hand. The same
+  goes for a panel that meets another one inside it (a wall under the middle of a
+  slab, a T of two walls), and for a column or beam that passes through a panel;
 * area loads on slabs become shell pressure loads (slab self-weight comes from
   the shell's thickness and density in self-weight cases);
 * wall base nodes get the wall's base support.
@@ -98,8 +100,9 @@ def _subdivide(breaks, h, graded=False):
 
 
 def _member_lines(panels, elements, xyz, breaks):
-    """Add mesh lines for the frame inside the axis-aligned panels: one through every member joint on a panel and one
-    along every member that lies in the plane of a panel parallel to its sides.
+    """Add mesh lines for the frame inside the axis-aligned panels: one through every member joint on a panel, one along
+    every member that lies in the plane of a panel parallel to its sides, and one through every column or beam that
+    passes through a panel.
 
     Without them a joint can fall between two mesh lines: the panel would pass over the member without touching it, or
     a mesh node could land millimetres from the joint and leave a tiny piece of member."""
@@ -108,6 +111,7 @@ def _member_lines(panels, elements, xyz, breaks):
     Pi = np.array([xyz[e["i"]] for e in elements])
     Pj = np.array([xyz[e["j"]] for e in elements])
     ends = np.unique(np.round(np.vstack([Pi, Pj]), 6), axis=0)
+    solid = np.array([not e.get("truss") and e.get("type") in ("column", "beam") for e in elements])
     extra = [set(), set(), set()]
     for p in panels:
         if not p["aa"]:
@@ -123,10 +127,33 @@ def _member_lines(panels, elements, xyz, breaks):
             over = np.minimum(np.maximum(Pi[:, a], Pj[:, a]), hi[a]) - np.maximum(np.minimum(Pi[:, a], Pj[:, a]), lo[a])
             for k in np.where(along & (over > 1e-3))[0]:
                 extra[b].add(round(float(Pi[k, b]), 6))
+        # columns and beams that pass through the panel without a joint: braces and truss members go through a hole
+        di, dj = Pi[:, n] - p["C"][0, n], Pj[:, n] - p["C"][0, n]
+        for k in np.where(solid & (di * dj < 0) & (np.minimum(np.abs(di), np.abs(dj)) > TOL))[0]:
+            q = Pi[k] + (Pj[k] - Pi[k]) * di[k] / (di[k] - dj[k])
+            if np.all((q >= lo) & (q <= hi)):
+                for a in axes:
+                    extra[a].add(round(float(q[a]), 6))
     for a in range(3):
         for v in sorted(extra[a]):
-            if all(abs(v - w) > 1e-5 for w in breaks[a]):
-                breaks[a].add(v)
+            _add_line(breaks[a], v)
+
+
+def _add_line(lines: set, v: float):
+    if all(abs(v - w) > 1e-5 for w in lines):
+        lines.add(v)
+
+
+def _meeting_lines(panels, breaks):
+    """Add a mesh line where one axis-aligned panel meets another inside it, so that the two share nodes there."""
+    aa = [(p["aa"][0], p["C"].min(axis=0), p["C"].max(axis=0)) for p in panels if p["aa"]]
+    if not aa:
+        return
+    N, lo, hi = np.array([a[0] for a in aa]), np.array([a[1] for a in aa]), np.array([a[2] for a in aa])
+    for n, l, h in aa:
+        for k in np.where((N != n) & np.all((lo <= h + TOL) & (hi >= l - TOL), axis=1))[0]:
+            _add_line(breaks[n], round(float(l[n]), 6))       # the plane of this panel, on panel k
+            _add_line(breaks[N[k]], round(float(lo[k][N[k]]), 6))
 
 
 def build_fe_model(model: dict, slabs_as_shells: bool):
@@ -170,6 +197,7 @@ def build_fe_model(model: dict, slabs_as_shells: bool):
         elif p["oa"]:
             a = p["oa"][1]
             breaks[a].update(round(float(v), 6) for v in p["C"][:, a])
+    _meeting_lines(panels, breaks)
     _member_lines(panels, model["elements"], xyz, breaks)
     lines = [_subdivide(sorted(b), h, graded) if len(b) > 1 else np.array(sorted(b)) for b in breaks]
 
@@ -260,8 +288,10 @@ def build_fe_model(model: dict, slabs_as_shells: bool):
     out["nodes"] = out["nodes"] + [{"id": k, "x": v[0], "y": v[1], "z": v[2], "mesh": True} for k, v in new_nodes.items()]
 
     # ---- split frame members at mesh nodes lying on them
-    M = np.array(list(new_nodes.values())) if new_nodes else np.zeros((0, 3))
-    mids = list(new_nodes.keys())
+    # (also at the corners of panels that are not a joint of the member)
+    on_shell = {n for p in panels for row in p["grid_ids"] for n in row}
+    mids = list(new_nodes.keys()) + [n for n in xyz if n in on_shell]
+    M = np.array([all_xyz[n] for n in mids]) if mids else np.zeros((0, 3))
     new_elements, split = [], {}
     for e in model["elements"]:
         xi, xj = xyz[e["i"]], xyz[e["j"]]
@@ -332,6 +362,7 @@ def build_fe_model(model: dict, slabs_as_shells: bool):
 
     # ---- wall base supports
     supported = {s["node"] for s in out.get("supports", [])}
+    wall_base = {}
     for p in panels:
         bs = p.get("base_support")
         if p["kind"] != "wall" or not bs:
@@ -342,6 +373,7 @@ def build_fe_model(model: dict, slabs_as_shells: bool):
                 if abs(all_xyz[nid][2] - zmin) < TOL and nid not in supported:
                     out.setdefault("supports", []).append({"node": nid, "type": bs, "wall": p["id"]})
                     supported.add(nid)
+                    wall_base.setdefault(p["id"], []).append(nid)
 
     # axes of each group (from the first element, for the legend / interpretation)
     from .shell import shell_frame
@@ -353,7 +385,7 @@ def build_fe_model(model: dict, slabs_as_shells: bool):
         g.pop("shells")
 
     meta = {"split": split, "groups": groups, "mesh_nodes": new_nodes, "mesh_size": h, "mesh_grading": graded,
-            "original_nodes": set(xyz.keys()), "shell_group": {s["id"]: s["group"] for s in shells},
+            "original_nodes": set(xyz.keys()), "wall_base": wall_base, "shell_group": {s["id"]: s["group"] for s in shells},
             "shell_nodes": {s["id"]: s["nodes"] for s in shells}}
     return out, meta, warnings
 

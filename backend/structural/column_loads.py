@@ -22,6 +22,26 @@ from .steel_design import design_combinations
 router = APIRouter()
 
 
+def wall_base_loads(model: dict, res: dict) -> list[dict]:
+    """Service force that each wall brings to the ground along its base, between the supports of the model (kN, downwards +).
+
+    No footing of the model takes it. The ends of a wall that stand on a column support are in the load of that support."""
+    types = {c["id"]: c.get("type") or ("dead" if c.get("self_weight") else "other") for c in model["load_cases"]}
+    xyz = {n["id"]: (n["x"], n["y"], n["z"]) for n in model["nodes"]}
+    walls = {w["id"]: w for w in model.get("walls") or []}
+    out = []
+    for wid, nodes in ((res.get("mesh") or {}).get("wall_base") or {}).items():
+        total = lambda ts: sum(res["cases"][c]["reactions"].get(n, (0, 0, 0.0))[2]                  # noqa: E731
+                               for c, t in types.items() if t in ts and c in res["cases"] for n in nodes)
+        C = [xyz[n] for n in walls[wid]["corners"]]
+        z0 = min(c[2] for c in C)
+        foot = [c for c in C if c[2] < z0 + 1e-6]
+        D, L = float(total(("dead", "sdl"))), float(total(("live", "roof_live")))
+        length = max(math.dist(p, q) for p in foot for q in foot)
+        out.append({"id": wid, "label": walls[wid].get("label") or wid, "length": length, "D": D, "L": L, "DL": D + L, "per_m": (D + L) / length})
+    return out
+
+
 def column_loads(model: dict, options: dict | None = None) -> dict:
     opt = {"pile_safe_load": None, "footing_percent": 0.0, "min_piles": 1, **{k: v for k, v in (options or {}).items() if v not in (None, "")}}
     safe = float(opt["pile_safe_load"]) if opt["pile_safe_load"] else None
@@ -78,7 +98,12 @@ def column_loads(model: dict, options: dict | None = None) -> dict:
     if safe:
         notes.append(f"Piles: (D + L) × (1 + {pct:g} %) / {safe:.0f} kN safe load, rounded up. The safe load is your input. Pile spacing, moments on the group, wind and "
                      "seismic are not in this count: check them in the footing design.")
-    return {"rows": rows, "totals": {**tot, "piles": sum(r["piles"] or 0 for r in rows) if safe else None}, "options": opt, "notes": notes,
+    walls = wall_base_loads(model, res)
+    if walls:
+        notes.append(f"Walls on the ground: {len(walls)} wall(s) bring D + L = {sum(w['DL'] for w in walls):.0f} kN to the ground between the supports. It is NOT in "
+                     "the rows of the supports and the program designs no footing for it: see the list of walls. How the load is shared between a wall and the columns at its ends is that of a "
+                     "base that does not settle: design the footing of the wall together with those columns.")
+    return {"rows": rows, "walls": walls, "totals": {**tot, "piles": sum(r["piles"] or 0 for r in rows) if safe else None}, "options": opt, "notes": notes,
             "has": {"W": bool(lateral["W"]), "E": bool(lateral["E"])}}
 
 
@@ -132,8 +157,21 @@ def column_loads_xlsx(model: dict, options: dict | None = None) -> bytes:
              "W, E = ค่ามากสุดของแต่ละกรณีเดี่ยว (แผ่นดินไหวคิดทั้งสองทิศ ±) ไม่คูณตัวคูณ (กรณีลม มยผ. 1311-50 เป็นระดับกำลัง)",
              "Nu, Hu, Mu = ค่าครอบคลุมจากสมการรวมน้ำหนักประลัย ค่าสูงสุดของแต่ละตัวอาจไม่ได้เกิดพร้อมกัน",
              "จำนวนเข็มคิดจากแรงดิ่ง D+L เท่านั้น ช่องสีเหลืองเป็นค่าที่ผู้ใช้กำหนด ยังไม่รวมโมเมนต์ ลม แผ่นดินไหว และระยะห่างเข็ม"]
+    if q["walls"]:
+        notes.append("แรงใต้ผนังด้านล่างไม่รวมอยู่ในตารางฐานรากข้างบน และโปรแกรมยังไม่ออกแบบฐานรากใต้ผนัง ปลายผนังที่ตั้งบนฐานเสานับอยู่ในฐานเสานั้นแล้ว")
+        notes.append("สัดส่วนแรงระหว่างผนังกับเสาที่ปลายผนังคิดจากฐานที่ไม่ทรุด ให้ออกแบบฐานรากใต้ผนังร่วมกับเสาปลายผนัง")
     for i, n in enumerate(notes):
         ws.cell(last + 3 + i, 1, n)
+    if q["walls"]:
+        k = last + 4 + len(notes)
+        for c, t in enumerate(("ผนังที่ลงดิน", "ยาว (ม.)", "D (กก.)", "L (กก.)", "D+L (กก.)", "D+L (กก./ม.)"), 1):
+            cell = ws.cell(k, c, t)
+            cell.font, cell.fill, cell.alignment = bold, fill, Alignment(wrap_text=True, horizontal="center", vertical="center")
+        for r, w in enumerate(q["walls"], k + 1):
+            for c, v in enumerate((w["id"], round(w["length"], 3), round(w["D"] * KG), round(w["L"] * KG), f"=C{r}+D{r}", f"=E{r}/B{r}"), 1):
+                ws.cell(r, c, v)
+                if c > 2:
+                    ws.cell(r, c).number_format = "#,##0"
     for c in range(1, pc + 1):
         ws.column_dimensions[get_column_letter(c)].width = 13
     ws.row_dimensions[r0].height = 34

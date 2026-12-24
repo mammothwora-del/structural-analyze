@@ -62,6 +62,19 @@ export function ColumnLoadsDialog({ onDone }: { onDone: () => void }) {
           </table>
         </div>
       )}
+      {!!res?.walls.length && (
+        <>
+          <Head tag="CALCULATED">Under the walls, not in the table above and without a footing (แรงใต้ผนัง)</Head>
+          <div className="max-h-[24vh] overflow-auto border border-ink-800 rounded">
+            <table className="w-full">
+              <thead className="text-ink-400 text-right sticky top-0 bg-ink-900"><tr><th className="text-left px-2 py-1 font-medium">Wall</th>{[`Length (${u.u("length")})`, `D (${F})`, `L (${F})`, `D+L (${F})`, `D+L (${u.u("lineLoad")})`].map((h) => <th key={h} className="px-2 font-medium">{h}</th>)}</tr></thead>
+              <tbody>{res.walls.map((w) => (
+                <tr key={w.id} className="border-t border-ink-800"><td className="px-2 text-ink-200">{w.id}</td>{[u.f("length", w.length, 2), n(w.D), n(w.L), n(w.DL), u.f("lineLoad", w.per_m)].map((v, k) => <td key={k} className="num text-right px-2 text-ink-300">{v}</td>)}</tr>
+              ))}</tbody>
+            </table>
+          </div>
+        </>
+      )}
       {res && <Notes items={res.notes} />}
       <div className="flex gap-2 mt-3 py-2 sticky -bottom-4 z-10 bg-ink-900">
         <button className="btn flex-1" onClick={onDone}>Close</button>

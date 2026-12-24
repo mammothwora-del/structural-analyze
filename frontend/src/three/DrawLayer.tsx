@@ -5,7 +5,8 @@ import * as THREE from "three";
 import { dist, inPlane, looseEnds, MIN_LENGTH, planeAxes, planeLines, snap, snapIndex, TOL, touching } from "../lib/draw";
 import type { Plane } from "../lib/draw";
 import type { Model, Vec3 } from "../lib/types";
-import { columnTo, finishLine, setTool, useDraw } from "../drawStore";
+import { corners, masonryRects, sides } from "../lib/panels";
+import { byCorners, columnTo, finishLine, isPanel, panelRect, setTool, useDraw } from "../drawStore";
 import { useScene, useStore, useU } from "../store";
 import { U } from "../lib/units";
 import { Label } from "./Overlays";
@@ -95,23 +96,84 @@ function SketchLines({ model }: { model: Model }) {
   );
 }
 
+/** Two triangles per rectangle of four corners. */
+function quads(list: Vec3[][]) {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(list.flatMap((c) => [c[0], c[1], c[2], c[0], c[2], c[3]].flat()), 3));
+  g.computeVertexNormals();
+  return g;
+}
+
+/** Masonry walls drawn by hand: a load on the beam under them. A click selects that beam. */
+export function MasonryWalls({ model, faint }: { model: Model; faint?: boolean }) {
+  const c = useScene();
+  const { hiddenTypes, maxLevel, exploded, set } = useStore();
+  const list = useMemo(() => {
+    const level = new Map(model.elements.map((e) => [e.id, e.level ?? 0]));
+    return masonryRects(model).filter((w) => w.drawn && (maxLevel === null || level.get(w.element)! < maxLevel)).map((w) => ({ element: w.element, c: corners(w.rect).map((p): Vec3 => [p[0], p[1], p[2] + exploded * level.get(w.element)!]) }));
+  }, [model, maxLevel, exploded]);
+  const geo = useMemo(() => quads(list.map((w) => w.c)), [list]);
+  const edges = useMemo(() => list.flatMap((w) => w.c.flatMap((p, k) => [p, w.c[(k + 1) % 4]])), [list]);
+  if (hiddenTypes.masonry || !list.length) return null;
+  return (
+    <group>
+      <mesh geometry={geo} renderOrder={1} onClick={faint ? undefined : (e) => { const w = list[Math.floor((e.faceIndex ?? -2) / 2)]; if (w) { e.stopPropagation(); set({ selection: { kind: "element", id: w.element }, multi: [] }); } }}>
+        <meshStandardMaterial color={c.masonry} transparent opacity={faint ? 0.12 : 0.35} side={THREE.DoubleSide} depthWrite={false} />
+      </mesh>
+      <Line points={edges} segments color={c.masonry} lineWidth={1} transparent opacity={faint ? 0.3 : 0.8} />
+    </group>
+  );
+}
+
+/** The slabs or walls that lie in the working plane, so that what is drawn already can be seen. */
+function PanelsInPlane({ model }: { model: Model }) {
+  const c = useScene();
+  const plane = useDraw((s) => s.plane);
+  const list = useMemo(() => {
+    const P = new Map(model.nodes.map((n) => [n.id, [n.x, n.y, n.z] as Vec3]));
+    return [...model.slabs, ...(model.walls ?? [])].map((p) => p.corners.map((n) => P.get(n)!)).filter((q) => q.length === 4 && q.every((p) => p && inPlane(plane, p)));
+  }, [model, plane]);
+  const geo = useMemo(() => quads(list), [list]);
+  if (plane.kind === "free" || !list.length) return null;
+  return (
+    <group>
+      <mesh geometry={geo} renderOrder={1}><meshBasicMaterial color={plane.kind === "level" ? c.slab : c.wall} transparent opacity={0.3} side={THREE.DoubleSide} depthWrite={false} /></mesh>
+      <Line points={list.flatMap((q) => q.flatMap((p, k) => [p, q[(k + 1) % 4]]))} segments color={plane.kind === "level" ? c.slab : c.wall} lineWidth={1.5} />
+    </group>
+  );
+}
+
 const SHAPE: Record<string, string> = { node: "rounded-sm", grid: "rounded-full", end: "rounded-sm", mid: "rotate-45", cross: "rotate-45", perp: "rounded-sm", member: "rounded-full", line: "rounded-full", step: "rounded-full", free: "rounded-full" };
 
 /** Line being drawn, with its length, and a marker on the point that the cursor has caught. */
 function Preview({ model }: { model: Model }) {
   const c = useScene(), u = useU();
-  const { tool, plane, start, hover, typed, other, role } = useDraw();
+  const { tool, plane, start, hover, typed, other, role, masonry } = useDraw();
+  const rect = useMemo(() => {
+    if (!isPanel(tool) || !start || !hover) return null;
+    const b = typed ? typedCorner(start, hover.p, typed, plane, (v) => u.si("length", v)) ?? hover.p : hover.p;
+    return panelRect(model, { tool, plane, other, masonry }, start, b);
+  }, [model, tool, plane, other, masonry, start, hover, typed, u]);
+  const fill = useMemo(() => (rect ? quads([corners(rect)]) : null), [rect]);
   if (!tool || !hover) return null;
-  const color = tool === "sketch" ? c.sketch : c.type[role[tool]];
+  const color = tool === "sketch" ? c.sketch : tool === "slab" ? c.slab : tool === "wall" ? (masonry ? c.masonry : c.wall) : c.type[role[tool]];
   let a: Vec3 | null = start, b: Vec3 = hover.p;
   if (tool === "column" && plane.kind === "level") {
     const z = columnTo(model, plane.at, other);
     if (z !== null) { a = [b[0], b[1], z]; }
   } else if (start && typed) b = typedEnd(start, hover.p, u.si("length", parseFloat(typed))) ?? b;
   const strong = hover.kind !== "step" && hover.kind !== "free";
+  const box = byCorners(tool, plane);
   return (
     <group>
-      {a && dist(a, b) > MIN_LENGTH && (
+      {rect && fill && <mesh geometry={fill} renderOrder={4}><meshBasicMaterial color={color} transparent opacity={0.35} side={THREE.DoubleSide} depthTest={false} /></mesh>}
+      {box && rect && (
+        <>
+          <Line points={[...corners(rect), corners(rect)[0]]} color={color} lineWidth={3} depthTest={false} renderOrder={5} />
+          <Label p={corners(rect)[0].map((v, k) => (v + corners(rect)[2][k]) / 2) as Vec3} color={c.selected} size={12}>{typed ? `${typed}▏ ↵` : `${u.f("length", sides(rect)[0], 2)} × ${u.w("length", sides(rect)[1], 2)}`}</Label>
+        </>
+      )}
+      {a && !box && dist(a, b) > MIN_LENGTH && (
         <>
           <Line points={[a, b]} color={color} lineWidth={4} depthTest={false} renderOrder={5} />
           {!(tool === "column" && plane.kind === "level") && (
@@ -126,6 +188,15 @@ function Preview({ model }: { model: Model }) {
       </Html>
     </group>
   );
+}
+
+/** Opposite corner from typed sides ("4x3": along the first and second direction of the plane; "4": the first only), towards the cursor. */
+function typedCorner(a: Vec3, to: Vec3, text: string, plane: Plane, si: (v: number) => number): Vec3 | null {
+  if (!byCorners("slab", plane) && !byCorners("wall", plane)) return typedEnd(a, to, si(parseFloat(text)));
+  const v = text.split("x").map((t) => si(parseFloat(t))), out: Vec3 = [...to], ax = planeAxes(plane);
+  if (!(v[0] > 0) || (v.length > 1 && !(v[1] > 0))) return null;
+  v.slice(0, 2).forEach((s, k) => { out[ax[k]] = a[ax[k]] + (to[ax[k]] < a[ax[k]] ? -s : s); });
+  return out;
 }
 
 /** End of a line of a given length towards the cursor. */
@@ -157,7 +228,7 @@ function Pointer({ model }: { model: Model }) {
     const el = gl.domElement;
     const ray = new THREE.Raycaster(), v = new THREE.Vector3();
     const get = useDraw.getState, set = useDraw.setState;
-    const single = tool === "column" && plane.kind === "level";
+    const single = tool === "column" && plane.kind === "level", box = byCorners(tool, plane);
     let down: { x: number; y: number; fresh: boolean } | null = null, right: { x: number; y: number } | null = null, last: PointerEvent | MouseEvent | null = null, shift = false;
 
     const find = (e: PointerEvent | MouseEvent) => {
@@ -177,7 +248,7 @@ function Pointer({ model }: { model: Model }) {
         return v.z > 1 ? null : [(v.x + 1) / 2 * r.width, (1 - v.y) / 2 * r.height];
       };
       const st = get(), straight = !!st.ortho[tool] !== shift;
-      return { hit: snap(ix, raw, cur, screen, { o, d }, single ? null : st.start, { step: st.step, ortho: straight }), edgeOn };
+      return { hit: snap(ix, raw, cur, screen, { o, d }, single || box ? null : st.start, { step: st.step, ortho: straight, strict: tool === "wall" }), edgeOn };
     };
     const track = (e: PointerEvent | MouseEvent) => {
       last = e;
@@ -187,7 +258,7 @@ function Pointer({ model }: { model: Model }) {
     };
     const draw = (a: Vec3, b: Vec3, chain: boolean) => {
       const ok = finishLine(a, b);
-      set({ start: !chain ? null : ok ? b : a, typed: "" });
+      set({ start: !chain ? null : !ok ? a : box ? null : b, typed: "" });
     };
 
     const onDown = (e: PointerEvent) => {
@@ -236,12 +307,13 @@ function Pointer({ model }: { model: Model }) {
       if (e.key === "Shift") { shift = true; if (last) track(last); return; }
       if (e.key === "Escape") { take(); if (st.start) set({ start: null, typed: "" }); else setTool(null); return; }
       if (e.ctrlKey || e.metaKey || !st.start) return;
-      if (/^[0-9.]$/.test(e.key)) { take(); if (e.key !== "." || !st.typed.includes(".")) set({ typed: st.typed + e.key }); }
+      if (/^[0-9.]$/.test(e.key)) { take(); if (e.key !== "." || !st.typed.split("x").pop()!.includes(".")) set({ typed: st.typed + e.key }); }
+      else if (box && /^[xX,*×]$/.test(e.key)) { take(); if (st.typed && !st.typed.includes("x")) set({ typed: `${st.typed}x` }); }
       else if (e.key === "Backspace") { take(); set({ typed: st.typed.slice(0, -1) }); }
       else if (e.key === "Enter") {
         take();
-        const L = U(useStore.getState().units).si("length", parseFloat(st.typed));
-        const b = st.typed && st.hover ? typedEnd(st.start, st.hover.p, L) : null;
+        const u = U(useStore.getState().units);
+        const b = !st.typed || !st.hover ? null : box ? typedCorner(st.start, st.hover.p, st.typed, plane, (v) => u.si("length", v)) : typedEnd(st.start, st.hover.p, u.si("length", parseFloat(st.typed)));
         if (b) draw(st.start, b, true); else set({ start: null, typed: "" });
       }
     };
@@ -282,6 +354,7 @@ export function DrawLayer({ model }: { model: Model }) {
     <group>
       <SketchLines model={model} />
       {tool && plane.kind !== "level" && plane.kind !== "free" && <ElevationGrid model={model} plane={plane as Plane & { kind: "x" | "y" }} />}
+      {tool && <PanelsInPlane model={model} />}
       {tool && <Markers model={model} />}
       <Pointer model={model} />
       <Preview model={model} />

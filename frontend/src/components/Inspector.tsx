@@ -1,10 +1,11 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { combinedResult, factorsFor } from "../lib/combine";
 import { COMP_LABEL, fmt, stressLimit, UNITS } from "../lib/display";
 import { supportPressure } from "../lib/footing";
 import { computeFlows, elementTransfers, trace } from "../lib/loadpath";
 import { surfaceStress } from "../lib/shells";
 import { fits, removeMembers } from "../lib/draw";
+import { dropAreaLoads, removePanels } from "../lib/panels";
 import { KIND_TH, makeMembers } from "../drawStore";
 import type { ForceComp, Load, Model, Results, Stations, Support, Vec3 } from "../lib/types";
 import { useScene, useStore, useU } from "../store";
@@ -38,7 +39,7 @@ export function Inspector() {
       {multi.length > 1 ? <MultiPanel model={model} /> :
         selection?.kind === "element" ? <ElementPanel model={model} results={usable} id={selection.id} /> :
         selection?.kind === "node" ? <NodePanel model={model} results={usable} id={selection.id} /> :
-        selection?.kind === "slab" ? <SlabPanel model={model} results={usable} id={selection.id} /> :
+        selection?.kind === "slab" && model.slabs.some((x) => x.id === selection.id) ? <SlabPanel model={model} results={usable} id={selection.id} /> :
         selection?.kind === "wall" ? <WallPanel model={model} results={usable} id={selection.id} /> :
         <EmptyPanel />}
     </aside>
@@ -51,10 +52,10 @@ function EmptyPanel() {
     <div className="text-ink-400 text-xs leading-relaxed">
       <div className="panel-title mb-2">Properties & Results</div>
       <p>Click a member, node or slab in the 3D view to inspect it. Shift/Ctrl-click to multi-select members (or nodes, to add a member between two nodes).</p>
-      <p className="mt-2">To draw members, pick เสา, คาน, ค้ำยัน or โครงถัก in the toolbar above the 3D view.</p>
+      <p className="mt-2">To draw, pick เสา, คาน, ค้ำยัน, โครงถัก, พื้น or ผนัง in the toolbar above the 3D view.</p>
       <p className="mt-2">To change many members in one go, select them below or with Box select, then change their size in this panel.</p>
       {model && <div className="mt-3 rounded border border-ink-700 bg-ink-950/50 p-2"><QuickSelect model={model} /></div>}
-      <p className="mt-3">Keyboard: <span className="num">1–9</span> switch modes, <span className="num">B</span> box select, <span className="num">Ctrl+A</span> select all members shown, <span className="num">Del</span> deletes the selected member(s), <span className="num">Ctrl+Z</span> undo, <span className="num">F5</span> analyze.</p>
+      <p className="mt-3">Keyboard: <span className="num">1–9</span> switch modes, <span className="num">B</span> box select, <span className="num">Ctrl+A</span> select all members shown, <span className="num">Del</span> deletes what is selected, <span className="num">Ctrl+Z</span> undo, <span className="num">F5</span> analyze.</p>
     </div>
   );
 }
@@ -190,6 +191,7 @@ function ElementPanel({ model, results, id }: { model: Model; results: Results |
         </>}
         <Row k="Supports at ends" v={supports.length ? supports.map((s) => `${s!.node} (${supportLabel(s!)})`).join(", ") : "none"} />
       </Section>
+      <LoadList model={model} member={id} />
       <EndReleases ids={[id]} />
       <SteelDesignSection model={model} id={id} />
       <RcDesignSection model={model} id={id} />
@@ -374,6 +376,60 @@ function NodePanel({ model, results, id }: { model: Model; results: Results | nu
   );
 }
 
+/** The loads put on one member or slab, whatever the case, each with a button to take it away. */
+function LoadList({ model, member, slab }: { model: Model; member?: string; slab?: string }) {
+  const u = useU();
+  const { editModel } = useStore();
+  const mine = model.loads.map((l, k) => ({ l, k })).filter(({ l }) => (member ? l.element === member : l.kind === "area" && (l.slabs ?? [l.slab]).includes(slab)));
+  if (!mine.length) return null;
+  const size = (l: Load) => l.kind === "area" ? u.w("areaLoad", l.q ?? 0) : l.kind === "point" ? u.w("force", l.P ?? 0)
+    : (() => { const w = (l.points ?? []).map((p) => p[1]), lo = Math.min(...w), hi = Math.max(...w); return hi - lo < 1e-9 ? u.w("lineLoad", hi) : `${u.f("lineLoad", lo)} – ${u.w("lineLoad", hi)}`; })();
+  return (
+    <Section title="Loads put on it">
+      <div className="max-h-40 overflow-y-auto">
+        {mine.map(({ l, k }) => (
+          <div key={k} className="flex items-center justify-between gap-2 py-0.5 border-b border-ink-800/80">
+            <span className="text-ink-400 truncate" title={l.label}><span className="num text-ink-300">{l.case}</span> {l.label}</span>
+            <span className="flex items-center gap-1 shrink-0"><span className="num text-ink-200">{size(l)}</span>
+              <button type="button" className="px-1 text-red-300 hover:text-red-200" title="Take this load away" aria-label={`Remove load ${l.label ?? l.case}`}
+                onClick={() => editModel((m) => { if (slab) dropAreaLoads(m, new Set([slab]), k); else m.loads.splice(k, 1); })}>×</button></span>
+          </div>
+        ))}
+      </div>
+    </Section>
+  );
+}
+
+/** Thickness, concrete and deleting of a slab or wall panel, for one panel or for all of its level that are like it. */
+function PanelEdit({ model, kind, id }: { model: Model; kind: "slab" | "wall"; id: string }) {
+  const u = useU();
+  const { editModel, set } = useStore();
+  const list = (m: Model) => (kind === "slab" ? m.slabs : m.walls ?? []);
+  const p = list(model).find((x) => x.id === id)!;
+  const alike = list(model).filter((x) => x.level === p.level && x.thickness === p.thickness && x.material === p.material).map((x) => x.id);
+  const [all, setAll] = useState(false);
+  const shown = String(+u.c("dim", p.thickness).toFixed(2));
+  const [t, setT] = useState(shown);
+  useEffect(() => setT(shown), [shown, id]);
+  const change = (v: { thickness?: number; material?: string; density?: number }) => { const ids = new Set(all ? alike : [id]); editModel((m) => { for (const x of list(m)) if (ids.has(x.id)) Object.assign(x, v); }); };
+  const done = () => { const v = u.si("dim", parseFloat(t)); if (v >= 0.03 && v <= 3 && t !== shown) change({ thickness: v }); else setT(shown); };
+  return (
+    <>
+      <div className="flex justify-between items-center py-0.5 border-b border-ink-800/80"><span className="text-ink-400">Thickness ({u.u("dim")})</span>
+        <input aria-label="Thickness" className="input !w-32 num" value={t} onChange={(e) => setT(e.target.value)} onBlur={done} onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }} /></div>
+      <div className="flex justify-between items-center py-0.5 border-b border-ink-800/80"><span className="text-ink-400">Material</span>
+        <select aria-label="Material" className="input !w-48" value={p.material ?? ""} onChange={(e) => change({ material: e.target.value, density: model.materials[e.target.value].density })}>
+          {!p.material && <option value="">default concrete</option>}
+          {Object.keys(model.materials).filter((k) => model.materials[k].kind === "concrete" || k === p.material).map((k) => <option key={k} value={k}>{model.materials[k].name}</option>)}
+        </select></div>
+      <div className="flex items-center justify-between py-1">
+        {alike.length > 1 ? <label className="flex items-center gap-1 text-[11px] text-ink-300 cursor-pointer"><input type="checkbox" className="accent-sky-400" checked={all} onChange={(e) => setAll(e.target.checked)} />change all {alike.length} like it on this level</label> : <span />}
+        <button className="btn text-red-300" onClick={() => { editModel((m) => removePanels(m, [id])); set({ selection: null }); }}>Delete</button>
+      </div>
+    </>
+  );
+}
+
 function SlabPanel({ model, results, id }: { model: Model; results: Results | null; id: string }) {
   const u = useU();
   const { editModel, loadSel, set } = useStore();
@@ -386,7 +442,7 @@ function SlabPanel({ model, results, id }: { model: Model; results: Results | nu
       <div className="text-lg font-semibold">Slab {id}</div>
       <div className="text-ink-400 text-xs">{s.label}</div>
       <Section title="Properties">
-        <Row k="Thickness" v={u.f("dim", s.thickness, 1)} unit={u.u("dim")} />
+        <PanelEdit model={model} kind="slab" id={id} />
         <div className="flex justify-between py-0.5 border-b border-ink-800/80"><span className="text-ink-400">Span type</span>
           <select className="input !w-32" value={s.span_type ?? "auto"} onChange={(e) => editModel((m) => { m.slabs.find((x) => x.id === id)!.span_type = e.target.value; })}>
             <option value="auto">auto (ratio ≤ 2 → two-way)</option><option value="two-way">two-way</option><option value="one-way">one-way</option>
@@ -401,6 +457,7 @@ function SlabPanel({ model, results, id }: { model: Model; results: Results | nu
         ))}
         <div className="text-[10px] text-ink-400 mt-1">45° yield-line tributary areas (slab analysis = tributary). Slab bending is not analysed in this mode; beam/column results are exact for these transferred loads. Choose "Shell FEM" in the Building tab for a calculated slab.</div>
       </Section>}
+      <LoadList model={model} slab={id} />
       <Section title="Add area load">
         <div className="grid grid-cols-2 gap-1">
           <input className="input" type="number" value={q} onChange={(e) => setQ(+e.target.value)} />
@@ -424,13 +481,29 @@ function WallPanel({ model, results, id }: { model: Model; results: Results | nu
         <span className="tag bg-ink-700 text-ink-200">SHEAR WALL</span>
       </div>
       <Section title="Properties">
-        <Row k="Thickness" v={u.f("dim", w.thickness, 1)} unit={u.u("dim")} />
-        <Row k="Material" v={model.materials[w.material ?? ""]?.name ?? w.material} />
+        <PanelEdit model={model} kind="wall" id={id} />
         <Row k="Corners" v={w.corners.join(", ")} />
         <Row k="Base support" v={w.base_support ?? "on wall/beam below"} />
       </Section>
+      {results && <WallBase results={results} model={model} id={id} />}
       {results && <PanelResults model={model} results={results} id={id} />}
     </div>
+  );
+}
+
+/** Force of a wall on the ground between the supports of the model: what a strip footing under it has to take. */
+function WallBase({ model, results, id }: { model: Model; results: Results; id: string }) {
+  const u = useU();
+  const { loadSel } = useStore();
+  const nodes = results.mesh?.wall_base?.[id], res = combinedResult(model, results, loadSel);
+  if (!nodes?.length || !res) return null;
+  const sum = (k: number) => nodes.reduce((s, n) => s + (res.reactions[n]?.[k] ?? 0), 0);
+  return (
+    <Section title={`Force on the ground (${loadSel})`} tag={<Calc />}>
+      <Row k="Vertical ↓" v={u.f("force", sum(2))} unit={u.u("force")} />
+      <Row k="Horizontal x, y" v={`${u.f("force", sum(0))}, ${u.f("force", sum(1))}`} unit={u.u("force")} />
+      <div className="text-[10px] text-amber-300 mt-1 leading-snug">No footing is in the model for this force, and the program designs none. The ends of the wall that stand on a column support are in the reaction of that support.</div>
+    </Section>
   );
 }
 

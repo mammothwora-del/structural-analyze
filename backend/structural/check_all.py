@@ -101,8 +101,13 @@ def check_all(model: dict, steel_code: str | None = None, rc_options: dict | Non
         except (ValueError, KeyError) as exc:
             errors.append(f"Connections and piles: {exc}")
     if model.get("walls"):
+        from .column_loads import wall_base_loads
         rows.append(_row("walls", "walls", [(w.get("id") or "wall", None, "not_covered", "RC walls have no design here (no reinforcement): design them separately", None)
                                             for w in model["walls"]], "warnings", "RC walls"))
+        base = wall_base_loads(model, res)
+        if base:
+            rows.append(_row("wall_base", "walls", [(w["id"], None, "not_covered", f"no footing under the walls: they bring up to {max(b['per_m'] for b in base):.0f} kN/m (D + L) "
+                                                     "to the ground, design a strip footing separately", None) for w in base], "warnings", "Footings under walls"))
     try:
         dset = deflection or {}
         d = deflection_checks(model, res, dset.get("limits") or None, dset.get("wind_factor"))

@@ -24,8 +24,10 @@ export interface ColumnLoadRow {
   Emax: number; Emin: number; Eh: number; Umax?: number; Umax_combo?: string; Umin?: number; Umin_combo?: string; Uh?: number; Um?: number;
   service: number; piles: number | null;
 }
+/** what a wall brings to the ground along its base (kN): in no row of the supports */
+export interface WallBaseLoad { id: string; label: string; length: number; D: number; L: number; DL: number; per_m: number }
 export interface ColumnLoads {
-  rows: ColumnLoadRow[]; totals: { D: number; L: number; DL: number; service: number; piles: number | null }; notes: string[]; has: { W: boolean; E: boolean };
+  rows: ColumnLoadRow[]; walls: WallBaseLoad[]; totals: { D: number; L: number; DL: number; service: number; piles: number | null }; notes: string[]; has: { W: boolean; E: boolean };
 }
 export const columnLoads = (model: Model, options: ColumnLoadOptions) => post<ColumnLoads>("/api/column-loads", { model, options });
 export const columnLoadsXlsx = (model: Model, options: ColumnLoadOptions) => postBlob("/api/column-loads/xlsx", { model, options });

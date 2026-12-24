@@ -63,6 +63,9 @@ thick, stair waist 0.20 m, ground beams 0.20 × 0.55 m, beams under stair landin
   beam (tested to 1e-5). A member under a slab that is not parallel to its edges is only joined at its ends: warning
   `beam_not_on_slab`. In tributary mode a slab loads the members on its edges only, so any member inside a panel gets the
   same warning.
+* Panels that meet inside each other share nodes: a mesh line runs through a slab over a wall that ends under it, through a wall
+  where another wall meets it (T), and at every column or beam that passes through a panel (braces and truss members pass
+  through a hole). A member is also joined to a panel corner that lies on it, without being divided in the model.
 * Slabs are modelled in the plane of the beam centrelines (no offset, no T-beam action). Wall base nodes get the
   wall's base support.
 
@@ -196,6 +199,9 @@ segments changed the first three buckling factors and the P-Delta amplification 
 | Steel mass and concrete volume of the members (BOQ) | Calculated (centre-line lengths; table kg/m or area × density) |
 | BOQ allowance and unit prices | **Input** by the user; none assumed |
 | Concrete, formwork and bars of the RC work (BOQ) | Calculated by the rules of `docs/tools/rc-boq.md` (tested against the measured union of the solids); laps, anchorage and waste are **input** in % |
+| Sizes and weights that the drawing toolbar offers first (sections, 120 mm slab, 200 mm wall, footings, masonry kg/m²) | **Assumed** starting values, not designed |
+| Masonry walls | A line load on the beam below; no stiffness or strength is counted (**assumed**) |
+| Force under concrete walls on the ground (Foundation loads table, CHECK ALL) | Calculated; no footing is designed for it, nor reinforcement for the wall |
 | Lip channel members and purlins (AISI S100-16 LRFD) | Calculated; top flange braced by screwed sheeting and sag rods that stop twist are **assumed** (`docs/tools/purlin.md`) |
 | RC cantilever retaining wall | Calculated from the soil values the user types (`docs/tools/retaining-wall.md`) |
 | Overhead crane loads and runway beam | Calculated; impact, lateral and longitudinal percentages are ASCE 7 defaults, editable; fatigue **not** checked (`docs/tools/crane.md`) |
@@ -323,8 +329,40 @@ converted later. Sketch lines are saved with the project but are not analysed (i
   self-weight only: other loads are put on by hand.
 * Joints that lie on a drawn member without being joined to it, and drawn ends that hold on to nothing, are counted in the
   toolbar and ringed in the view.
+* **Slabs and walls**: see the next section.
 * The blank model (`type: "blank"`, `backend/structural/blank.py`) has a grid, levels, load cases, combinations and starting
   sections, and no members.
+
+### Drawing slabs and walls (`frontend/src/lib/panels.ts`)
+A slab is a rectangle on a floor plan. A wall is a rectangle on an elevation, or a line on a floor plan that is given a height
+("ถึงระดับ": concrete walls hang down to the level below as the columns do, masonry stands on the plan). Sides run along the global
+x, y and z axes; the shortest side is 0.10 m. "4x3" + Enter gives the size.
+
+* **Dividing**: a slab becomes one panel between the beams and walls that run right through the rectangle; a beam that stops inside
+  does not divide it (the mesh still joins the two). A concrete wall becomes one panel per storey between the columns and beams
+  in its plane. A building put together in this way gives the results of the same building from the generator (tested).
+* **No panel twice**: where there is a slab or wall already, only the rest of the rectangle is added. A stair hole or door is left
+  open by drawing round it. A rectangle over a panel that is not a rectangle itself is refused.
+* **Slab loads**: self-weight from thickness and density, and the finishes and live load typed in the toolbar (0 at first: the slab
+  then has its own weight only). Sides without a beam or wall under them are counted in the message.
+* A slab on the lowest level is a suspended slab like any other. Slabs on grade are not modelled.
+* **Concrete walls** are shell elements that carry vertical and horizontal load. On the lowest level they stand on a line of supports
+  (fixed, pinned or none). Reinforcement of walls and strip footings are **not designed**: CHECK ALL shows both as not covered. The
+  force under each wall, between the column supports, is listed in the Foundation loads table (`wall_base_loads`); together with
+  the supports it is the whole load of the model (tested). The share of a wall and of the columns at its ends is that of a base
+  that does not settle: a column at the free corner of two walls can even show a small uplift. Design the footing of the wall
+  together with those columns.
+* **Masonry** is a line load w × height in the superimposed dead load case on the first level beam at or below its foot, and
+  nothing else: no stiffness, no strength, no infill effect on sway. The height is the one drawn: beam depth and openings are not
+  taken off. A part without a beam under it is reported and not added; on the lowest level it stands on the ground and loads
+  nothing. The load keeps its rectangle (`load.wall`), so it follows a beam that is divided later and is shown in the view.
+  Wall loads of the house generator count as walls that are there already.
+* Weights of masonry offered at first are starting values to be changed to the wall that is used, plaster included: half-brick 10 cm
+  180 kg/m², full-brick 20 cm plastered 360 kg/m², concrete block 10 cm 150 kg/m² (100-150), 15 cm 180 kg/m² (170-180). Source: a
+  Thai text on building loads, table 1-2 (<https://www.academia.edu/33694563/Loads>); it names no standard. No sourced weight was
+  found for lightweight (AAC) blocks: the user types the one of the maker.
+
+Tests: `frontend/tests/panels.test.ts` (rules), `backend/tests/test_draw_panels.py` (analysis of the drawn panels).
 
 ## House generator (`type: "house"`, `backend/structural/house.py`)
 * `plan`: one bay map per storey, bottom to top. Row j = Y bay j (row 0 between grid A and B), character i = X bay i:
