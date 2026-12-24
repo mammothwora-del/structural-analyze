@@ -6,6 +6,7 @@ included. Views are built once per trial scale, placed by ``pack`` and replayed 
 from __future__ import annotations
 
 import math
+import re
 
 from reportlab.graphics import renderPDF
 from reportlab.lib.colors import HexColor
@@ -33,6 +34,18 @@ def _clean(s) -> str:
     cmap = pdfmetrics.getFont(F).face.charToGlyph
     alt = {"≥": ">=", "≤": "<=", "→": "->", "φ": "phi ", "−": "-", "√": "sqrt"}
     return "".join(ch if ord(ch) in cmap else alt.get(ch, "?") for ch in str(s))
+
+
+def wrap_text(s: str, width: float, size=6.2) -> list[str]:
+    """Lines of at most ``width`` mm, broken at spaces."""
+    out, line = [], ""
+    for w in str(s).split(" "):
+        if line and text_width(f"{line} {w}", size) > width:
+            out.append(line)
+            line = w
+        else:
+            line = f"{line} {w}".strip()
+    return out + [line]
 
 
 class Rec:
@@ -82,6 +95,38 @@ class Rec:
         at = (x1 - 0.8, (y1 + y2) / 2, s, size, "middle", False, 90) if vert else ((x1 + x2) / 2, y1 + 0.8, s, size, "middle", False, 0)
         self.rect(*self.text_box(*at), w=0, fill="#ffffff")
         self.text(*at, color=color)
+
+    def leader(self, x1, y1, x2, y2, s, size=5.8, color=INK, shelf=3.0):
+        """Arrow at (x1, y1), a line to (x2, y2) and a short shelf that carries the text."""
+        right = x2 >= x1
+        xe = x2 + (shelf if right else -shelf)
+        self.poly([(x1, y1), (x2, y2), (xe, y2)], w=0.13, color=color, closed=False)
+        d = math.hypot(x2 - x1, y2 - y1) or 1.0
+        ux, uy = (x2 - x1) / d, (y2 - y1) / d
+        self.poly([(x1, y1), (x1 + 1.5 * ux - 0.4 * uy, y1 + 1.5 * uy + 0.4 * ux), (x1 + 1.5 * ux + 0.4 * uy, y1 + 1.5 * uy - 0.4 * ux)], w=0, fill=color)
+        for k, t in enumerate(s if isinstance(s, list) else [s]):
+            self.text(xe + (0.8 if right else -0.8), y2 - 0.7 - k * 0.45 * size, t, size, "start" if right else "end", color=color)
+
+    def hatch(self, x1, y1, x2, y2, step, color=GREY, w=0.09):
+        """45-degree hatch inside a rectangle."""
+        c = x1 - y2 + step / 2
+        while c < x2 - y1:
+            u1, u2 = max(x1, y1 + c), min(x2, y2 + c)
+            if u2 > u1:
+                self.line(u1, u1 - c, u2, u2 - c, w=w, color=color)
+            c += step
+
+    def put(self, other, dx, dy):
+        """Copy the primitives of another record, moved by (dx, dy)."""
+        for o in other.ops:
+            k = o[0]
+            if k == "line":
+                self.ops.append((k, o[1] + dx, o[2] + dy, o[3] + dx, o[4] + dy, *o[5:]))
+            elif k == "poly":
+                self.ops.append((k, [(a + dx, b + dy) for a, b in o[1]], *o[2:]))
+            else:
+                self.ops.append((k, o[1] + dx, o[2] + dy, *o[3:]))
+        return self
 
     # ---- extent
     @staticmethod
@@ -221,6 +266,65 @@ def table(title: str, cols: list[tuple], rows: list[list], size=6.2, row_h=4.6, 
     return R
 
 
+def matrix(title: str, rows: list[tuple], ncols: int, size=6.2, line_h=3.3, label_w=0.0, min_w=30.0) -> Rec:
+    """Schedule with one column per part: ``rows`` = [(label, [cell, ...])]; a cell is a string, a list of strings, a Rec or a
+    list that mixes them (from the top down). ``ncols`` columns, all as wide as the widest needs."""
+    rows = [(lab if isinstance(lab, list) else [lab], [c if isinstance(c, list) else [c] for c in cells]) for lab, cells in rows]
+
+    def dims(c):
+        w = h = 0.0
+        for it in c:
+            a, b = it.size() if isinstance(it, Rec) else (text_width(_clean(it), size, True), line_h)
+            w, h = max(w, a), h + b + (1.5 if isinstance(it, Rec) else 0.0)
+        return w, h
+    lw = max([label_w] + [text_width(_clean(s), size, True) + 3 for lab, _ in rows for s in lab])
+    cw = max([min_w] + [dims(c)[0] + 4 for _, cells in rows for c in cells])
+    R, y = Rec(), 0.0
+    if title:
+        R.text(0, 1.6, title, 7.6, "start", True)
+    total = lw + cw * ncols
+    for i, (lab, cells) in enumerate(rows):
+        h = max([dims(c)[1] for c in cells] + [len(lab) * line_h]) + 1.8
+        R.rect(0, y - h, lw if i else total, y, w=0, fill="#e8ecf2")
+        for k, s in enumerate(lab):
+            R.text(1.3, y - h / 2 + (len(lab) / 2 - k - 0.5) * line_h - 0.8, s, size, "start", True)
+        for j, c in enumerate(cells):
+            xm, t = lw + cw * (j + 0.5), y - (h - dims(c)[1]) / 2
+            for it in c:
+                if isinstance(it, Rec):
+                    a, b = it.size()
+                    x0, y0, _, _ = it.bounds()
+                    R.put(it, xm - a / 2 - x0, t - b - 0.75 - y0)
+                    t -= b + 1.5
+                else:
+                    R.text(xm, t - line_h + 0.9, it, size, "middle", i == 0, color=RED if "N.G." in it or "NOT " in it else INK)
+                    t -= line_h
+        y -= h
+        R.line(0, y, total, y, w=0.13)
+    for x in [lw + cw * j for j in range(ncols)]:
+        R.line(x, 0, x, y, w=0.13)
+    R.rect(0, y, total, 0, w=0.35)
+    return R
+
+
+def panel(rec, title: str, w: float, h: float, th: str = "") -> Rec:
+    """A framed cell with a heading strip and the drawing (or a list of (rec, x, y) from the top left) in it."""
+    R = Rec()
+    R.rect(0, 0, w, h, w=0.3)
+    R.line(0, h - 6, w, h - 6, w=0.15)
+    R.text(2, h - 4.4, title, 7.2, "start", True)
+    if th:
+        R.text(2 + text_width(title, 7.2, True) + 3, h - 4.4, th, 6.4, "start", color="#444444")
+    if isinstance(rec, list):
+        for r, x, y in rec:
+            _, _, _, y1 = r.bounds()
+            R.put(r, x - r.bounds()[0], h - 6 - y - y1)
+    else:
+        x0, y0, x1, y1 = rec.bounds()
+        R.put(rec, (w - (x1 - x0)) / 2 - x0, (h - 6 - (y1 - y0)) / 2 - y0)
+    return R
+
+
 class Cell:
     """Views that stay together on a sheet, side by side or (``down``) one below the other."""
     title = ""
@@ -305,9 +409,40 @@ def fit_scale(build, w, h, largest=50):
 
 
 class Sheet:
-    def __init__(self, title: str, title_en: str, placed: list[tuple]):
-        self.title, self.title_en, self.placed = title, title_en, placed
+    def __init__(self, title: str, title_en: str, placed: list[tuple], key: str = ""):
+        self.title, self.title_en, self.placed, self.key = title, title_en, placed, key
         self.no = ""
+
+    def recs(self):
+        todo = [r for r, _, _ in self.placed]
+        while todo:
+            r = todo.pop(0)
+            if isinstance(r, Cell):
+                todo = list(r.recs) + todo
+            else:
+                yield r
+
+    def scale(self) -> str:
+        """The scale of the sheet when all its views and drawn schedules share one, else AS SHOWN."""
+        s = {m for r in self.recs() for t in [r.sub if r.title else "", *(o[3] for o in r.ops if o[0] == "text")]
+             for m in re.findall(r"(?:SCALE|SECTIONS) (1:\d+)", t)}
+        return s.pop() if len(s) == 1 else "AS SHOWN"
+
+
+REF = re.compile(r"\{@(\w+)\}")
+
+
+def resolve(sheets: list[Sheet]) -> None:
+    """Sheet numbers for the marks {@key} in the texts: '{@beams}' -> 'S-12' or 'S-12, S-13' or 'S-12 to S-15'; '-' without one."""
+    nos: dict = {}
+    for s in sheets:
+        if s.key:
+            nos.setdefault(s.key, []).append(s.no)
+    names = {k: v[0] if len(v) == 1 else ", ".join(v) if len(v) == 2 else f"{v[0]} to {v[-1]}" for k, v in nos.items()}
+    for s in sheets:
+        for r in s.recs():
+            r.sub = REF.sub(lambda m: names.get(m[1], "-"), r.sub)
+            r.ops = [(*o[:3], REF.sub(lambda m: names.get(m[1], "-"), o[3]), *o[4:]) if o[0] == "text" and "{@" in o[3] else o for o in r.ops]
 
 
 INFO_KEYS = ("office", "owner", "project", "location", "engineer", "license", "drawn", "checked", "approved", "revision")
@@ -402,7 +537,8 @@ def frame(c, sheet: Sheet, k: int, n: int, info: dict, status: tuple[str, str], 
     xa, xb = X[4], X[5]
     label(xa, yt, "ชื่อแผ่น", "SHEET TITLE")
     r = Rec()
-    h1 = r.para(0, 0, xb - xa - 2.4, sheet.title, 8.2, True)
+    size = min(8.2, 8.2 * (xb - xa - 3.0) / max(text_width(t, 8.2, True) for t in sheet.title.split(" ")))       # Thai has no spaces to wrap at
+    h1 = r.para(0, 0, xb - xa - 2.4, sheet.title, size, True)
     r.para(0, -h1, xb - xa - 2.4, sheet.title_en, 6.2)
     bx = r.bounds()
     r.draw(c, xa + 1.2, yt - 3.6 - (bx[3] - bx[1]))
@@ -411,7 +547,7 @@ def frame(c, sheet: Sheet, k: int, n: int, info: dict, status: tuple[str, str], 
     thin((xa + xb) / 2, y0, (xa + xb) / 2, yb)
     label(xa, yb, "มาตราส่วน", "SCALE")
     label((xa + xb) / 2, yb, "วันที่", "DATE")
-    _text(c, xa + 1.2, y0 + 2, "AS SHOWN (A3)", 6.2, "start", True, 0, INK)
+    _text(c, xa + 1.2, y0 + 2, f"{sheet.scale()} (A3)", 6.2, "start", True, 0, INK)
     _text(c, (xa + xb) / 2 + 1.2, y0 + 2, date, 6.2, "start", True, 0, INK)
     # 6. sheet number
     xa, xb = X[5], X[6]

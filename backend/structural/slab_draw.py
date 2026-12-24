@@ -224,7 +224,8 @@ def section(g: dict) -> Fig:
     e1 = _edge(g, ax, 1)
     xr = Dx + (e1["bw"] / 2 + (0.25 if e1["continuous"] else 0.0) if e1 and e1["supported"] else 0.0)
     F.dim(xr, 0, xr, t, f"{t * 1000:.0f}", off=-0.15)
-    F.dim(0, 0, Dx, 0, f"{Dx * 1000:.0f} (C/L)", off=-0.75 if Dx < 2.0 else -0.55)
+    low = max([max(e.get("bh") or 0.0, 2.5 * t) - t for e in (_edge(g, ax, 0), e1) if e and e["supported"]] or [0.0])
+    F.dim(0, 0, Dx, 0, f"{Dx * 1000:.0f} (C/L)", off=-max(0.75 if Dx < 2.0 else 0.55, low + 0.25))    # under the beam names
     F.text(Dx * 0.25, zb, f"COVER {g['cover'] * 10:.0f}", size=5, color=DIM, dy_pt=8)
     return F
 

@@ -135,7 +135,7 @@ def test_title_block_prints_only_what_is_given(cached):
 def test_parts_can_be_left_out(cached):
     off = {k: False for k in D.PARTS}
     txt = pages(D.build_drawings(cached, lang="en", include={**off, "foundation": True}))
-    assert len(txt) == 2 and "FOUNDATION" in txt[1]
+    assert len(txt) == 3 and "FOUNDATION" in txt[1] and "PILING PLAN" in txt[2]
     with pytest.raises(D.DrawingError):
         D.build_drawings(cached, include=off)
 
@@ -177,7 +177,7 @@ def test_truss_pdf_and_unloaded_restraints():
     m = generate({"type": "truss2d"})
     assert sum(bears(s) for s in m["supports"]) == 2 < len(m["supports"])
     txt = pages(D.build_drawings(m, lang="en"))
-    assert len(txt) == 2 and "ELEVATION" in txt[1]
+    assert len(txt) == 3 and "ELEVATION" in txt[1] and "STEEL PIECES" in txt[2]
 
 
 def test_views_stay_inside_the_sheet(ctx):

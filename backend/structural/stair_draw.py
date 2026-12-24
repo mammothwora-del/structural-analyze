@@ -79,7 +79,7 @@ def section(g: dict, variant: str = "up") -> Fig:
         topf = (0.0, zs - ob / cos)                                  # bar line under the step inner corners
         e2 = _intersect(land_b, (1.0, 0.0), topf, dirf)
         F.poly([(x_beam1, land_b[1] + hook), (x_beam1, land_b[1]), e2], w=1.1, color=BAR, closed=False)
-        knee_txt = "BOTTOM BARS CROSSED AT THE KNEE, EACH >= ld PAST THE CROSSING"
+        knee_txt = ["BOTTOM BARS CROSSED AT THE KNEE,", "EACH >= ld PAST THE CROSSING"]
     else:
         a = (x_beam0, pb[1] - tan * (x_beam0 - pb[0]))
         kb = _intersect(pb, dirf, land_b, (1.0, 0.0))
@@ -115,11 +115,12 @@ def section(g: dict, variant: str = "up") -> Fig:
     F.leader(Lr - bw1 / 2 - 0.25, land_b[1], Lr - 0.2, -h1 - (0.75 if up else 0.25), f"{_bs(ds)} (DISTRIBUTION)", size=6,
              color=BAR, dy_pt=7, anchor="middle")
     F.leader(s0 * 0.6, z_in(s0 * 0.6), s0 * 0.6 - 0.3, (zs + 0.55) if up else H + 0.45,
-             f"TOP {_bs(t0)}, {ext + bw0 / 2:.2f} m FROM BEAM C/L", size=6, color=TOP, anchor="middle")
+             f"TOP {_bs(t0)}, {ext + bw0 / 2:.2f} m FROM BEAM C/L", size=6, color=TOP, anchor="end" if up else "middle")
     F.leader((s1 + x_beam1) / 2, -ot, (s1 + x_beam1) / 2, 0.45, f"TOP {_bs(t1)}, {ext + bw1 / 2:.2f} m FROM BEAM C/L", size=6,
              color=TOP, anchor="middle")
     if up:
-        F.leader(s_k + 0.02, -t + 0.03, s_k + 0.12, -t - 0.40, knee_txt, size=5, color=BAR, anchor="start", dy_pt=7)
+        F.leader(s_k + 0.02, -t + 0.03, s_k + 0.12, -t - 0.40, knee_txt[0], size=5, color=BAR, anchor="start", dy_pt=7)
+        F.text(s_k + 0.12, -t - 0.40, knee_txt[1], size=5, color=BAR, anchor="start", dy_pt=13.5)
     else:
         F.leader(s_k - 0.02, -t + 0.03, s_k - 0.35, -t - 0.55, knee_txt, size=5, color=BAR, anchor="end", dy_pt=7)
     zlow = min(zs - h0, -h1) - (0.35 if up else 0.75)

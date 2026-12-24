@@ -58,6 +58,14 @@ def _describe(sec: dict) -> str:
     return s or "section"
 
 
+def mass_per_m(sec: dict, mat: dict) -> tuple[float, str]:
+    """(kg/m, source): the supplier table for an unchanged standard size, else area x density."""
+    cat = _BY_NAME.get(sec.get("catalog") or "")
+    if mat.get("kind") == "steel" and cat and _same_dims(sec, cat) and cat.get("mass"):
+        return float(cat["mass"]), "table" if cat.get("source") == "table" else "nominal"
+    return section_properties(sec).A * float(mat.get("density", 0.0)) / G * 1000.0, "A x density"
+
+
 def quantities(model: dict, options: dict | None = None, have: dict | None = None) -> dict:
     """options: {"allowance": % (0), "currency": "THB", "prices": {family or "steel": price per kg},
     "concrete_price": price per m³, "rc": {options of rc_quantities.py, "enabled": True, "rc_options": {options of
@@ -87,11 +95,7 @@ def quantities(model: dict, options: dict | None = None, have: dict | None = Non
         if g is None:
             sp = section_properties(sec)
             kind = mat.get("kind", "other")
-            cat = _BY_NAME.get(sec.get("catalog") or "")
-            if kind == "steel" and cat and _same_dims(sec, cat) and cat.get("mass"):
-                kgm, src = float(cat["mass"]), "table" if cat.get("source") == "table" else "nominal"
-            else:
-                kgm, src = sp.A * float(mat.get("density", 0.0)) / G * 1000.0, "A x density"
+            kgm, src = mass_per_m(sec, mat)
             g = groups[sid] = {"section": sid, "description": _describe(sec), "family": _family(sec) if kind == "steel" else "Concrete",
                                "material": sec.get("material", ""), "kind": kind, "A": sp.A, "kg_per_m": kgm, "mass_source": src,
                                "n": 0, "length": 0.0, "types": {}}

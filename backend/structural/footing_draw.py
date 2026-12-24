@@ -55,17 +55,19 @@ def plan(g: dict, opt: dict, shape: str = "hexagon") -> Fig:
     # bar labels
     ylab = _positions(rx["n"], L / 2, c)[-1]
     F.leader(B / 4, ylab, B / 2 + 0.06 * B, L / 2 + 0.10 * L,
-             f"{rx['n']}-{rx['bar']} @ {spacing(rx['s'] / 100)} (BOTTOM, ALONG X)", size=6, color=BAR)
+             f"{rx['n']}-{rx['bar']} @ {spacing(rx['s'] / 100)} (BOTTOM, ALONG X)", size=6, color=BAR, dy_pt=-3)
     xlab = _positions(ry["n"], B / 2, c)[0]
-    F.leader(xlab, -L / 4, -B / 2 - 0.06 * B, -L / 2 - 0.12 * L,
-             f"{ry['n']}-{ry['bar']} @ {spacing(ry['s'] / 100)} (BOTTOM, ALONG Y)", size=6, color=BAR, anchor="start")
+    F.leader(xlab, -L / 2 + c, -B / 2 + 0.03 * B, -L / 2 - 0.12 * L,
+             f"{ry['n']}-{ry['bar']} @ {spacing(ry['s'] / 100)} (BOTTOM, ALONG Y)", size=6, color=BAR, anchor="start", dy_pt=6)
     F.dim(-B / 2, -L / 2, B / 2, -L / 2, f"{B * 1000:.0f}", off=-0.22 * max(B, L))
     F.dim(-B / 2, L / 2, -B / 2, -L / 2, f"{L * 1000:.0f}", off=-0.20 * max(B, L))
-    if g.get("piles") and len(g["piles"]["layout"]) > 1:
-        xs = sorted({round(x, 4) for x, _ in g["piles"]["layout"]})
-        if len(xs) > 1:
-            F.dim(xs[0], L / 2, xs[-1], L / 2, f"{(xs[-1] - xs[0]) * 1000:.0f}", off=0.06 * max(B, L))
-    F.text(0, -L / 2, "X", size=6, color=DIM, dy_pt=26)
+    if g.get("piles"):                                 # edge, pile centres, edge: along X on top, along Y on the right
+        xs = [-B / 2, *sorted({round(x, 4) for x, _ in g["piles"]["layout"]}), B / 2]
+        ys = [-L / 2, *sorted({round(y, 4) for _, y in g["piles"]["layout"]}), L / 2]
+        for a, b in zip(xs, xs[1:]):
+            F.dim(a, L / 2, b, L / 2, f"{(b - a) * 1000:.0f}", off=0.06 * max(B, L), size=5.5)
+        for a, b in zip(ys, ys[1:]):
+            F.dim(B / 2, a, B / 2, b, f"{(b - a) * 1000:.0f}", off=-0.17 * max(B, L), size=5.5)
     return F
 
 
@@ -87,7 +89,7 @@ def section(g: dict, opt: dict, shape: str = "hexagon") -> Fig:
             # break line
             F.poly([(x - size / 2 - 0.03, -lean - 0.7), (x - size / 6, -lean - 0.66), (x + size / 6, -lean - 0.74),
                     (x + size / 2 + 0.03, -lean - 0.7)], w=0.4, color=CONC, closed=False)
-        F.text(sorted(x for x, _ in g["piles"]["layout"])[-1] + size / 2 + 0.03, -lean - 0.45,
+        F.text(max(max(x for x, _ in g["piles"]["layout"]) + size / 2, B / 2) + 0.03, -lean - 0.45,
                f"PILE {shape.upper()} {size * 1000:.0f} mm", size=5.5, anchor="start", color=HIDDEN)
     if lean > 0:
         F.rect(-B / 2 - 0.05, -lean, B / 2 + 0.05, 0, w=0.4, color=HIDDEN)
@@ -102,7 +104,7 @@ def section(g: dict, opt: dict, shape: str = "hexagon") -> Fig:
         grout = 0.025
         F.rect(-c1 / 2, t + grout, c1 / 2, t + grout + tp, w=0.6, fill="#dddddd")
         F.rect(-c1 / 4, t + grout + tp, c1 / 4, t + grout + tp + hcol, w=0.6)
-        F.text(c1 / 2 + 0.04, t + grout + tp, "BASE PLATE AND J-BOLTS: SEE CONNECTION DETAIL", size=5.5, anchor="start",
+        F.text(c1 / 2 + 0.04, t + grout + tp, "BASE PLATE, SYMBOL ONLY: SEE THE CONNECTION DESIGN", size=5.5, anchor="start",
                dy_pt=1.5)
     else:
         F.poly([(-c1 / 2, t + hcol), (-c1 / 2, t), (c1 / 2, t), (c1 / 2, t + hcol)], w=0.9, closed=False)
@@ -138,13 +140,13 @@ def section(g: dict, opt: dict, shape: str = "hexagon") -> Fig:
                else "COLUMN BARS DOWN TO THE MAT, 90° BEND (SIZE FROM COLUMN DESIGN)")
         F.leader(c1 / 2 - inset, t + hcol * 0.55, c1 / 2 + 0.12 * B, t + hcol * 0.85, lab, size=5.5, color=BAR)
     # labels and dimensions
-    F.leader(B / 2 - 0.2 * B, zx, B / 2 + 0.05 * B, -0.10 - lean,
+    F.leader(B / 2 - 0.2 * B, zx, B / 2 + 0.07 * B, -0.10 - lean,
              f"{rx['n']}-{rx['bar']} @ {spacing(rx['s'] / 100)}" + (" 90° HOOKS" if rx.get("hook") else ""), size=6, color=BAR)
     F.leader(_positions(ry["n"], B / 2, c)[1] if ry["n"] > 1 else 0.0, zy, -B / 2 - 0.02 * B, t + 0.10,
              f"{ry['n']}-{ry['bar']} @ {spacing(ry['s'] / 100)}", size=6, color=BAR, anchor="end")
     F.dim(B / 2, 0, B / 2, t, f"{t * 1000:.0f}", off=-0.10 * B)
     F.dim(-B / 2, 0, B / 2, 0, f"{B * 1000:.0f}", off=-(lean + 0.08 + (0.75 if g.get("piles") else 0.0)))
-    F.text(-B / 2 + c, zx, f"COVER {g['cover'] * 10:.0f}", size=5, anchor="start", color=DIM, dy_pt=-9)
+    F.text(0.24 * B, zx, f"COVER {g['cover'] * 10:.0f}", size=5, anchor="start", color=DIM, dy_pt=-9)
     return F
 
 

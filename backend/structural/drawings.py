@@ -1,24 +1,25 @@
-"""Structural drawings as one A3 PDF: index and notes, foundation plan, framing plan of every level, roof plans, grid
-elevations and the reinforcement details of the designed parts, each view at a stated standard scale.
+"""Structural drawings as one A3 PDF: index and notes, standard bar details, foundation and piling plans, framing plan of every
+level, roof plans, grid elevations, beam and column schedules with long sections (drawing_rc.py), footing, slab and stair
+details, steel sections, pieces, trusses and entered joints (drawing_steel.py), each view at a stated standard scale.
 
 The model is analysed and designed again for the set, so marks (F1, B-1, SL1, ...) and bars are those of the designs and the
 same as on the typical details page (typical.py). Parts that fail a check or have no design are drawn in red with "N.G." or
-"NOT DESIGNED", listed on the first sheet, and keep the set at PRELIMINARY. Connections, anchorage, laps and bar cut-offs
-are not designed by the program: they are not drawn, and the notes say so.
+"NOT DESIGNED", listed on the first sheet, and keep the set at PRELIMINARY. So do beam bars whose hooks do not fit in the
+column (detailing.py). Bar cut-offs, joint shear, gussets and web welds are not designed: they are not drawn, and the notes
+say so.
 """
 from __future__ import annotations
 
 import datetime as _dt
 import io
 
-from .drawing_sheet import (AREA, INFO_KEYS, INK, MM, RED, Cell, H, Rec, Sheet, W, fit_scale, frame, pack, split_rows, table)
-from .drawing_views import Ctx, elevation, floor_plan, foundation_plan, natural, ng_text, roof_plan, size_text
+from .drawing_sheet import (AREA, INFO_KEYS, INK, MM, RED, SCALES, Cell, H, Rec, Sheet, W, fit_scale, frame, pack, resolve, split_rows, table, wrap_text)
+from .drawing_views import Ctx, elevation, floor_plan, foundation_plan, natural, ng_text, pile_list, piling_plan, roof_plan, size_text
 
 STATUS = {"preliminary": "PRELIMINARY - NOT FOR CONSTRUCTION", "approval": "ISSUED FOR APPROVAL", "construction": "ISSUED FOR CONSTRUCTION"}
-PARTS = ("foundation", "framing", "elevations", "details")
+PARTS = ("foundation", "framing", "elevations", "members", "details", "steel")
 DETAIL = {                           # (part, figure): allowed scales, largest view (mm)
-    "footings": ((20, 25, 30, 40, 50, 75, 100), 132, 95), "columns": ((10, 15, 20, 25, 30, 40, 50), 92, 72),
-    "beams": ((10, 15, 20, 25, 30, 40, 50), 92, 72), "slabs/plan": ((40, 50, 75, 100, 150), 135, 150),
+    "footings": ((20, 25, 30, 40, 50, 75, 100), 132, 95), "slabs/plan": ((40, 50, 75, 100, 150), 135, 150),
     "slabs/section": ((25, 30, 40, 50, 75, 100, 150), 135, 70), "stairs": ((20, 25, 30, 40, 50, 75, 100), 190, 150)}
 
 
@@ -32,7 +33,7 @@ def _design(model, rc_options, steel_code):
     from .steel_design import steel_design
     from .typical import design_all, member_types
     res = analyze(model)
-    ds = design_all(model, rc_options, res)
+    ds = {**design_all(model, rc_options, res), "res": res}
     mats = {**MATERIALS, **model.get("materials", {})}
     steel = None
     if any(mats.get(model["sections"][e["section"]].get("material", ""), {}).get("kind") == "steel" for e in model["elements"]):
@@ -46,6 +47,16 @@ def _design(model, rc_options, steel_code):
         defl = deflection_checks(model, res)
     except (ValueError, KeyError) as exc:
         ds["errors"].append(f"Deflection check: {exc}")
+    if any(g.get("piles") for g in (ds["fdn"] or {}).get("groups", [])):
+        from .foundations import pile_checks
+        ds["piles"] = pile_checks(model, res)
+    from .drawing_steel import entered
+    if any(entered(model).values()):
+        from .connections import connection_checks
+        try:
+            ds["conn"] = connection_checks(model, res)
+        except (ValueError, KeyError) as exc:
+            ds["errors"].append(f"Base plates and joints: {exc}")
     return ds, steel, member_types(model, ds["rc"]) if ds["rc"] else None, defl
 
 
@@ -77,6 +88,18 @@ def open_points(ctx: Ctx, ds: dict, steel: dict | None, defl: dict | None = None
         out.append(f"Deflection of {where} ({i['kind']}): {i['delta'] * 1000:.1f} mm, limit {i['limit']} = {i['allow'] * 1000:.1f} mm")
     if len(late) > 12:
         out.append(f"Deflection: {len(late) - 12} more spans over the limit")
+    if any((g or {}).get("piles") for g in ctx.footing.values()):
+        from .foundations import pile_inputs
+        safe = pile_inputs(ctx.model)[0]["safe_load"]
+        if not safe:
+            out.append("Piles: no safe load entered, the pile loads are NOT CHECKED")
+        fts = (ds.get("piles") or {}).get("footings", []) if safe else []
+        over = sorted((i for i in fts if i["status"] == "fail"), key=lambda i: -i["util"])
+        if over:
+            g = over[0]["governing"]
+            out.append(f"Piles of {len(over)} footings: largest load {g['max']:.0f} kN, allowed {g['allow']:.0f} kN ({ng_text(over[0]['util'])})")
+        if any(i["status"] == "not_checked" for i in fts):
+            out.append("Piles in one row or alone: a column moment is not taken by the piles (NOT CHECKED)")
     if ctx.model.get("walls"):
         out.append(f"{len(ctx.model['walls'])} wall panels: NOT DESIGNED (no reinforcement)")
     return out
@@ -103,11 +126,24 @@ def _notes(ctx, ds, steel, lang) -> list[str]:
         add("Footing sizes, piles and allowable bearing are input values of the model; confirm them with the soil report.",
             "ขนาดฐานราก เสาเข็ม และหน่วยแรงแบกทานเป็นค่าที่ป้อนในโมเดล ต้องยืนยันกับผลสำรวจดิน")
     if steel:
-        add(f"Steel members checked to {steel.get('code_name', '')}. Steel connections, base plates, gussets and welds are not on these drawings.",
-            f"ตรวจชิ้นส่วนเหล็กตาม {steel.get('code_name', '')} แบบชุดนี้ไม่รวมจุดต่อ แผ่นรองเสา แผ่นประกับ และรอยเชื่อม")
+        on = _entered(ctx, ds)
+        add(f"Steel members checked to {steel.get('code_name', '')}. " + ("Base plates and joints at the columns are drawn with the sizes entered in the program. " if any(on.values()) else
+            "Base plates and joints have no sizes in the program (Analyze, Connections): they are not drawn. ") + "Gussets, web welds and splices are not designed.",
+            f"ตรวจชิ้นส่วนเหล็กตาม {steel.get('code_name', '')} " + ("แผ่นรองเสาและจุดต่อที่เสาเขียนตามขนาดที่ป้อนในโปรแกรม " if any(on.values()) else
+            "ยังไม่ได้ป้อนขนาดแผ่นรองเสาและจุดต่อในโปรแกรม (Analyze, Connections) จึงไม่ได้เขียน ") + "ยังไม่ได้ออกแบบแผ่นประกับ รอยเชื่อมเหล็กค้ำยันโครงถัก และรอยต่อความยาว")
     if ds.get("rc") or ds.get("sdn"):
-        out.extend(n[1 if th else 0] for n in NOTES)
+        out.extend(n[1 if th else 0] for k, n in enumerate(NOTES) if k != 2)
+    if ds.get("rc"):
+        add("Beam bars are constant along the span. Development, hook and lap lengths are calculated (ACI 318-95, chapter 12) and the hooks at beam ends are "
+            "compared with the column size. Bar cut-offs, joint shear and seismic hoops are not designed. Lap positions and bar bends are practice (assumed).",
+            "เหล็กคานใช้เท่ากันตลอดช่วง ระยะฝัง ของอ และระยะทาบคำนวณตาม ACI 318-95 บทที่ 12 และเทียบของอที่ปลายคานกับขนาดเสาแล้ว "
+            "ยังไม่ได้ออกแบบการตัดเหล็ก แรงเฉือนในจุดต่อ และเหล็กปลอกต้านแผ่นดินไหว ตำแหน่งทาบและการดัดปลายเหล็กเขียนตามแนวปฏิบัติ (สมมติ)")
     return out
+
+
+def _entered(ctx, ds) -> dict:
+    from .drawing_steel import entered
+    return entered(ctx.model) if ds.get("conn") else {}
 
 
 def _materials(ctx, ds) -> list[list]:
@@ -128,13 +164,33 @@ def _materials(ctx, ds) -> list[list]:
 
 
 def _loads(ctx) -> list[list]:
+    """One row per load case: its loads by label, with the size of area and line loads and the sum of point loads."""
     rows = []
     for lc in ctx.model.get("load_cases", []):
-        qs = sorted({round(abs(float(ld["q"])), 2) for ld in ctx.model.get("loads", []) if ld.get("case") == lc["id"] and ld.get("kind") == "area" and ld.get("q")})
-        txt = ("self weight" + (" + " if qs else "")) if lc.get("self_weight") else ""
-        txt += ("area " + ", ".join(f"{q:g}" for q in qs[:6]) + (" ..." if len(qs) > 6 else "") + " kN/m²") if qs else ""
-        rows.append([lc["id"], str(lc.get("name", "")), txt or "see the model"])
+        by: dict = {}
+        for ld in ctx.model.get("loads", []):
+            if ld.get("case") == lc["id"]:
+                by.setdefault((ld.get("kind"), str(ld.get("label") or "")), []).append(ld)
+        out = ["Self weight"] if lc.get("self_weight") else []
+        for (kind, label), ls in by.items():
+            if kind == "area":
+                q = sorted({round(abs(float(ld.get("q") or 0)), 2) for ld in ls})
+                t = f"{q[0]:g}" + (f" to {q[-1]:g}" if len(q) > 1 else "") + " kN/m²"
+            elif kind == "dist":
+                q = sorted({round(abs(float(v)), 2) for ld in ls for _, v in ld.get("points", [])})
+                t = (f"{q[0]:g}" + (f" to {q[-1]:g}" if len(q) > 1 else "") + " kN/m") if q else ""
+            elif kind == "nodal":
+                f = [sum(float(ld["values"][k]) for ld in ls) for k in range(3)]
+                t = f"{len(ls)} point loads, sum " + ", ".join(f"{a} {v:.1f}" for a, v in zip("XYZ", f) if abs(v) > 0.05) + " kN"
+            else:
+                t = f"{len(ls)} loads on members"
+            out += wrap_text(f"{label}: {t}" if label else t, 78, 6.0)
+        rows.append([[lc["id"]], wrap_text(str(lc.get("name", "")), 34, 6.0), out[:7] + ([f"... {len(out) - 7} more lines in the model"] if len(out) > 7 else []) or ["none"]])
     return rows
+
+
+def _combinations(ctx) -> list[list]:
+    return [[str(c["id"]), " + ".join(f"{float(f):g} {k}" for k, f in c["factors"].items()).replace("+ -", "- ")] for c in ctx.model.get("combinations", [])]
 
 
 def _stack(recs, x, y_top, gap=5.0):
@@ -174,16 +230,58 @@ def _red(R, x, y):
     R.rect(x, y - 1.2, x + 11, y + 1.4, w=0.25, fill="#fbdcdc", color=RED)
 
 
-def _plan_sheet(title, en, build, side, area=AREA):
+def _plan_sheet(title, en, build, side, key="", area=AREA):
     x0, y0, x1, y1 = area
     side = [r for r in side if r]
-    sw = min(max([r.size()[0] for r in side] + [40.0]), 130.0)
+    sw = min(max([r.size()[0] for r in side] + [40.0]), 150.0)
     pw = x1 - x0 - sw - 8
     rec, _ = fit_scale(build, pw, y1 - y0)
     w, h = rec.size()
     placed, _ = _stack(side, x1 - sw, y1)
     placed.append((rec, x0 + (pw - w) / 2, y0 + (y1 - y0 - h) / 2))
-    return Sheet(title, en, placed)
+    return Sheet(title, en, placed, key)
+
+
+def _see(keys: set, rows: list[tuple]) -> Rec | None:
+    """Cross-references; only to sheets that are in the set (see drawing_sheet.resolve)."""
+    rows = [[t, f"{{@{k}}}"] for k, t in rows if k in keys]
+    return table("SEE ALSO  ดูแผ่น", [("What", 34), ("Sheet", 24)], rows) if rows else None
+
+
+def _piece_table(ctx, ms):
+    """Pieces on a roof plan with the true (sloping) lengths."""
+    from .drawing_steel import pieces
+    ids = {m.id for m in ms}
+    rows, red = [], set()
+    for p in pieces(ctx):
+        n = sum(1 for c in p["members"] if ids & set(c))
+        if n:
+            if p["ng"]:
+                red.add(len(rows))
+            rows.append([p["mark"], p["role"], f"{p['L']:,.0f}", str(n)])
+    if not rows:
+        return None
+    n = 40
+    tabs = [table("PIECES ON THIS PLAN" if not k else "(CONT.)", [("Mark", 13), ("Use", 16), ("Length (mm)", 16), ("Pcs", 7)], part, red={i - n * k for i in red if n * k <= i < n * k + n})
+            for k, part in enumerate(split_rows(rows, n)[:2])]
+    return tabs[0] if len(tabs) == 1 else Cell(tabs, gap=3.0)
+
+
+def _pile_tables(ctx, piles, checks=None) -> list[Rec]:
+    """Data of the piles and the coordinate tables."""
+    from .foundations import pile_inputs
+    p, _, _ = pile_inputs(ctx.model)
+    given = (ctx.model.get("connections") or {}).get("piles") or {}
+    f = lambda k, t: t + ("" if k in given else "  (default, not entered)")                            # noqa: E731
+    rows = [["Shape, size", f("size", f"{p['shape']} {p['size'] * 1000:.0f} mm")], ["Length", f("length", f"{p['length']:g} m")],
+            ["Safe load", f"{p['safe_load']:g} kN per pile" if p["safe_load"] else "NOT ENTERED: piles not checked"], ["Number", f"{len(piles)} piles"]]
+    top = max((i["governing"] for i in (checks or {}).get("footings", []) if i["governing"]), key=lambda g: g["ratio"] or g["max"], default=None)
+    if top:
+        rows.append(["Largest load", f"{top['max']:.0f} kN on a pile ({top['combo']}, service load)"])
+    bad = (set() if p["safe_load"] else {2}) | ({4} if top and (top["ratio"] or 0) > 1 + 1e-9 else set())
+    data = table("PILES  เสาเข็ม", [("Item", 18), ("Value (input of the model)", 46)], rows, red=bad)
+    rows = [[str(q["no"]), q["footing"], f"{q['x']:.3f}", f"{q['y']:.3f}"] for q in piles]
+    return [data] + [table("PILE POSITIONS (m)" + (" (CONT.)" if k else ""), [("No.", 8), ("Footing", 11), ("X", 13), ("Y", 13)], part) for k, part in enumerate(split_rows(rows, 40))]
 
 
 def _member_table(ms, title="MEMBERS ON THIS PLAN"):
@@ -263,7 +361,7 @@ def _details(cat) -> tuple[list[Rec], list[Rec]]:
 
 
 def _detail_sheets(cats) -> list[tuple]:
-    """[(Thai title, English title, placed)]: footings, columns and beams share sheets, and so do slabs and stairs."""
+    """[(Thai title, English title, placed, key)]: footings apart, slabs and stairs share sheets."""
     sets: dict = {}
     for c in cats:
         sets.setdefault(c["key"] in ("slabs", "stairs"), []).append(c)
@@ -275,11 +373,11 @@ def _detail_sheets(cats) -> list[tuple]:
             owner.update({id(r): c for r in tabs + recs})
             items += tabs + recs
         out += [([c for c in cs if any(owner[id(r)] is c for r, _, _ in p)], p) for p in pack(items)]
-    names = [("แบบขยายเหล็กเสริม" + " ".join(c["title_th"] for c in on), "DETAILS: " + ", ".join(c["title"].upper() for c in on)) for on, _ in out]
+    names = [("แบบขยาย" + " ".join(c["title_th"] for c in on), "DETAILS: " + ", ".join(c["title"].upper() for c in on)) for on, _ in out]
     sheets = []
-    for k, (n, (_, p)) in enumerate(zip(names, out)):
+    for k, (n, (on, p)) in enumerate(zip(names, out)):
         sfx = f" {names[:k + 1].count(n)}" if names.count(n) > 1 else ""
-        sheets.append((n[0] + sfx, n[1] + sfx, p))
+        sheets.append((n[0] + sfx, n[1] + sfx, p, "footings" if on[0]["key"] == "footings" else "slabs"))
     return sheets
 
 
@@ -292,17 +390,31 @@ def _index_sheet(ctx, ds, steel, sheets, points, lang, title) -> list[tuple]:
     placed.append((head, x0, y1 - 13))
     top = y1 - 21
     col = [x0, x0 + 128, x0 + 262]
-    lst = table("DRAWING LIST  สารบัญแบบ", [("No.", 12), ("Title", 60)], [[s.no, [s.title, s.title_en]] for s in sheets])
-    a, _ = _stack([lst], col[0], top)
+    if len(sheets) <= 18:
+        lst = table("DRAWING LIST  สารบัญแบบ", [("No.", 12), ("Title", 60)], [[s.no, [s.title, s.title_en]] for s in sheets])
+    else:
+        lst = table("DRAWING LIST  สารบัญแบบ", [("No.", 11), ("Title", 40), ("ชื่อแผ่น", 40)], [[s.no, s.title_en, s.title] for s in sheets], size=5.6 if len(sheets) < 40 else 5.0,
+                    row_h=4.6 if len(sheets) < 40 else 205.0 / len(sheets))
+    ab = table("ABBREVIATIONS  คำย่อ", [("Text", 14), ("Meaning  ความหมาย", 60)], ABBREVIATIONS)
+    a, ya = _stack([lst], col[0], top)
+    if ya - ab.size()[1] > y0:
+        a += _stack([ab], col[0], ya)[0]
     n = Rec()
     n.text(0, 0, "GENERAL NOTES  หมายเหตุทั่วไป", 7.6, "start", True)
     y = -3.0
     for k, s in enumerate(_notes(ctx, ds, steel, lang)):
         n.text(0, y - 3.0, f"{k + 1}.", 6.6, "start")
         y -= n.para(5, y, 118, s, 6.6) + 1.2
-    b, _ = _stack([n], col[1], top)
+    b, yn = _stack([n], col[1], top)
+    cb = _combinations(ctx)
+    if cb:
+        room = int((yn - y0 - 12) / 4.6)
+        rows = [[i, wrap_text(t, 92, 6.2)[0]] for i, t in cb]
+        if room >= 4:
+            b += _stack([table("LOAD COMBINATIONS OF THE MODEL  การรวมน้ำหนัก", [("Name", 18), ("Factors", 60)],
+                               rows if len(rows) <= room else rows[:room - 1] + [["...", f"{len(rows) - room + 1} more in the model"]])], col[1], yn)[0]
     mt = table("MATERIALS  วัสดุ", [("Material", 34), ("Strength", 28), ("Used in", 24)], _materials(ctx, ds))
-    ld = table("LOAD CASES  น้ำหนักบรรทุก", [("Case", 10), ("Name", 36), ("Loads in the model", 34)], _loads(ctx))
+    ld = table("LOAD CASES  น้ำหนักบรรทุก", [("Case", 9), ("Name", 26), ("Loads in the model", 34)], _loads(ctx), size=6.0)
     c, yb = _stack([mt, ld], col[2], top)
     p = Rec()
     p.text(0, 0, "OPEN POINTS  จุดที่ยังไม่ผ่านหรือยังไม่ได้ออกแบบ" if points else "All designed parts pass their checks in the program.", 7.6, "start", True, color=RED if points else INK)
@@ -318,6 +430,11 @@ def _index_sheet(ctx, ds, steel, sheets, points, lang, title) -> list[tuple]:
     return placed + a + b + c + d
 
 
+ABBREVIATIONS = [["C.L.", "centreline  แนวศูนย์กลาง"], ["EL", "level in m, z of the model  ระดับ (ม.)"], ["E.F.", "each face  แต่ละด้าน"], ["DB / RB", "deformed / round bar  เหล็กข้ออ้อย / เหล็กกลม"],
+                 ["@", "spacing in m  ระยะห่าง (ม.)"], ["Ld, Ldh, Ls", "development, hook, lap length  ระยะฝัง ของอ ระยะทาบ"], ["PL", "plate  แผ่นเหล็ก"],
+                 ["N.G.", "no good: the check fails  ไม่ผ่าน"], ["N.T.S.", "not to scale  ไม่ตามมาตราส่วน"]]
+
+
 def _elevation_title(names: list[str]) -> str:
     """Grid names, or positions ("x = 0.00 m") for a model without a grid; long lists give the first and last."""
     if not names[0]:
@@ -329,44 +446,41 @@ def _elevation_title(names: list[str]) -> str:
     return ("ELEVATION ON GRID " if len(names) == 1 else "ELEVATION ON GRIDS ") + text
 
 
-def build_drawings(model: dict, rc_options: dict | None = None, steel_code: str | None = None, info: dict | None = None,
-                   include: dict | None = None, status: str = "preliminary", lang: str = "th") -> bytes:
-    """A3 drawing set as PDF. ``info``: title block fields (INFO_KEYS, ``title``, ``date``); empty ones stay blank."""
-    from reportlab.pdfgen.canvas import Canvas
-
-    from .report import _register_thai
-    if status not in STATUS:
-        raise DrawingError(f"Unknown issue status {status!r}")
-    if not model.get("elements"):
-        raise DrawingError("The model has no members to draw")
-    _register_thai()
-    info = {k: str(v or "").strip() for k, v in (info or {}).items()}
-    inc = {**{k: True for k in PARTS}, **(include or {})}
-    ds, steel, types, defl = _design(model, rc_options, steel_code)
-    ctx = Ctx(model, ds, steel, types)
-    points = open_points(ctx, ds, steel, defl)
-    title = info.get("title") or model.get("name") or "Structural model"
+def _plans(ctx: Ctx, ds: dict, inc: dict, keys: set, flat: bool) -> list[Sheet]:
+    """Foundation, piling, framing and roof plans and the frame elevations."""
+    model = ctx.model
     sheets: list[Sheet] = []
-    flat = ctx.flat is not None
     nogood = (_red, "Red: check fails (N.G.) or not designed")
-
-    if inc["foundation"] and not flat and any(s.get("footing") for s in model.get("supports", [])):
+    footings = inc["foundation"] and not flat and any(s.get("footing") for s in model.get("supports", []))
+    piles = pile_list(ctx) if footings else []
+    if footings:
         cols = {s["node"] for s in model["supports"]}
         ms = [m for m in ctx.members if m.col and (m.i in cols or m.j in cols)]
         has_rc = any(m.rc for m in ms)
         side = [_footing_table(ds), _member_table(ms, "COLUMNS ON THE FOOTINGS"),
                 _legend([(_sw_box("#3b4452" if has_rc else (ctx.colors[ms[0].sid] if ms else INK)), "Column"), (_sw_box("#ffffff"), "Footing outline"),
-                         *([(_sw_box("#ffffff", "#6b7280", (0.9, 0.6)), "Pile below the footing")] if any((g or {}).get("piles") for g in ctx.footing.values()) else []), nogood])]
-        sheets.append(_plan_sheet("แปลนฐานรากและเสา", "FOUNDATION AND COLUMN PLAN", foundation_plan(ctx, "FOUNDATION PLAN"), side))
+                         *([(_sw_box("#ffffff", "#6b7280", (0.9, 0.6)), "Pile below the footing")] if piles else []), nogood]),
+                _see(keys | ({"piles"} if piles else set()), [("piles", "Pile positions"), ("footings", "Footing details"), ("columns", "Column bars"), ("plates", "Base plates and bolts")])]
+        sheets.append(_plan_sheet("แปลนฐานรากและเสา", "FOUNDATION AND COLUMN PLAN", foundation_plan(ctx, "FOUNDATION PLAN"), side, "foundation"))
+    if piles:
+        data, *tabs = _pile_tables(ctx, piles, ds.get("piles"))
+        org = Rec()
+        org.text(0, 0, "X, Y: coordinates of the model" + (f"; grid {ctx.gx[0][0]}-{ctx.gy[0][0]} is at ({ctx.gx[0][1]:.3f}, {ctx.gy[0][1]:.3f})" if ctx.gx and ctx.gy else "") + ".", 6, "start")
+        beside = tabs if len(tabs) <= 2 else []
+        sheets.append(_plan_sheet("ผังตำแหน่งเสาเข็ม", "PILING PLAN", piling_plan(ctx, piles, "PILING PLAN"), [data, Cell(beside, gap=4.0) if len(beside) > 1 else beside[0] if beside else None, org], "piles"))
+        if not beside:
+            pg = pack(tabs)
+            sheets += [Sheet("ตารางพิกัดเสาเข็ม" + (f" {k + 1}" if len(pg) > 1 else ""), "PILE POSITIONS" + (f" {k + 1}" if len(pg) > 1 else ""), q, "piles") for k, q in enumerate(pg)]
     if inc["framing"] and not flat:
         for f in ctx.floors():
             ms = f["beams"] + f["mid"] + f["up"]
             what = ("แปลนคานและพื้น", "FLOOR FRAMING PLAN") if f["slabs"] else ("แปลนคาน", "BEAM PLAN")
             leg = [(_sw_line(), "Beam at true width"), *([(_sw_line(dash=(1.2, 0.7)), "Beam below this level, mark in ( ): " + ", ".join(f"EL {z:+.2f}" for z in sorted({round(float(m.a[2]), 2) for m in f["mid"]})[:4]))] if f["mid"] else []),
                    (_sw_box("#3b4452"), "Column going up"), (_sw_box("#ffffff", dash=(0.8, 0.5)), "Column ending at this level"), nogood]
+            see = [("beams", "Beam bars, elevations"), ("columns", "Column bars, elevations"), ("slabs", "Slab and stair details"), ("standard", "Hooks, laps, cover")]
             sheets.append(_plan_sheet(f"{what[0]} {f['name']} ระดับ {f['z']:+.2f}", f"{what[1]} {f['name']} (EL {f['z']:+.3f})",
                                       floor_plan(ctx, f, f"{what[1]} {f['name']}  EL {f['z']:+.3f}"),
-                                      [_member_table(ms), _slab_table(ctx, f["slabs"]), _legend(leg)]))
+                                      [_member_table(ms), _slab_table(ctx, f["slabs"]), _legend(leg), _see(keys, see)], "framing"))
         rf = ctx.roofs()
         n = sum(not r["ties"] for r in rf)
         i = 0
@@ -377,31 +491,76 @@ def build_drawings(model: dict, rc_options: dict | None = None, steel_code: str 
                 i += 1
                 th, en = "แปลนโครงหลังคา" + (f" {i}" if n > 1 else ""), "ROOF FRAMING PLAN" + (f" {i}" if n > 1 else "")
             lv = f"EL {r['z0']:+.2f}" + (f" TO {r['z1']:+.2f}" if r["z1"] - r["z0"] > 0.01 else "")
+            pt = _piece_table(ctx, r["members"])
             sids = list(dict.fromkeys(m.sid for m in r["members"]))
-            leg = [(_sw_line(ctx.colors.get(s, INK), w=0.25), f"{s}: {size_text(model['sections'][s])}") for s in sids]
+            leg = [(_sw_line(ctx.colors.get(q, INK), w=0.25), f"{q}: {size_text(model['sections'][q])}") for q in sids]
             leg += [(_sw_line("#b6bcc6"), "Beams or chords below")] if r["under"] else []
             leg += [(_sw_box("#ffffff", dash=(0.8, 0.5)), "Column below"), nogood]
-            sheets.append(_plan_sheet(th, f"{en} ({lv})", roof_plan(ctx, r, f"{en}  {lv}"), [_legend(leg)]))
+            sheets.append(_plan_sheet(th, f"{en} ({lv})", roof_plan(ctx, r, f"{en}  {lv}"),
+                                      [_legend(leg), pt, _see(keys, [("steel", "Sections and pieces"), ("trusses", "Truss details"), ("joints", "Joints at columns")])], "roof"))
     if inc["elevations"]:
-        recs = []
         aw, ah = AREA[2] - AREA[0], AREA[3] - AREA[1]
-        els = ctx.elevations()
-        builds = [elevation(ctx, e, _elevation_title(e["names"])) for e in els]
+        see = [k for k in ("columns", "beams", "steel", "trusses") if k in keys]
+        note = "   SEE " + ", ".join(f"{{@{k}}}" for k in see) if see else ""
+        builds = [elevation(ctx, e, _elevation_title(e["names"])) for e in ctx.elevations()]
         if builds:
             half = len(builds) > 1
             start = max(_scale_index(b, (aw - 12) / 2 if half else aw, (ah - 8) / (2 if len(builds) > 2 else 1)) for b in builds)
-            from .drawing_sheet import SCALES
+            if len(builds) > 2 and SCALES[start] > 100:    # two on a sheet instead of four, when that gives a larger scale
+                two = max(_scale_index(b, (aw - 12) / 2, ah) for b in builds)
+                start = two if two < start and len(builds) <= 8 else start
             if half and SCALES[start] > 125:               # wide frames: one above the other reads better than tiny pairs
                 start = min(start, max(_scale_index(b, aw, (ah - 8) / 2) for b in builds))
             recs = [b(SCALES[start]) for b in builds]
+            for r in recs:
+                r.sub += note
             pages = pack(recs)
             for k, p in enumerate(pages):
                 sheets.append(Sheet("รูปด้านโครงสร้างตามแนวเสา" + (f" {k + 1}" if len(pages) > 1 else ""),
-                                    "FRAME ELEVATIONS" + (f" {k + 1}" if len(pages) > 1 else ""), p))
+                                    "FRAME ELEVATIONS" + (f" {k + 1}" if len(pages) > 1 else ""), p, "elevations"))
+    return sheets
+
+
+def build_drawings(model: dict, rc_options: dict | None = None, steel_code: str | None = None, info: dict | None = None,
+                   include: dict | None = None, status: str = "preliminary", lang: str = "th") -> bytes:
+    """A3 drawing set as PDF. ``info``: title block fields (INFO_KEYS, ``title``, ``date``); empty ones stay blank."""
+    from reportlab.pdfgen.canvas import Canvas
+
+    from .detailing import anchorage_points, beam_lines, column_stacks, end_anchorage
+    from .drawing_rc import beam_sheets, column_sheets, standard_sheet
+    from .drawing_steel import connection_points, steel_sheets
+    from .report import _register_thai
+    if status not in STATUS:
+        raise DrawingError(f"Unknown issue status {status!r}")
+    if not model.get("elements"):
+        raise DrawingError("The model has no members to draw")
+    _register_thai()
+    info = {k: str(v or "").strip() for k, v in (info or {}).items()}
+    inc = {**{k: True for k in PARTS}, **(include or {})}
+    ds, steel, types, defl = _design(model, rc_options, steel_code)
+    ctx = Ctx(model, ds, steel, types)
+    lines, ends, stacks = [], [], []
+    if types:
+        lines, stacks = beam_lines(ctx), column_stacks(ctx)
+        ends = end_anchorage(ctx, lines)
+        for k, q in enumerate(stacks):
+            q["name"] = f"CL-{k + 1}"
+    points = open_points(ctx, ds, steel, defl) + anchorage_points(ends) + connection_points(ctx, ds.get("conn"))
+    title = info.get("title") or model.get("name") or "Structural model"
+    flat = ctx.flat is not None
+    # schedules and details first: the plans refer to them
+    std, late = [], []
+    if inc["members"] and types:
+        late = column_sheets(ctx, ds, stacks) + beam_sheets(ctx, ds, lines)
+        std = standard_sheet(ctx, ds, lang) if late else []
     if inc["details"]:
         from .typical import typical_sheet
-        ty = typical_sheet(model, ds["rc"], ds["fdn"], ds["sdn"], ds["stn"])
-        sheets += [Sheet(*q) for q in _detail_sheets(ty["categories"])]
+        ty = typical_sheet(model, None, ds["fdn"], ds["sdn"], ds["stn"])
+        late += [Sheet(*q) for q in _detail_sheets(ty["categories"])]
+    if inc["steel"]:
+        late += steel_sheets(ctx, ds.get("conn"))
+    keys = {s.key for s in std + late if s.key}
+    sheets = std + _plans(ctx, ds, inc, keys, flat) + late
     if not sheets:
         raise DrawingError("Nothing to draw: choose at least one part the model has")
     first = Sheet("สารบัญแบบและหมายเหตุ", "DRAWING LIST AND GENERAL NOTES", [])
@@ -409,16 +568,21 @@ def build_drawings(model: dict, rc_options: dict | None = None, steel_code: str 
     for k, s in enumerate(sheets):
         s.no = f"S-{k + 1:02d}"
     first.placed = _index_sheet(ctx, ds, steel, sheets, points, lang, title)
+    resolve(sheets)
 
     forced = bool(points)
     st = (STATUS["preliminary"] if forced else STATUS[status], RED if forced or status == "preliminary" else INK)
     th = lang == "th"
+    left = ([("การตัดเหล็ก", "bar cut-offs"), ("แรงเฉือนในจุดต่อ", "joint shear"), ("รายละเอียดต้านแผ่นดินไหว", "seismic detailing")] if types else []) + \
+        ([("แผ่นประกับ รอยเชื่อม และรอยต่อเหล็ก", "steel gussets, welds and splices")] if steel else [])
+    left += [("แผ่นรองเสาและจุดต่อที่เสา", "base plates and joints at columns")] if steel and not ds.get("conn") else []
+    left = left or [("จุดต่อ", "joints")]
     tb = [("มีจุดที่ยังไม่ผ่านหรือยังไม่ได้ออกแบบ ดูแผ่น S-01" if th else "Some parts fail or are not designed: see sheet S-01.")] if points else []
     tb += (["เขียนจากโมเดลด้วยโปรแกรม Structural Analyze ระยะเป็นมิลลิเมตร ระดับเป็นเมตร ห้ามวัดจากแบบ",
-            "ยังไม่ได้ออกแบบและไม่แสดง: ระยะฝัง ระยะทาบ การตัดเหล็ก รอยต่อ และจุดต่อโครงเหล็ก",
+            "ยังไม่ได้ออกแบบและไม่แสดง: " + ", ".join(n[0] for n in left),
             "วิศวกรผู้ออกแบบต้องตรวจสอบก่อนใช้งาน"] if th else
            ["Drawn from the model by Structural Analyze. Dimensions in mm, levels in m. Do not scale.",
-            "Not designed, not shown: anchorage, laps, bar cut-offs, joints and steel connections.",
+            "Not designed, not shown: " + ", ".join(n[1] for n in left) + ".",
             "To be checked by the responsible engineer before use."])
     date = info.get("date") or _dt.date.today().isoformat()
     tbinfo = {k: info.get(k, "") for k in INFO_KEYS}
@@ -440,6 +604,5 @@ def build_drawings(model: dict, rc_options: dict | None = None, steel_code: str 
 
 
 def _scale_index(build, w, h) -> int:
-    from .drawing_sheet import SCALES
     _, s = fit_scale(build, w, h)
     return SCALES.index(s)

@@ -6,10 +6,12 @@ import type { ReportInfo } from "../lib/types";
 import { useStore } from "../store";
 
 const PARTS: [DrawingPart, string][] = [
-  ["foundation", "Foundation and column plan (แปลนฐานราก)"],
+  ["foundation", "Foundation plan and pile positions (แปลนฐานราก ผังเสาเข็ม)"],
   ["framing", "Framing plan of every level and roof (แปลนคาน พื้น หลังคา)"],
   ["elevations", "Frame elevations on the grid lines (รูปด้านตามแนวเสา)"],
-  ["details", "Reinforcement details and schedules (แบบขยายเหล็กเสริม)"],
+  ["members", "Beam and column schedules, bar elevations, hooks and laps (ตารางเหล็กคาน เสา)"],
+  ["details", "Footing, slab and stair details (แบบขยายฐานราก พื้น บันได)"],
+  ["steel", "Steel sections, piece list, trusses, base plates (งานเหล็กรูปพรรณ)"],
 ];
 type Key = Exclude<keyof ReportInfo, "lang" | "style" | "sheets">;
 const FIELDS: [Key, string][] = [
@@ -24,7 +26,7 @@ export function DrawingsDialog({ onDone }: { onDone: () => void }) {
   const model = s.model!;
   const [info, setInfo] = useState<ReportInfo>({ ...s.reportInfo });
   const [title, setTitle] = useState(model.name);
-  const [inc, setInc] = useState<Record<DrawingPart, boolean>>({ foundation: true, framing: true, elevations: true, details: true });
+  const [inc, setInc] = useState<Record<DrawingPart, boolean>>({ foundation: true, framing: true, elevations: true, members: true, details: true, steel: true });
   const [status, setStatus] = useState<DrawingsRequest["status"]>("preliminary");
   const [lang, setLang] = useState<"en" | "th">(info.lang ?? "th");
   const [busy, setBusy] = useState(false);
@@ -48,8 +50,8 @@ export function DrawingsDialog({ onDone }: { onDone: () => void }) {
   return (
     <>
       <p className="text-ink-400 mb-3">
-        Plans, elevations and reinforcement details drawn to scale from the model, with the bars of the current design. Title block fields
-        left empty stay blank on the sheets, to fill in by hand.
+        Plans, elevations, schedules and details drawn to scale from the model, with the bars of the current design. Title block fields left
+        empty stay blank on the sheets, to fill in by hand.
       </p>
       <label className={`${label} mb-2`}>Title of the set<input className="input mt-0.5" value={title} onChange={(e) => setTitle(e.target.value)} /></label>
       <div className="grid grid-cols-2 gap-2 mb-3">
@@ -75,8 +77,9 @@ export function DrawingsDialog({ onDone }: { onDone: () => void }) {
       </div>
       <div className="mb-3 rounded border border-amber-500/30 bg-amber-500/10 p-2 text-amber-200">
         Parts that fail a check or have no design are drawn in red and listed on sheet S-01, and the set then stays PRELIMINARY whatever status is
-        chosen. Anchorage, laps, bar cut-offs, joints and steel connections are not designed and not drawn. The responsible engineer has to check the
-        drawings before use.
+        chosen. Development, hook and lap lengths are calculated. Bar cut-offs, joint shear, seismic hoops, truss gussets, welds and splices are
+        not designed and not drawn; base plates and truss-to-column joints only with the sizes entered under Analyze → Connections. The
+        responsible engineer has to check the drawings before use.
       </div>
       {err && <div className="mb-3 rounded border border-red-500/40 bg-red-500/10 p-2 text-red-200">{err}</div>}
       <div className="flex justify-end gap-2">

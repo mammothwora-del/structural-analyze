@@ -12,7 +12,7 @@ from collections import OrderedDict
 import numpy as np
 
 from .drawing_sheet import BLUE, GREY, INK, LIGHT, RED, Rec, text_width
-from .sections import MATERIALS
+from .sections import MATERIALS, member_section
 from .solver import local_axes
 
 TOL = 0.02
@@ -50,6 +50,8 @@ class Member:
         self.i, self.j = e["i"], e["j"]
         self.a, self.b = xyz[e["i"]], xyz[e["j"]]
         self.type, self.role, self.level = e.get("type", "beam"), e.get("role") or "", e.get("level")
+        self.group, self.piece, rel = e.get("group") or "", "", e.get("releases") or {}
+        self.pin = {n: any((rel.get(k) or [0] * 6)[4:6]) for k, n in (("i", e["i"]), ("j", e["j"]))}      # bending released at the end
         d = self.b - self.a
         self.L = float(np.linalg.norm(d))
         run = math.hypot(d[0], d[1])
@@ -93,7 +95,7 @@ class Ctx:
     """Model, grid and marks shared by all views."""
 
     def __init__(self, model: dict, ds: dict, steel: dict | None, types: dict | None):
-        self.model, self.ds = model, ds
+        self.model, self.ds, self.types = model, ds, types or {}
         self.xyz = {n["id"]: np.array([n["x"], n["y"], n["z"]], dtype=float) for n in model["nodes"]}
         mats = {**MATERIALS, **model.get("materials", {})}
         marks = {}
@@ -104,7 +106,7 @@ class Ctx:
             marks[x["id"]] = (x["section"], True, ng_text(x["util"]) if x["status"] == "fail" and x["util"] else "NOT COVERED")
         self.members = []
         for e in model["elements"]:
-            sec = model["sections"][e["section"]]
+            sec = member_section(model, e)
             conc = mats.get(sec.get("material", ""), {}).get("kind") == "concrete"
             mk = marks.get(e["id"])
             if mk is None and conc:
@@ -296,9 +298,9 @@ def bearings(ms: list[Member]):
     return lambda n, m: any(x.depth > m.depth + 1e-6 and abs(_cross(m.b - m.a, x.b - x.a)) > 1e-6 for x in at.get(n, []))
 
 
-def runs(ms: list[Member], breaks: set, stop=None) -> list[tuple]:
-    """Collinear members that touch and carry the same label -> [(member, start, end)]; a run stops at ``breaks`` nodes and
-    where ``stop(node, member)`` says so."""
+def chains(ms: list[Member], same, cut) -> list[tuple]:
+    """Collinear members that touch and have the same ``same(member)`` -> [([members], start, end)]; ``cut(node, m1, m2)`` ends
+    a chain between two of them."""
     by = {}
     for m in ms:
         d = (m.b - m.a) / m.L
@@ -306,20 +308,27 @@ def runs(ms: list[Member], breaks: set, stop=None) -> list[tuple]:
         d = d if k > 0 else -d
         p0 = m.a - (m.a @ d) * d
         t = sorted(((m.a @ d, m.i), (m.b @ d, m.j)))
-        by.setdefault((m.label, tuple(np.round(d, 3) + 0.0), tuple(np.round(p0, 2) + 0.0)), []).append((t[0], t[1], m, d, p0))
+        by.setdefault((same(m), tuple(np.round(d, 3) + 0.0), tuple(np.round(p0, 2) + 0.0)), []).append((t[0], t[1], m, d, p0))
     out = []
     for seg in by.values():
         seg.sort(key=lambda s: s[0][0])
         cur = None
         for t0, t1, m, d, p0 in seg:
-            if cur and abs(cur[1][0] - t0[0]) < 0.01 and t0[1] not in breaks and not (stop and stop(t0[1], m)):
+            if cur and abs(cur[1][0] - t0[0]) < 0.01 and not cut(t0[1], cur[2][-1], m):
                 cur[1] = t1
+                cur[2].append(m)
             else:
                 if cur:
                     out.append((cur[2], cur[4] + cur[0][0] * cur[3], cur[4] + cur[1][0] * cur[3]))
-                cur = [t0, t1, m, d, p0]
+                cur = [t0, t1, [m], d, p0]
         out.append((cur[2], cur[4] + cur[0][0] * cur[3], cur[4] + cur[1][0] * cur[3]))
     return out
+
+
+def runs(ms: list[Member], breaks: set, stop=None, name=lambda m: m.label) -> list[tuple]:
+    """Collinear members that touch and carry the same label -> [(member, start, end)]; a run stops at ``breaks`` nodes and
+    where ``stop(node, member)`` says so."""
+    return [(c[0], a, b) for c, a, b in chains(ms, name, lambda n, _, m: n in breaks or bool(stop and stop(n, m)))]
 
 
 def _bar(p, q, w, e0=0.0, e1=0.0):
@@ -339,6 +348,11 @@ def _union(R: Rec, polys: list[tuple], w=0.2, dash=None):
     for pts, color, _ in polys:
         R.poly(pts, w=2 * w, color=color, dash=dash)
     for pts, _, fill in polys:
+        if len(pts) == 4:                              # a hair narrower than the outline: thin members keep their lines on a screen
+            P = [np.asarray(p, float) for p in pts]
+            n = P[0] - P[3]
+            n = n * min(0.05, 0.1 * float(np.linalg.norm(n))) / max(float(np.linalg.norm(n)), 1e-9)
+            pts = [P[0] - n, P[1] - n, P[2] + n, P[3] + n]
         R.poly(pts, w=0, fill=fill or "#ffffff")
 
 
@@ -409,20 +423,20 @@ class Plan:
             if pts:
                 color = LIGHT if grey else RED if m.ng else INK if m.rc else self.ctx.colors[m.sid]
                 polys.append((pts, color, NG_FILL if m.ng and not grey else None))
-        _union(self.R, polys, w=0.12 if grey or not all(m.rc for m in ms) else 0.2, dash=dash)
+        _union(self.R, polys, w=0.12 if grey else 0.2 if all(m.rc for m in ms) else 0.16, dash=dash)
 
-    def beam_labels(self, ms, breaks, size=6.5, every=0.0, below=False, stop=None):
+    def beam_labels(self, ms, breaks, size=6.5, every=0.0, below=False, stop=None, name=lambda m: m.label):
         """One label per run beside the beam; with ``every`` (mm) equal labels closer than that are left out.
         Marks of beams below the level are in brackets."""
         seen: dict = {}
-        for m, a, b in sorted(runs(ms, breaks, stop), key=lambda r: -float(np.linalg.norm(r[2] - r[1]))):
+        for m, a, b in sorted(runs(ms, breaks, stop, name), key=lambda r: -float(np.linalg.norm(r[2] - r[1]))):
             p, q = np.array(self.P(a)), np.array(self.P(b))
             L = float(np.linalg.norm(q - p))
             if L < 1e-6:
                 continue
-            s = f"({m.mark}) {m.note}".strip() if below else m.label
+            s = f"({m.mark}) {m.note}".strip() if below else name(m)
             mid = (p + q) / 2
-            if every and any(np.linalg.norm(mid - o) < every for o in seen.get(m.label, [])):
+            if every and any(np.linalg.norm(mid - o) < every for o in seen.get(s, [])):
                 continue
             d = (q - p) / L
             ang = _readable(math.degrees(math.atan2(d[1], d[0])))
@@ -434,9 +448,9 @@ class Plan:
                 for o in (off + 0.8, -off - 0.8 - 0.36 * size * 0.75):
                     c.append((*(p + d * L * t + n * o), "middle", ang))
             color = RED if m.ng else INK if m.rc else self.ctx.colors[m.sid]
-            first = m.label not in seen
+            first = s not in seen
             if self.lab.put(c, s, size, True, color, must=m.rc or m.ng or first):
-                seen.setdefault(m.label, []).append(mid)
+                seen.setdefault(s, []).append(mid)
 
     def columns(self, up, down=(), labels=True):
         """Columns that go up are filled; those that stop here are dashed."""
@@ -635,8 +649,56 @@ def foundation_plan(ctx: Ctx, title: str):
     return build
 
 
-def _pile(V, x, y, r, shape):
-    if shape == "round":
+def pile_list(ctx: Ctx) -> list[dict]:
+    """Every pile with its number and place: footings from the top left as text is read, then the piles of each in the same way."""
+    out = []
+    at = [(ctx.xyz[n], n, g) for n, g in ctx.footing.items() if (g or {}).get("piles")]
+    for p, n, g in sorted(at, key=lambda t: (-round(float(t[0][1]), 2), round(float(t[0][0]), 2))):
+        for x, y in sorted(g["piles"]["layout"], key=lambda q: (-round(q[1], 3), round(q[0], 3))):
+            out.append({"no": len(out) + 1, "node": n, "footing": g["name"], "x": float(p[0]) + x, "y": float(p[1]) + y, "size": g["piles"]["size"],
+                        "shape": g["piles"].get("shape", "hexagon")})
+    return out
+
+
+def piling_plan(ctx: Ctx, piles: list[dict], title: str):
+    """Piles solid at true size with their numbers; footings thin and dashed."""
+    feet = {s["node"]: s["footing"] for s in ctx.model.get("supports", []) if s.get("footing")}
+
+    def build(scale):
+        V = Plan(ctx, scale, title)
+        for n in dict.fromkeys(p["node"] for p in piles):
+            x, y = V.P(ctx.xyz[n])
+            b, h = float(feet[n]["B"]) * V.k / 2, float(feet[n]["L"]) * V.k / 2
+            V.R.rect(x - b, y - h, x + b, y + h, w=0.13, color=GREY, dash=(1.6, 0.8))
+            V.over.append((x, y, b, h, ctx.footing[n]["name"]))
+        for p in piles:
+            x, y = V.P((p["x"], p["y"]))
+            r = p["size"] * V.k / 2
+            _pile(V, x, y, r, p["shape"], solid=True)
+            V.lab.block(x - r, y - r, x + r, y + r)
+        for p in piles:
+            x, y = V.P((p["x"], p["y"]))
+            r = p["size"] * V.k / 2 + 0.7
+            on = [(x, y + r, "middle", 0), (x, y - r - 1.7, "middle", 0)]
+            V.lab.put([*(on if p["y"] < ctx.xyz[p["node"]][1] - 1e-6 else on[::-1]), (x + r, y - 0.7, "start", 0), (x - r, y - 0.7, "end", 0)], str(p["no"]), 5.4, True)
+        for x, y, b, h, s in V.over:
+            V.lab.put([(x + b + 0.8, y + h - 1.5, "start", 0), (x - b - 0.8, y + h - 1.5, "end", 0), (x + b, y + h + 1, "end", 0), (x + b, y - h - 2.4, "end", 0)],
+                      s, 5.8, False, GREY)
+        V.grid()
+        return V.R
+    return build
+
+
+def _pile(V, x, y, r, shape, solid=False):
+    if solid:
+        if shape == "round":
+            V.R.circle(x, y, r, w=0.25, fill="#dfe3e8")
+        else:
+            n, r0, a0 = (6, r / math.cos(math.pi / 6), 0.0) if shape == "hexagon" else (4, r * math.sqrt(2), math.pi / 4)
+            V.R.poly([(x + r0 * math.cos(a0 + 2 * math.pi * k / n), y + r0 * math.sin(a0 + 2 * math.pi * k / n)) for k in range(n)], w=0.25, fill="#dfe3e8")
+        V.R.line(x - r * 0.45, y, x + r * 0.45, y, w=0.1)
+        V.R.line(x, y - r * 0.45, x, y + r * 0.45, w=0.1)
+    elif shape == "round":
         V.R.circle(x, y, r, w=0.15, color=GREY, dash=(0.9, 0.6))
     else:
         n, r0, a0 = (6, r / math.cos(math.pi / 6), 0.0) if shape == "hexagon" else (4, r * math.sqrt(2), math.pi / 4)
@@ -686,8 +748,9 @@ def roof_plan(ctx: Ctx, r: dict, title: str):
         V.columns([], r["cols"], labels=False)
         order = sorted({m.sid for m in r["members"]}, key=lambda s: sum(m.sid == s for m in r["members"]))
         for sid in order:                              # the rare sections first, they need their label most
-            V.beam_labels([m for m in r["members"] if m.sid == sid], set(), size=5.6, every=32.0)
-        off = [m for m in r["members"] if m.role in ("rafter", "purlin", "chord")]
+            V.beam_labels([m for m in r["members"] if m.sid == sid], set(), size=5.6, every=32.0,
+                          name=lambda m: f"{m.piece} {m.note}".strip() if m.piece else m.label)
+        off = [m for m in r["members"] if m.role in ("rafter", "purlin", "chord", "tie")]
         xs = {round(float(m.a[0]), 3) for m in off if abs(m.a[0] - m.b[0]) < 1e-3}
         ys = {round(float(m.a[1]), 3) for m in off if abs(m.a[1] - m.b[1]) < 1e-3}
         V.grid(xs, ys)
@@ -780,14 +843,20 @@ def elevation(ctx: Ctx, e: dict, title: str):
                 last = y
         for (_, za), (_, zb) in zip(zs, zs[1:]):
             R.dim(x0 - 4, za * k, x0 - 4, zb * k, f"{(zb - za) * 1000:.0f}")
+        if len(zs) > 2:
+            R.dim(x0 - 9, zs[0][1] * k, x0 - 9, zs[-1][1] * k, f"{(zs[-1][1] - zs[0][1]) * 1000:.0f}")
         here = [(n, p) for n, p in grid if x0 - 0.5 <= p * k <= x1 + 0.5]
-        yb = y0 - 5
-        for (_, a), (_, b) in zip(here, here[1:]):
-            R.dim(a * k, yb, b * k, yb, f"{(b - a) * 1000:.0f}")
+        yb, chain = y0 - 5, y0 - 5
+        if len(here) > 2:
+            yb -= 5.0
         for n, p in here:
             R.line(p * k, y1 + 2, p * k, yb - 2.5, w=0.1, color=GREY, dash=(4, 0.8, 0.6, 0.8))
             R.circle(p * k, yb - 5.7, 3.2, w=0.25)
             R.text(p * k, yb - 6.8, n, 7.5, bold=True)
+        for (_, a), (_, b) in zip(here, here[1:]):
+            R.dim(a * k, chain, b * k, chain, f"{(b - a) * 1000:.0f}")
+        if len(here) > 2:
+            R.dim(here[0][1] * k, yb, here[-1][1] * k, yb, f"{(here[-1][1] - here[0][1]) * 1000:.0f}")
         if not here:
             a, b = min(p[o] for p in nodes.values()), max(p[o] for p in nodes.values())
             R.dim(a * k, yb, b * k, yb, f"{(b - a) * 1000:.0f}")

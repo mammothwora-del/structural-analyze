@@ -294,7 +294,7 @@ def make_report(req: dict):
 @app.post("/api/drawings")
 def make_drawings(req: dict):
     """{"model": {...}, "rc_options": {...}, "steel_code": "", "info": {title block fields, "title", "date"},
-     "include": {"foundation", "framing", "elevations", "details"}, "status": "preliminary" | "approval" | "construction",
+     "include": {"foundation", "framing", "elevations", "members", "details", "steel"} (each true unless given), "status": "preliminary" | "approval" | "construction",
      "lang": "th" | "en"}
 
     Structural drawings as an A3 PDF. Re-runs the analysis and the designs; parts that fail keep the set at PRELIMINARY."""
