@@ -3,6 +3,7 @@ import { create } from "zustand";
 import { api } from "./lib/api";
 import type { PathDir, TraceResult } from "./lib/loadpath";
 import type { ShellComp } from "./lib/shells";
+import type { BarListOptions } from "./lib/barTypes";
 import type { BoqOptions, ReportInfo, BucklingResult, DeflectionLimits, DeflectionResult, ForceComp, Load, Mode, Model, PDeltaResult, RcDesignResult, Results, SteelDesignResult, WallFootingGroup } from "./lib/types";
 import { U, type UnitSystem } from "./lib/units";
 import { download } from "./lib/download";
@@ -102,8 +103,9 @@ interface State {
   rcOptions: { main_grade: string; tie_grade: string; cover: number };
   rcBusy: boolean;
   rcError: string | null;
-  dialog: null | "dxf" | "report" | "wind" | "boq" | "connections" | "rebar" | "drawings" | "purlin" | "wall" | "solar" | "crane" | "seismic" | "start" | "columnloads";
+  dialog: null | "dxf" | "report" | "wind" | "boq" | "connections" | "rebar" | "drawings" | "purlin" | "wall" | "solar" | "crane" | "seismic" | "start" | "columnloads" | "barlist";
   boqSettings: BoqOptions;
+  barSettings: BarListOptions;
   reportInfo: ReportInfo;
   set: (p: Partial<State>) => void;
   setTheme: (t: Theme) => void;
@@ -144,8 +146,8 @@ export const baseLoad = (sel: string) => (sel.startsWith("PD:") ? sel.slice(3) :
 const NO_STAB = { buckling: null, pdelta: null, stabError: null, steel: null, steelError: null, rc: null, rcError: null, defl: null, deflError: null, check: null, checkError: null, wallFootings: null };
 
 /** Settings saved with a project (and with the autosave copy). */
-export const projectSettings = (s: Pick<State, "units" | "steelCode" | "rcOptions" | "reportInfo" | "deflSettings" | "boqSettings">): ProjectSettings =>
-  ({ units: s.units, steelCode: s.steelCode, rcOptions: s.rcOptions, report: s.reportInfo, deflection: s.deflSettings, boq: s.boqSettings });
+export const projectSettings = (s: Pick<State, "units" | "steelCode" | "rcOptions" | "reportInfo" | "deflSettings" | "boqSettings" | "barSettings">): ProjectSettings =>
+  ({ units: s.units, steelCode: s.steelCode, rcOptions: s.rcOptions, report: s.reportInfo, deflection: s.deflSettings, boq: s.boqSettings, barList: s.barSettings });
 
 const flag = (k: string, d: boolean) => { try { const v = localStorage.getItem(k); return v === null ? d : v === "1"; } catch { return d; } };
 let noticeId = 0;
@@ -168,7 +170,7 @@ export const useStore = create<State>((set, get) => ({
   showDims: true, labelSize: (() => { try { return Math.min(3, Math.max(0.6, +(localStorage.getItem("labelSize") ?? 1) || 1)); } catch { return 1; } })(),
   hiddenTypes: {}, maxLevel: null, exploded: 0, ortho: false, pathDir: "auto", trace: null, isolated: null,
   bottomTab: "log", log: [], history: [], future: [], genType: "building", genKey: 0, genRun: null, pristine: null, recovery: takeRecovery(), check: null, checkBusy: false, checkError: null, rebarTab: "footings", wallFootings: null, buckling: null, pdelta: null, bucklingMode: 0, stabBusy: false, stabError: null, steel: null, steelCode: "", steelBusy: false, steelError: null,
-  designTab: "steel", rc: null, rcOptions: { main_grade: "SD40", tie_grade: "SR24", cover: 0.04 }, rcBusy: false, rcError: null, defl: null, deflBusy: false, deflError: null, deflSettings: { limits: {}, wind_factor: null }, boqSettings: { allowance: 0, currency: "THB", prices: {}, concrete_price: null }, dialog: null, reportInfo: { engineer: "", project: "" }, colorTransform: "sqrt", units: (() => { try { return (localStorage.getItem("units") as UnitSystem) || "SI"; } catch { return "SI"; } })(),
+  designTab: "steel", rc: null, rcOptions: { main_grade: "SD40", tie_grade: "SR24", cover: 0.04 }, rcBusy: false, rcError: null, defl: null, deflBusy: false, deflError: null, deflSettings: { limits: {}, wind_factor: null }, boqSettings: { allowance: 0, currency: "THB", prices: {}, concrete_price: null }, barSettings: {}, dialog: null, reportInfo: { engineer: "", project: "" }, colorTransform: "sqrt", units: (() => { try { return (localStorage.getItem("units") as UnitSystem) || "SI"; } catch { return "SI"; } })(),
   theme: initialTheme,
   set: (p) => set(p),
   setTheme: (t) => { applyTheme(t); set({ theme: t }); },
@@ -370,6 +372,7 @@ export const useStore = create<State>((set, get) => ({
         ...(settings.rcOptions ? { rcOptions: settings.rcOptions } : {}),
         deflSettings: settings.deflection ?? { limits: {}, wind_factor: null },
         boqSettings: settings.boq ?? { allowance: 0, currency: "THB", prices: {}, concrete_price: null },
+        barSettings: settings.barList ?? {},
         reportInfo: { engineer: "", project: "", ...settings.report },
         log: [...get().log, `Opened ${fileName}: "${model.name}", ${model.elements.length} members, ${model.nodes.length} nodes${savedAt ? ` (saved ${new Date(savedAt).toLocaleString()})` : ""}. Run the analysis to calculate results.`],
       });

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { BarListDialog } from "./BarListDialog";
 import { BoqDialog } from "./BoqDialog";
 import { ColumnLoadsDialog } from "./ColumnLoadsDialog";
 import { ConnectionsDialog } from "./ConnectionsDialog";
@@ -58,6 +59,7 @@ export function FileDialogs() {
     report: ["report", tr("รายการคำนวณ", "Calculation report"), tr("โปรแกรมคำนวณใหม่จากโมเดลปัจจุบันทุกครั้งที่ออกเอกสาร", "Worked out again from the current model each time it is made"), "m", <ReportDialog onDone={close} />],
     drawings: ["drawing", tr("แบบโครงสร้าง A3", "Structural drawings, A3"), tr("ผังฐานราก ผังคาน รูปด้าน และแบบขยาย เป็น PDF ชุดเดียว", "Foundation plan, framing plans, elevations and details in one PDF"), "m", <DrawingsDialog onDone={close} />],
     boq: ["boq", tr("ปริมาณและราคา (BOQ)", "Quantities and cost (BOQ)"), tr("ถอดปริมาณคอนกรีต เหล็กเสริม ไม้แบบ และเหล็กรูปพรรณจากโมเดล", "Concrete, bars, formwork and steel taken off the model"), "m", <BoqDialog onDone={close} />],
+    barlist: ["barlist", tr("รายการตัดเหล็กเส้น (Bar cut list)", "Bar cut list"), tr("เหล็กเสริมทุกเส้นของงาน คสล. พร้อมรูปดัด ความยาวตัด และแผนตัดที่เหลือเศษน้อย", "Every bar of the concrete work with its shape and cut length, and a cutting plan with little waste"), "l", <BarListDialog onDone={close} />],
     columnloads: ["foundation", tr("ตารางน้ำหนักลงฐานราก", "Loads on the foundations"), tr("แรงที่โคนเสาและผนังแต่ละจุด พร้อมจำนวนเสาเข็ม", "Load at the foot of every column and wall, with the number of piles"), "l", <ColumnLoadsDialog onDone={close} />],
     wind: ["wind", tr("แรงลม มยผ. 1311-50", "Wind loads, DPT 1311-50"), tr("อาคารเตี้ย วิธีอย่างง่าย", "Low-rise buildings, simplified method"), "m", <WindDialog onDone={close} />],
     seismic: ["seismic", tr("แรงแผ่นดินไหว มยผ. 1301/1302-61", "Seismic loads, DPT 1301/1302-61"), tr("แรงสถิตเทียบเท่า และข้อกำหนดของระบบรับแรง", "Equivalent static forces and the rules of the lateral system"), "m", <SeismicDialog onDone={close} />],

@@ -207,6 +207,7 @@ segments changed the first three buckling factors and the P-Delta amplification 
 | Steel mass and concrete volume of the members (BOQ) | Calculated (centre-line lengths; table kg/m or area × density) |
 | BOQ allowance and unit prices | **Input** by the user; none assumed |
 | Concrete, formwork and bars of the RC work (BOQ) | Calculated by the rules of `docs/tools/rc-boq.md` (tested against the measured union of the solids); laps, anchorage and waste are **input** in % |
+| Bar cut list and cutting plan of the RC work | Calculated by the rules of `docs/tools/rc-bar-list.md`; stock lengths are **input** (10 m to start with), the places of laps are practice (assumed) |
 | Sizes and weights that the drawing toolbar offers first (sections, 120 mm slab, 200 mm wall, footings, masonry kg/m²) | **Assumed** starting values, not designed |
 | Masonry walls | A line load on the beam below; no stiffness or strength is counted (**assumed**) |
 | Force under concrete walls on the ground (Foundation loads table) | Calculated |
