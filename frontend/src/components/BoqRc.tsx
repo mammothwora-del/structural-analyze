@@ -1,6 +1,7 @@
 import type { RcBoqOptions, RcBoqResult, RcItem } from "../lib/boqTypes";
 import { noteText } from "../lib/checks";
 import { lang, tp, tr, type Pair } from "../lib/lang";
+import { useStore } from "../store";
 import { Field, Head, Notes, Num } from "./tools/kit";
 
 const n = (v: number, d = 0) => v.toLocaleString(undefined, { minimumFractionDigits: d, maximumFractionDigits: d });
@@ -106,7 +107,7 @@ export function BoqRc({ r, o, set, currency }: { r: RcBoqResult; o: RcBoqOptions
               ))}
             </tbody>
           </table>
-          <div className="text-ink-400 mb-2">{tr("ระยะทาบ ระยะฝังปลาย และเศษเหล็กไม่ได้ออกแบบ จึงเป็น 0 จนกว่าจะใส่เปอร์เซ็นต์เอง", "Laps, end anchorage and waste are not designed, so they are 0 until you enter your own percentage.")}</div>
+          <div className="text-ink-400 mb-2">{tr("ความยาวนี้วัดศูนย์กลางถึงศูนย์กลาง ยังไม่รวมระยะทาบ ของอ และเศษ จึงเป็น 0 จนกว่าจะใส่เปอร์เซ็นต์เอง หรือกดใส่จาก", "These lengths run from node to node, without laps, hooks and waste: 0 until you enter a percentage or take it from the")} <button type="button" className="text-accent hover:underline" onClick={() => useStore.setState({ dialog: "barlist" })}>{tr("รายการตัดเหล็กเส้น", "bar cut list")}</button></div>
         </>
       )}
 

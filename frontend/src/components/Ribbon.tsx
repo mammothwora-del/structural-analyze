@@ -12,12 +12,12 @@ const RIBBON: Record<Step, string[][]> = {
   loads: [["loads", "addload"], ["wind", "seismic", "crane", "solar"], ["table-cases", "table-combos"]],
   results: [["loadpath", "deformation", "forces", "stress", "reactions", "stability"], ["dashboard", "table-members", "table-reactions", "table-warnings"]],
   design: [["design-steel", "design-rc", "design-defl"], ["rebar-footings", "rebar-slabs", "rebar-stairs", "rebar-walls", "rebar-wall_footings", "rebar-ductile"], ["connections", "typical"], ["purlin", "retaining"]],
-  docs: [["report", "drawings", "boq", "columnloads"], ["png", "csv", "json"], ["save", "table-log"]],
+  docs: [["report", "drawings", "boq", "barlist", "columnloads"], ["png", "csv", "json"], ["save", "table-log"]],
 };
 const SHORT: Record<string, [string, string]> = {
   "design-rc": ["คาน เสา", "Beam, column"], "rebar-slabs": ["พื้น", "Slabs"], "rebar-walls": ["ผนัง", "Walls"], "rebar-wall_footings": ["ฐานใต้ผนัง", "Wall base"], connections: ["จุดต่อ เสาเข็ม", "Connections"],
   "table-cases": ["กรณีน้ำหนัก", "Cases"], "table-members": ["ตารางแรง", "Forces table"], "table-reactions": ["ตารางที่ฐาน", "Base table"], purlin: ["แปตัวซี", "Purlins"], retaining: ["กำแพงกันดิน", "Retaining"],
-  drawings: ["แบบ A3", "Drawings"], boq: ["ราคา BOQ", "BOQ"], columnloads: ["น้ำหนักลงฐาน", "Base loads"], "table-log": ["บันทึกคำนวณ", "Log"], csv: ["ผล CSV", "CSV"], report: ["รายการคำนวณ", "Report"], typical: ["แบบขยาย", "Details"],
+  drawings: ["แบบ A3", "Drawings"], boq: ["ราคา BOQ", "BOQ"], barlist: ["รายการตัดเหล็ก", "Bar cut list"], columnloads: ["น้ำหนักลงฐาน", "Base loads"], "table-log": ["บันทึกคำนวณ", "Log"], csv: ["ผล CSV", "CSV"], report: ["รายการคำนวณ", "Report"], typical: ["แบบขยาย", "Details"],
 };
 
 function Tool({ c }: { c: Command }) {

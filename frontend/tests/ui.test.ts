@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { allowFromPlan, readLengths } from "../src/lib/barTypes";
 import { searchCommands } from "../src/lib/commands";
 import { checkName, noteText, partCheck } from "../src/lib/checks";
 import { applyLang, type Lang } from "../src/lib/lang";
@@ -72,5 +73,15 @@ test("search finds a command by Thai words that are written together, in any ord
   assert.equal(first("เหล็กเสริมบันได")[0], "rebar-stairs");
   assert.ok(first("คำนวณแรงแผ่นดินไหว").slice(0, 3).includes("seismic"));
   assert.ok(first("slab").includes("rebar-slabs"));
+  assert.ok(first("ตัดเหล็ก").slice(0, 2).includes("barlist"));
+  assert.equal(first("bar cut list")[0], "barlist");
   assert.deepEqual(first("zzzz"), []);
+});
+
+test("stock lengths typed by the user, and the allowances that go into the BOQ", () => {
+  assert.deepEqual(readLengths("12, 10 10"), [10, 12]);
+  assert.deepEqual(readLengths("11.5"), [11.5]);
+  for (const t of ["", "  ", "2", "20", "ten", "10, x"]) assert.equal(readLengths(t), null, t);
+  const c = (bar: string, boq_kg: number, allow: number) => ({ bar, boq_kg, allow, list_kg: 0, bought_kg: 0, lap_kg: 0 });
+  assert.deepEqual(allowFromPlan({ DB12: 5, DB28: 3 }, [c("DB12", 100, 11.5), c("DB16", 50, 250), c("DB20", 0, 0)]), { DB12: 11.5, DB28: 3, DB16: 100 });
 });
