@@ -5,6 +5,7 @@ import { searchCommands } from "../src/lib/commands";
 import { checkName, noteText, partCheck } from "../src/lib/checks";
 import { applyLang, type Lang } from "../src/lib/lang";
 import { shownName, todoText } from "../src/lib/names";
+import { lowWind, raiseWind } from "../src/lib/regulation";
 import { nextAction, STEPS, stepStatus, type Progress } from "../src/lib/steps";
 import type { Model, Results } from "../src/lib/types";
 
@@ -26,6 +27,26 @@ test("the button that the screen puts forward: analyse, then check, then none", 
   assert.equal(nextAction(P({ model: drawn(), results: solved(), resultsStale: true })), "analyze");
   assert.equal(nextAction(P({ model: drawn(), results: solved(false) })), null);           // unstable: neither button helps
   assert.equal(nextAction(P({ model: drawn(), results: solved(), check: checked("ok") })), null);
+});
+
+test("a Thai model from before the wind factor 1.6: found, and raised only where it is a strength combination", () => {
+  const m = blank();
+  m.settings.standard = "TH";
+  m.load_cases = [{ id: "DL", type: "dead" }, { id: "W1", type: "wind" }] as Model["load_cases"];
+  m.combinations = [
+    { id: "TH2-W1", name: "0.75(1.4D + 1.7L + 1.7W) [W = W1]", factors: { DL: 1.05, W1: 1.275 } }, { id: "TH3-W1", name: "0.9D + 1.3W [W = W1]", factors: { DL: 0.9, W1: 1.3 } },
+    { id: "X", name: "mine", factors: { DL: 1.4, W1: -1.3 } }, { id: "S", name: "D + W", factors: { DL: 1, W1: 1 } }, { id: "TH1", name: "1.4D + 1.7L", factors: { DL: 1.4 } }];
+  assert.deepEqual(lowWind(m), ["TH2-W1", "TH3-W1", "X"]);
+  raiseWind(m);
+  assert.deepEqual(lowWind(m), []);
+  assert.deepEqual(m.combinations.map((c) => c.factors.W1), [1.6, 1.6, -1.6, 1, undefined]);
+  assert.deepEqual(m.combinations.slice(0, 3).map((c) => c.name), ["0.75(1.4D + 1.7L) + 1.6W [W = W1]", "0.9D + 1.6W [W = W1]", "mine"]);
+  assert.equal(m.combinations[0].factors.DL, 1.05);
+  m.settings.standard = "EN1990"; m.combinations[0].factors.W1 = 1.5;
+  assert.deepEqual(lowWind(m), []);
+  setLang("th");
+  const text = "The wind factor of combination TH2 and 3 more is under the 1.6 of the Ministerial Regulation B.E. 2566 (clause 7): raise it in the Loads step.";
+  assert.equal(todoText({ key: "wind", text }), "ตัวคูณแรงลมของชุดรวม TH2 และอีก 3 ชุด ต่ำกว่า 1.6 ของกฎกระทรวง พ.ศ. 2566 ข้อ 7 ให้ปรับในขั้นน้ำหนัก");
 });
 
 test("a part that is not covered is never shown as a pass", () => {

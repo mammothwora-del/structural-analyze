@@ -105,11 +105,14 @@ const Grid = ({ lists, h }: { lists: (k: "x" | "y" | "h") => ReactNode; h?: Reac
 
 /* ------------------------------------------------------------------ values */
 const OCCUPANCY: Record<string, { label: Pair; q: number }[]> = {
-  // Thai Ministerial Regulation No. 6 (B.E. 2527) live loads, kg/m² — verify against the regulation in force.
+  // Minimum live loads of the Ministerial Regulation on structural design B.E. 2566 (2023), clause 11, kg/m²
   TH: [
-    { label: ["ที่พักอาศัย บ้าน (150 กก./ม²)", "Residence, house (150 kg/m²)"], q: 150 }, { label: ["โรงเรียน หอพัก โรงแรม โรงพยาบาล (200)", "School, condo, hotel, hospital (200)"], q: 200 },
-    { label: ["สำนักงาน ธนาคาร (250)", "Office, bank (250)"], q: 250 }, { label: ["อาคารพาณิชย์ ห้องประชุม (300)", "Commercial, assembly hall (300)"], q: 300 },
-    { label: ["ตลาด ห้างสรรพสินค้า ที่จอดรถ (400)", "Market, dept. store, car park (400)"], q: 400 }, { label: ["คลังสินค้า โรงงาน ห้องสมุด (500)", "Warehouse, factory, library (500)"], q: 500 },
+    { label: ["บ้าน ห้องพักโรงแรม คอนโด หอพัก ห้องพิเศษโรงพยาบาล (200 กก./ม²)", "House; hotel, condo, dormitory or private hospital room (200 kg/m²)"], q: 200 },
+    { label: ["สำนักงาน ห้องเรียน (250)", "Office, classroom (250)"], q: 250 },
+    { label: ["ร้านค้าในตึกแถว ห้องบรรยาย ห้องผู้ป่วยรวม ที่จอดรถเก๋ง (300)", "Shophouse shop, lecture room, hospital ward, car park up to 7 seats (300)"], q: 300 },
+    { label: ["ตลาด ห้างสรรพสินค้า โถงและบันไดของโรงแรม โรงเรียน โรงพยาบาล (400)", "Market, department store; halls and stairs of hotels, schools, hospitals (400)"], q: 400 },
+    { label: ["โรงงาน คลังสินค้า ห้องเก็บเอกสาร (500)", "Factory, warehouse, document store (500)"], q: 500 },
+    { label: ["ห้องเก็บหนังสือ (600)", "Book stacks (600)"], q: 600 }, { label: ["ที่จอดรถโดยสาร รถบรรทุกเปล่า (800)", "Parking of buses and empty trucks (800)"], q: 800 },
   ],
   EN1990: [
     { label: ["ที่พักอาศัย หมวด A (1.5 kN/m²)", "Residential, cat. A (1.5 kN/m²)"], q: 1.5 / 0.00980665 }, { label: ["สำนักงาน หมวด B (3.0)", "Office, cat. B (3.0)"], q: 3.0 / 0.00980665 },
@@ -398,7 +401,7 @@ function SpaceGen() {
 }
 
 function BuildingGen() {
-  const preset = (std: string) => ({ standard: std, mat: MATS[std][0], ll: std === "TH" ? 250 * KGM2 : std === "ASCE7" ? 50 * 0.04788 : 3.0, rll: std === "TH" ? 50 * KGM2 : std === "ASCE7" ? 20 * 0.04788 : 1.0, sdl: std === "TH" ? 150 * KGM2 : 1.5 });
+  const preset = (std: string) => ({ standard: std, mat: MATS[std][0], ll: std === "TH" ? 250 * KGM2 : std === "ASCE7" ? 50 * 0.04788 : 3.0, rll: std === "TH" ? 200 * KGM2 : std === "ASCE7" ? 20 * 0.04788 : 1.0, sdl: std === "TH" ? 150 * KGM2 : 1.5 });
   // state is kept in SI (m, kN/m², kN/m³...) and shown in the selected unit system
   const { p, setP, num, u } = useSI({
     x: [6, 6, 6], y: [5, 5], h: [4, 3.5, 3.5, 3.5], colB: 0.4, colH: 0.4, mbB: 0.3, mbH: 0.6, sbB: 0.25, sbH: 0.45,
@@ -462,7 +465,7 @@ function BuildingGen() {
         {(p.slabModel === "shell" || p.walls !== "none") && <Mesh size={num("mesh", "length")} grade={p.grade} onGrade={(v) => setP({ ...p, grade: v })} />}
       </Group>
       <Assumptions>
-        {p.standard === "TH" && <p>{tr("ค่าตั้งต้นแบบไทย: ตัวคูณน้ำหนักตาม วสท. 1008-38 (1.4D+1.7L …) ชุดรวมแผ่นดินไหวแนว มยผ. 1301/1302 และน้ำหนักจรตามกฎกระทรวงฉบับที่ 6 ตรวจกับฉบับที่ใช้บังคับอีกครั้ง", "Thai presets: load factors per EIT 1008-38 strength design (1.4D+1.7L …), seismic combos in DPT 1301/1302 style, live loads per Ministerial Regulation No. 6. Verify against the editions in force.")}</p>}
+        {p.standard === "TH" && <p>{tr("ค่าตั้งต้นแบบไทย: ตัวคูณน้ำหนัก (1.4D+1.7L ลม 1.6W) และน้ำหนักจรขั้นต่ำตามกฎกระทรวง พ.ศ. 2566 ชุดรวมแผ่นดินไหวตาม มยผ. 1301/1302 พื้นชั้นบนสุดคิดเป็นดาดฟ้า 200 กก./ม²", "Thai presets: load factors (1.4D+1.7L, wind 1.6W) and minimum live loads of the Ministerial Regulation B.E. 2566, seismic combinations of DPT 1301/1302. The top slab is taken as a roof deck, 200 kg/m².")}</p>}
         <p>{tr("แรงลมและแผ่นดินไหวในแบบฟอร์มนี้เป็นแบบง่าย (แรงดันสุทธิเท่ากันทั้งผนัง และแรงสถิตเทียบเท่าจาก Cs ที่ใส่) ไม่ใช่การคำนวณตาม มยผ. 1311 หรือ 1301 น้ำหนักตัวเองอยู่ในกรณี DL ขนาดหน้าตัดเป็นค่าเริ่มต้น ยังไม่ได้ออกแบบ", "Wind and seismic generators are simplified (uniform net pressure; ELF with user Cs), not a DPT 1311 / DPT 1301 / code calculation. Self-weight is in case DL. Section sizes are starting values, not designed.")}</p>
       </Assumptions>
       <Make params={params} label={tr("สร้างอาคาร", "Make the building")} />
@@ -528,9 +531,9 @@ function HouseGen() {
   const { p, setP, num, u } = useSI({
     x: [4, 4, 3.5], y: [4, 3, 4], h: [3, 3], footing_depth: 1.5, ground_slab: "suspended",
     roof_type: "hip", lower_roof_type: "shed", roof_pitch: 30, overhang: 1.0, rafter_spacing: 1.0, purlin_spacing: 1.0, ridge: "auto",
-    colB: 0.2, colH: 0.2, bB: 0.2, bH: 0.4, gbB: 0.2, gbH: 0.55, stB: 0.2, stH: 0.5, mat: "TH-fc240", slab: 0.1,
+    colB: 0.2, colH: 0.2, bB: 0.2, bH: 0.4, gbB: 0.2, gbH: 0.55, stB: 0.2, stH: 0.55, mat: "TH-fc240", slab: 0.1,
     rH: 0.1, rB: 0.05, rT: 0.0023, hH: 0.15, hB: 0.05, hT: 0.0032, gH: 0.1, gB: 0.1, gT: 0.0032, pH: 0.1, pB: 0.1, pT: 0.0032, uH: 0.05, uB: 0.05, uT: 0.0023,
-    sdl: 100 * KGM2, ll: 150 * KGM2, bll: 150 * KGM2, rsdl: 70 * KGM2, rll: 30 * KGM2, frll: 100 * KGM2, wall: 180 * KGM2, walls_on: "perimeter",
+    sdl: 100 * KGM2, ll: 200 * KGM2, bll: 200 * KGM2, rsdl: 70 * KGM2, rll: 50 * KGM2, frll: 200 * KGM2, wall: 180 * KGM2, walls_on: "perimeter",
     support: "fixed", fB: 1.2, fT: 0.45, qa: 100, wind: 0.5, cs: 0, standard: defaultStandard() as string, slabModel: "shell", mesh: 0.5, grade: true, floating: "",
     stairs: "auto", stairT: 0.2, sll: 300 * KGM2, maxSpan: 4.5, sbB: 0.2, sbH: 0.3, secLines: "", wallLines: "", csdl: 50 * KGM2, cll: 100 * KGM2,
   });
@@ -675,8 +678,8 @@ function HouseGen() {
         </Two>
       </Group>
       <Assumptions>
-        <p>{tr("ทุกค่าเป็นค่าเริ่มต้น ยังไม่ใช่การออกแบบ ใช้ค่าทั่วไปของบ้านไทย (ผนังก่อครึ่งแผ่น 180 กก./ม² กระเบื้องรวมแป 70 กก./ม² น้ำหนักจรหลังคา 30 กก./ม² พื้น 150 กก./ม² ตามกฎกระทรวงฉบับที่ 6) ตรวจกับงานจริงอีกครั้ง",
-          "Starting values, not a design: defaults are typical Thai house values (walls: half-brick 180 kg/m², roof tiles + purlins 70 kg/m², roof live 30 kg/m², floor live 150 kg/m², Ministerial Regulation No. 6). Check them for your project.")}</p>
+        <p>{tr("ทุกค่าเป็นค่าเริ่มต้น ยังไม่ใช่การออกแบบ ใช้ค่าทั่วไปของบ้านไทย (ผนังก่อครึ่งแผ่น 180 กก./ม² กระเบื้องรวมแป 70 กก./ม² น้ำหนักจรขั้นต่ำตามกฎกระทรวง พ.ศ. 2566: หลังคา 50 กก./ม² พื้นและระเบียง 200 กก./ม² ดาดฟ้า 200 กก./ม²) ตรวจกับงานจริงอีกครั้ง",
+          "Starting values, not a design: defaults are typical Thai house values (walls: half-brick 180 kg/m², roof tiles + purlins 70 kg/m², minimum live loads of the Ministerial Regulation B.E. 2566: roof 50 kg/m², floors and balconies 200 kg/m², roof deck 200 kg/m²). Check them for your project.")}</p>
         <p>{tr("หลังคา: หนึ่งผืนต่อส่วนของผังที่ติดกัน (ผังรูป L T U มีตะเข้ราง) ความลาดเท่ากันทุกด้าน จันทันเหล็กพาดจากคานถึงสัน อกไก่วางบนดั้งที่ตั้งบนคาน มีแปและเชิงชาย กระเบื้องไม่ได้อยู่ในโมเดล น้ำหนักลงแปตามแถบรับน้ำหนัก (สมมติ) หลังคาจั่วมีหน้าจั่วที่ด้านสั้น ตรงที่หลังคาชนผนังส่วนที่สูงกว่ามีคานเหล็กเลียบผนัง",
           "Roof: one roof over each connected part of the plan (L, T, U shapes get valleys), equal pitch on every slope. Steel rafters from the beams (wall plates) to the ridge, hips and valleys; ridge beam on king posts standing on the beams; purlins and a fascia at the overhang tip. Tiles are not modelled: their load goes to the purlins by tributary band (assumed). A gable roof has gable ends at the short end edges. Where a roof meets a higher part of the house, a steel beam runs along that wall.")}</p>
         <p>{tr("บันได: ท้องบันไดเป็นแผ่น shell ขั้นบันไดเป็นน้ำหนัก (ลูกตั้งไม่เกิน 18 ซม.) ถ้าเลือกแบ่งพื้นที่ บันไดพาดทางเดียวลงคาน (สมมติ) กันสาดยื่นจากคานทับหลังที่เสา ขนาดบันไดยังไม่ได้ตรวจกับกฎหมายอาคาร",

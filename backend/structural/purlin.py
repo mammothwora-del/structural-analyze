@@ -37,7 +37,7 @@ router = APIRouter()
 G0 = 9.80665
 # TIS 1228 (cold-formed structural steel), minimum yield strength in MPa
 GRADES = {"SSCS330": 205.0, "SSCS400": 245.0, "SSCS490": 285.0, "SSCS540": 400.0}
-DEFAULTS = {"span": 6.0, "spacing": 1.0, "slope": 10.0, "spans": 1, "sag_rods": 1, "dead": 0.05, "live": 0.30,
+DEFAULTS = {"span": 6.0, "spacing": 1.0, "slope": 10.0, "spans": 1, "sag_rods": 1, "dead": 0.05, "live": 0.50,
             "wind_up": 0.0, "wind_down": 0.0, "wind_sls": 0.75, "grade": "SSCS400", "fy": None, "section": "auto",
             "sheeting": True, "R": None, "defl_live": 240.0, "defl_total": 180.0, "defl_wind": 240.0, "t_min": None}
 E, NU = MATERIALS["SS400"]["E"] * 1000, 0.3
@@ -245,7 +245,7 @@ def check_size(entry_or_sec: dict, p: dict, units: dict | None = None) -> dict:
 # ------------------------------------------------------------------------------------------------ the tool
 def notes(p: dict) -> list[str]:
     n = [
-        "AISI S100-16 (LRFD) effective width method with the Thai load factors 1.4D + 1.7L, 0.75(1.4D + 1.7L + 1.7W) and 0.9D + 1.3W.",
+        "AISI S100-16 (LRFD) effective width method with the Thai load factors 1.4D + 1.7L, 0.75(1.4D + 1.7L) + 1.6W and 0.9D + 1.6W (Ministerial Regulation B.E. 2566, clause 7).",
         ("ASSUMED: the roof sheeting is screwed to the top flange and braces it. Untick this for clip-fixed (boltless) sheeting or tiles."
          if p["sheeting"] else "The top flange is not braced by the roofing: its unbraced length is the distance between rafters and sag rods."),
         "ASSUMED: sag rods stop the purlin from moving sideways and twisting, so the bottom flange (uplift, and at inner supports) is unbraced "
@@ -355,7 +355,7 @@ def sheet(req: dict, info: dict | None = None) -> str:
               row("คงที่ ตั้งฉาก (D s + w) cos α / ขนาน (D s + w) sin α", "wD", f"{f(kg(qn['D']), 1)} / {f(kg(qp['D']), 1)}", "กก./ม."),
               row("จร ตั้งฉาก LL s cos²α / ขนาน LL s cos α sin α", "wL", f"{f(kg(qn['L']), 1)} / {f(kg(qp['L']), 1)}", "กก./ม."),
               row("ลม ตั้งฉาก ยก / กด = W s", "wW", f"{f(kg(-qn['Wu']), 1)} / {f(kg(qn['Wd']), 1)}", "กก./ม."),
-              row("สมการน้ำหนัก (LRFD)", "", "TH1, TH2, TH3", "", note="1.4D + 1.7L,  0.75(1.4D + 1.7L + 1.7W),  0.9D + 1.3W")),
+              row("สมการน้ำหนัก (LRFD)", "", "TH1, TH2, TH3", "", note="1.4D + 1.7L,  0.75(1.4D + 1.7L) + 1.6W,  0.9D + 1.6W  กฎกระทรวง พ.ศ. 2566 ข้อ 7")),
          ]
     S.page("ข้อมูลและน้ำหนัก", "ออกแบบแปเหล็กตัวซี: ข้อมูลและน้ำหนักบรรทุก", "Lip channel purlin: input and loads", "".join(a))
     b = [bar("3. หน้าตัด"), section_rows(c, f"{sel['name']} ({p['grade'] if p['fy'] == GRADES.get(p['grade']) else 'กำหนดเอง'})", p["fy"] * 1000, E, sel["mass"])]

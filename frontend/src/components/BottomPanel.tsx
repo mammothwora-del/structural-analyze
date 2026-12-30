@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { combinedResult } from "../lib/combine";
+import { noteText } from "../lib/checks";
 import { selected } from "../lib/commands";
 import { tp, tr, type Pair } from "../lib/lang";
 import { SYSTEM_LABEL, type UnitSystem } from "../lib/units";
@@ -101,7 +102,7 @@ function Warnings() {
     <div className="space-y-1">
       {results.warnings.map((w, k) => (
         <div key={k} className={`rounded px-2 py-1 border ${w.level === "error" ? "border-red-500/40 bg-red-500/10 text-red-200" : w.level === "warning" ? "border-amber-500/40 bg-amber-500/10 text-amber-200" : "border-ink-700 text-ink-300"}`}>
-          <b className="mr-2">{w.level === "error" ? tr("ผิดพลาด", "Error") : w.level === "warning" ? tr("เตือน", "Warning") : tr("ข้อมูล", "Note")}</b>{w.case && <span className="mr-2">[{w.case}]</span>}{w.message}
+          <b className="mr-2">{w.level === "error" ? tr("ผิดพลาด", "Error") : w.level === "warning" ? tr("เตือน", "Warning") : tr("ข้อมูล", "Note")}</b>{w.case && <span className="mr-2">[{w.case}]</span>}{noteText(w.message, w.message_th)}
           {w.nodes && <span className="text-ink-400"> ({tr("จุดต่อ", "nodes")} {w.nodes.slice(0, 12).join(", ")})</span>}
         </div>
       ))}

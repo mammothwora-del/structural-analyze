@@ -132,9 +132,9 @@ Each tool prints a Thai calculation sheet or an Excel file, and lists what it as
   **deformation animation**; slab and wall **load flux arrows** in Load Path mode; slab/wall inspector with the load
   delivered to each beam.
 - **Units**: SI (kN, m), Metric MKS as used in Thai practice (tf, kg/m², ksc) and Imperial (kip, ft, psf, ksi).
-- **Thai standard presets**: EIT 1008-38 load combinations (1.4D+1.7L, 0.75(1.4D+1.7L+1.7W), 0.9D+1.3W),
+- **Thai standard presets**: load combinations of the Ministerial Regulation B.E. 2566 (1.4D+1.7L, 0.75(1.4D+1.7L)+1.6W, 0.9D+1.6W),
   DPT 1301/1302-61 seismic combinations, Thai concrete fc′ 180–320 ksc (Ec = 15100√fc′), SS400/SM520 steel,
-  Ministerial Regulation No. 6 live loads by occupancy. Presets are editable and must be verified for the project.
+  minimum live loads by occupancy of the same regulation. Presets are editable and must be verified for the project.
 - Verification: 13 more tests, including simply supported and clamped square plates against Timoshenko's
   coefficients (w = 0.00406 qa⁴/D and 0.00126 qa⁴/D, m = 0.0479 qa²), convergence, a distorted mesh, a membrane patch
   test, a rotated plate, a shell cantilever, node balance with shells, shell vs tributary column loads, and walls

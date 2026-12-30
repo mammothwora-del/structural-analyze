@@ -3,6 +3,7 @@ import { useState } from "react";
 import { command, openTable, runCommand } from "../lib/commands";
 import { combinedResult } from "../lib/combine";
 import { tr } from "../lib/lang";
+import { lowWind, raiseWind } from "../lib/regulation";
 import { shownName, todoText } from "../lib/names";
 import type { Step } from "../lib/steps";
 import type { Model } from "../lib/types";
@@ -89,6 +90,19 @@ function LoadList({ model }: { model: Model }) {
 }
 
 /* ------------------------------------------------------------------ step 2 */
+/** A Thai model from before the wind factor 1.6 of the Ministerial Regulation B.E. 2566: say so and raise it on request. */
+function LowWind({ model }: { model: Model }) {
+  const { editModel } = useStore();
+  const low = lowWind(model);
+  if (!low.length) return null;
+  return (
+    <div className="mt-2 rounded-md bg-amber-500/10 px-3 py-2 text-[12px] leading-snug text-amber-200">
+      <p>{tr(`ตัวคูณแรงลมของ ${low.length} ชุดรวมต่ำกว่า 1.6 ที่กฎกระทรวง พ.ศ. 2566 กำหนด`, `The wind factor of ${low.length} combination${low.length > 1 ? "s is" : " is"} under the 1.6 of the Ministerial Regulation B.E. 2566`)}</p>
+      <button className="btn mt-2 w-full" onClick={() => editModel(raiseWind)}>{tr("ปรับตัวคูณแรงลมเป็น 1.6", "Raise the wind factor to 1.6")}</button>
+    </div>
+  );
+}
+
 function LoadsStep({ model }: { model: Model }) {
   const { loadSel, showLabels, animate, set } = useStore();
   const sc = useScene();
@@ -111,6 +125,7 @@ function LoadsStep({ model }: { model: Model }) {
         <Switch on={showLabels} onChange={(v) => set({ showLabels: v })}><Icon name="labels" size={16} />{tr("แสดงตัวเลขบนลูกศร", "Show the numbers")}</Switch>
         <Switch on={animate} onChange={(v) => set({ animate: v })}><Icon name="play" size={16} />{tr("ลูกศรเคลื่อนไหว", "Moving arrows")}</Switch>
       </div>
+      <LowWind model={model} />
       <div className="pt-3"><LoadList model={model} /></div>
       <button className="btn mt-1 w-full" onClick={() => openTable("combos")}>{tr("แก้ตัวคูณในตาราง", "Edit the factors in a table")}</button>
     </>

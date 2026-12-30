@@ -7,6 +7,7 @@ import numpy as np
 
 import copy
 
+from .generator import regulation_warnings
 from .mesh import build_fe_model, merge_case, merge_element_info
 from .slabs import expand_area_loads
 from .solver import FrameModel, ModelError
@@ -40,7 +41,7 @@ def analyze(model: dict, n_stations: int = 11) -> dict:
         fe_model, meta, mw = build_fe_model(analysis_model, slab_shells)
     except ValueError as exc:
         raise ModelError(str(exc)) from exc
-    warnings += mw
+    warnings += mw + regulation_warnings(model)
     if model.get("sketch"):
         warnings.append({"level": "info", "code": "sketch_lines", "message": f"{len(model['sketch'])} sketch line(s) in the model are not "
                          "members and are not part of this analysis: turn them into members with the drawing toolbar, or delete them."})

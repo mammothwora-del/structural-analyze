@@ -92,3 +92,11 @@ def test_api_returns_html():
         r = c.post("/api/report/calcsheet", json={"model": m, "info": {"project": "P"}, "sheets": "none"})
         assert r.status_code == 200 and r.headers["content-type"].startswith("text/html") and "สรุปผลการออกแบบ" in r.text
         assert c.post("/api/report/calcsheet", json={}).status_code == 400
+
+
+def test_cover_names_the_regulation_only_when_the_wind_factor_follows_it():
+    m = generate({"n_x": 1, "n_y": 1, "n_levels": 1, "standard": "TH"})
+    assert "พ.ศ. 2566 (สมการน้ำหนักบรรทุก)" in build_calcsheet(m, {}, sheets="none")
+    next(c for c in m["combinations"] if c["id"] == "TH2")["factors"]["WX"] = 1.275
+    h = build_calcsheet(m, {}, sheets="none")
+    assert "พ.ศ. 2566 (สมการน้ำหนักบรรทุก)" not in h and "สมการที่มีแรงลม 1 ชุดใช้ตัวคูณแรงลมต่ำกว่า 1.6" in h

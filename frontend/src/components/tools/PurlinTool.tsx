@@ -70,7 +70,7 @@ export function PurlinTool({ onDone }: { onDone: () => void }) {
   const u = useU();
   const { model, editModel, set } = useStore();
   const start = useMemo(() => fromModel(model), []);  // eslint-disable-line react-hooks/exhaustive-deps
-  const [p, setP] = useState<Inputs>({ span: 6, spacing: 1, slope: 10, spans: 1, sag_rods: 1, dead: 0.05, live: 0.3, wind_up: 0, wind_down: 0,
+  const [p, setP] = useState<Inputs>({ span: 6, spacing: 1, slope: 10, spans: 1, sag_rods: 1, dead: 0.05, live: 0.5, wind_up: 0, wind_down: 0,
     grade: "SSCS400", fy: null, sheeting: true, R: null, defl_live: 240, defl_total: 180, defl_wind: 240, t_min: null, section: "auto", ...start });
   const [res, setRes] = useState<Result | null>(null);
   const [err, setErr] = useState<string | null>(null);

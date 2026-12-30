@@ -32,7 +32,7 @@ def test_stair_loads_by_hand(mode):
     assert st["angle"] == pytest.approx(math.degrees(math.atan2(1.5, 2.5)), abs=0.05)
     t, W, Lf, Ld = 0.20, 3.0, 2.5, 1.5
     sloped = 2 * math.hypot(Lf, 1.5) * W / 2 + Ld * W
-    dl = GAMMA * (t * sloped + 0.2 * 0.5 * W)                    # waist + landing slab + landing beam
+    dl = GAMMA * (t * sloped + 0.2 * 0.55 * W)                   # waist + landing slab + landing beam
     sdl = GAMMA * (1.5 / st["risers_per_flight"]) / 2 * Lf * W + 100 * KG * (Lf + Ld) * W   # steps over the flights + finishes
     ll = 300 * KG * (Lf + Ld) * W
     assert b["DL"] - a["DL"] == pytest.approx(dl, abs=0.012)  # totals are rounded to 6 digits

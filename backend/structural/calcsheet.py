@@ -16,6 +16,7 @@ from pathlib import Path
 import numpy as np
 
 from .analysis import analyze
+from .generator import TH_WIND, low_wind_factor
 from .sections import MATERIALS, member_section, section_properties
 
 KG = 101.97162           # kg per kN
@@ -622,7 +623,9 @@ def build_calcsheet(model: dict, info: dict | None = None, steel_code: str | Non
                    row("ตัวคูณความปลอดภัยของวัสดุ", "γM0 / γM1", "1.00 / 1.00", "", note="ค่าแนะนำของ EN 1993-1-1 6.1 ตรวจ National Annex") if S.steel_code == "EC3"
                    else row("ตัวคูณลดกำลัง แรงอัด / แรงดึง / โมเมนต์ดัด", "φ", "0.90 / 0.90 / 0.90", "")]
     if rc:
-        method += [row("ออกแบบคอนกรีตเสริมเหล็ก", "", esc(rc.get("code_name") or rc.get("code")), "", "txt")]
+        method += [row("ออกแบบคอนกรีตเสริมเหล็ก", "", esc(rc.get("code_name") or rc.get("code")), "", "txt"),
+                   row("ตัวคูณลดกำลัง ดัด / เฉือนและบิด / เสาปลอกเดี่ยว", "φ", "0.90 / 0.85 / 0.70", "",
+                       note="กฎกระทรวง พ.ศ. 2566 ข้อ 8 ให้ใช้ค่านี้เมื่อระบุมาตรฐานงานก่อสร้างและการควบคุมคุณภาพวัสดุเป็นอย่างดี ถ้าไม่ระบุต้องใช้ 0.75 / 0.70 / 0.60 ซึ่งโปรแกรมยังไม่ได้คิด")]
     if defl:
         lm = defl["limits"]
         method += [row("เกณฑ์การแอ่นตัว พื้น บรรทุกจร / รวม", "", f"L/{lm['floor_live']:g} / L/{lm['floor_total']:g}", "", "in"),
@@ -793,7 +796,9 @@ def build_calcsheet(model: dict, info: dict | None = None, steel_code: str | Non
                   ("", ""), ("ทฤษฎีที่ใช้ในการออกแบบ", "   ".join(theory) or "-"),
                   ("อ้างอิงมาตรฐานการออกแบบ", " และ ".join(x for x in ((steel or {}).get("code_name"), (rc or {}).get("code_name")) if x) or "-")]
     if std == "TH":
-        cover_rows.append(("ข้อกำหนดในการออกแบบ", "กฎกระทรวงกำหนดการออกแบบโครงสร้างอาคารฯ พ.ศ. 2566 (สมการน้ำหนักบรรทุก)"))
+        low = low_wind_factor(model)
+        cover_rows.append(("ข้อกำหนดในการออกแบบ", "กฎกระทรวงกำหนดการออกแบบโครงสร้างอาคารฯ พ.ศ. 2566 (สมการน้ำหนักบรรทุก)" if not low else
+                           f"สมการที่มีแรงลม {len(low)} ชุดใช้ตัวคูณแรงลมต่ำกว่า {TH_WIND:g} ของกฎกระทรวง พ.ศ. 2566 ข้อ 7 ต้องแก้ก่อนใช้"))
     return S.html(cover_rows)
 
 

@@ -73,7 +73,7 @@ export interface MeshGroup { kind: "slab" | "wall"; t: number; nodes: string[]; 
 export interface Mesh { size: number; nodes: Record<string, number[]>; groups: Record<string, MeshGroup>;
   /** nodes along the base of each wall on the ground that no support of the model holds */
   wall_base?: Record<string, string[]> }
-export interface Warning { level: "info" | "warning" | "error"; code: string; message: string; case?: string; nodes?: string[]; dofs?: string[] }
+export interface Warning { level: "info" | "warning" | "error"; code: string; message: string; message_th?: string; case?: string; nodes?: string[]; dofs?: string[] }
 export interface ElementInfo { L: number; axes: number[][]; releases?: number[][]; props: { A: number; Iy: number; Iz: number; J: number; Sy: number; Sz: number; b: number; h: number }; E: number; G: number; material: string }
 export interface TribEdge { edge: number; length: number; tributary_area: number; fraction: number; polygon: number[][]; segments: { element: string; s0: number; s1: number; points: number[][] }[]; lost_area: number }
 export interface Tributary { mode: string; area: number; lx: number; ly: number; effective_area: number; edges: TribEdge[]; z: number }

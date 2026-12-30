@@ -12,14 +12,14 @@ lip channels in the 3D model with the AISC and Thai EIT steel design; EN 1993 re
 | Spans | 1 | 1, 2 or 3 equal spans; continuous means one piece, or splices that carry the full moment |
 | Sag rods per span | 1 | brace the purlin sideways and against twist |
 | Roofing | 5 kg/m² | without the purlin, which is added |
-| Live load | 30 kg/m² | per m² of plan |
+| Live load | 0.5 kN/m² (the regulation asks for at least 50 kg/m²) | per m² of plan |
 | Wind up / down | none | strength-level pressure from Loads → Wind loads (DPT 1311-50); type it, uplift often governs |
 | Steel | SSCS400, Fy 245 MPa | grades and yield strengths of the TIS 1228 draft: SSCS330 205, SSCS400 245, SSCS490 285, SSCS540 400; or your own Fy |
 | Size | lightest that passes | every supplier size of the catalogue is checked; a least thickness can be set |
 
 ## Method
 - **Loads:** normal to the roof `(D s + w) cos α + L s cos² α ± W s`, parallel to it `(D s + w) sin α + L s cos α sin α`.
-  Combinations: 1.4D + 1.7L, 0.75(1.4D + 1.7L + 1.7W), 0.9D + 1.3W. Live load on every pattern of loaded spans.
+  Combinations: 1.4D + 1.7L, 0.75(1.4D + 1.7L) + 1.6W, 0.9D + 1.6W (Ministerial Regulation B.E. 2566, clause 7). Live load on every pattern of loaded spans.
 - **Moments:** three-moment equation, constant EI. Normal to the roof between rafters, parallel to it between rafters and sag rods.
 - **Strength, AISI S100-16 effective width method:** F2 lateral-torsional buckling, F3 local, F4 distortional; H1.2 two axes; G2.1 shear; H2 bending
   with shear. φb 0.90, φv 0.95. Corners with an inside radius of 1.0 t, which reproduces the supplier's areas.

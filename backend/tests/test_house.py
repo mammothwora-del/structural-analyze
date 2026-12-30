@@ -60,7 +60,7 @@ def test_live_load_total_matches_hand_calculation():
     floors = (11.5 * 11 - 4 * 3) + (8 * 8 + 4 * 3)           # storey 1 and 2 floors without the openings
     roof = 11.5 * 11                                           # plan area of the two roofs
     stair = 4 * 3                                              # stair in the opening B1: flights + landing, plan
-    assert total == pytest.approx(floors * 150 * KG + roof * 30 * KG + stair * 300 * KG, rel=1e-6)
+    assert total == pytest.approx(floors * 200 * KG + roof * 50 * KG + stair * 300 * KG, rel=1e-6)
 
 
 def test_wall_load_total():
@@ -186,7 +186,7 @@ def test_roof_load_equals_plan_area(shape, area, perimeter, convex, reentrant, o
     # (outline offset by o: area + perimeter o + (convex - re-entrant corners) o²)
     m = generate_house({**shape, "roof_type": "hip", "overhang": overhang})
     expect = area + perimeter * overhang + (convex - reentrant) * overhang ** 2
-    assert _roof_live(m) == pytest.approx(expect * 30 * KG, rel=1e-6)
+    assert _roof_live(m) == pytest.approx(expect * 50 * KG, rel=1e-6)
 
 
 def test_l_shaped_house_has_one_roof_with_a_valley():

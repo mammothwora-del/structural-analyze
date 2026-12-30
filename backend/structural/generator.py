@@ -73,14 +73,15 @@ def generate(params: dict | None = None) -> dict:
     raise ValueError(f"Unknown structure type '{t}'")
 
 COMBOS = {
-    # Thai practice, strength design (EIT 1008-38 / Ministerial Regulation load factors based on ACI 318-95):
-    # U = 1.4D + 1.7L ; U = 0.75(1.4D + 1.7L + 1.7W) ; U = 0.9D + 1.3W.
+    # Thailand, strength design: Ministerial Regulation on structural design B.E. 2566 (2023), clause 7, in force since
+    # 4 March 2024: U = 1.4D + 1.7L ; U = 0.75(1.4D + 1.7L) + 1.6W ; U = 0.9D + 1.6W.
+    # Until 2026-12 the wind factors here were those of ACI 318-95 (0.75 x 1.7 = 1.275 and 1.3): see ``low_wind_factor``.
     # Seismic, DPT 1301/1302-61 cl. 2.5.2 (strength design): U = 0.75(1.4D + 1.7L) + 1.0E ; U = 0.9D + 1.0E
     # (the standard has no vertical term 0.2 S_DS D). Verify against the edition in force for the project.
     "TH": [
         ("TH1", "1.4D + 1.7L", {"DL": 1.4, "SDL": 1.4, "LL": 1.7}),
-        ("TH2", "0.75(1.4D + 1.7L + 1.7W)", {"DL": 1.05, "SDL": 1.05, "LL": 1.275, "WX": 1.275}),
-        ("TH3", "0.9D + 1.3W", {"DL": 0.9, "SDL": 0.9, "WX": 1.3}),
+        ("TH2", "0.75(1.4D + 1.7L) + 1.6W", {"DL": 1.05, "SDL": 1.05, "LL": 1.275, "WX": 1.6}),
+        ("TH3", "0.9D + 1.6W", {"DL": 0.9, "SDL": 0.9, "WX": 1.6}),
         ("TH4", "0.75(1.4D + 1.7L) + 1.0E (DPT 1301/1302)", {"DL": 1.05, "SDL": 1.05, "LL": 1.275, "EX": 1.0}),
         ("TH5", "0.9D + 1.0E (DPT 1301/1302)", {"DL": 0.9, "SDL": 0.9, "EX": 1.0}),
         ("THS", "D + L (service)", {"DL": 1.0, "SDL": 1.0, "LL": 1.0}),
@@ -111,6 +112,44 @@ def standard_combinations(standard: str, roof_live: bool = True):
     """(id, name, factors) of a standard. ASCE 7 combination 3 (1.6 Lr + 0.5 W) is for roof live loads: left out for models
     whose live load is on floors only."""
     return [c for c in COMBOS.get(standard, COMBOS["EN1990"]) if roof_live or c[0] != "LRFD3"]
+
+
+TH_WIND = 1.6          # wind factor of the strength combinations, Ministerial Regulation B.E. 2566 clause 7
+
+
+def low_wind_factor(model: dict) -> list[str]:
+    """Strength combinations of a Thai model whose wind factor is under the 1.6 of the Ministerial Regulation B.E. 2566, as
+    in models made before 2026-12-31 (1.275 and 1.3). Wind at 1.0 or less is a service combination and is left out."""
+    if (model.get("settings") or {}).get("standard") != "TH":
+        return []
+    wind = {c["id"] for c in model.get("load_cases", []) if c.get("type") == "wind"}
+    return [c["id"] for c in model.get("combinations", [])
+            if any(k in wind and 1.0 + 1e-6 < abs(f) < TH_WIND - 1e-6 for k, f in c["factors"].items())]
+
+
+HOUSE_MIN = {"live_load": (200, "floor", "พื้น"), "balcony_live_load": (200, "balcony", "ระเบียง"), "roof_live_load": (50, "roof", "หลังคา"),
+             "flat_roof_live_load": (200, "roof deck", "ดาดฟ้า")}       # kg/m2, houses, clause 11 of the same regulation
+
+
+def regulation_warnings(model: dict) -> list[dict]:
+    """Warnings of the analysis for a Thai model under the wind factor or the house live loads of the regulation B.E. 2566."""
+    out, low = [], low_wind_factor(model)
+    if low:
+        out.append({"level": "warning", "code": "low_wind_factor", "message":
+                    f"The wind factor of {len(low)} combination(s) ({', '.join(low[:4])}{' ...' if len(low) > 4 else ''}) is under the {TH_WIND:g} of the "
+                    "Ministerial Regulation B.E. 2566 (clause 7). Raise it with the button in the Loads step.",
+                    "message_th": f"ตัวคูณแรงลมของ {len(low)} ชุดรวม ({', '.join(low[:4])}{' ...' if len(low) > 4 else ''}) ต่ำกว่า {TH_WIND:g} ที่กฎกระทรวง พ.ศ. 2566 "
+                                  "ข้อ 7 กำหนด กดปุ่มปรับในขั้นน้ำหนัก"})
+    g = model.get("generator") or {}
+    if g.get("type") == "house" and (model.get("settings") or {}).get("standard") == "TH":
+        kg = lambda k: float(g[k]) / 0.00980665                                                                             # noqa: E731
+        bad = [(k, *v) for k, v in HOUSE_MIN.items() if g.get(k) is not None and kg(k) < v[0] - 0.5]
+        if bad:
+            out.append({"level": "warning", "code": "low_live_load", "message": "Live load under the minimum of the Ministerial Regulation B.E. 2566 "
+                        "(clause 11) for houses: " + ", ".join(f"{en} {kg(k):.0f} (minimum {m})" for k, m, en, _ in bad) + " kg/m². Make the house again with the new values.",
+                        "message_th": "น้ำหนักจรต่ำกว่าค่าขั้นต่ำของบ้านตามกฎกระทรวง พ.ศ. 2566 ข้อ 11: " + ", ".join(f"{th} {kg(k):.0f} (ขั้นต่ำ {m})" for k, m, _, th in bad)
+                                      + " กก./ม² ให้สร้างบ้านใหม่ด้วยค่าใหม่"})
+    return out
 
 
 def default_combinations(standard: str, cases: set[str], roof_live: bool = True):
