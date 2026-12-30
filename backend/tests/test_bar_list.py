@@ -203,7 +203,8 @@ def test_beam_bars_of_the_house(house):
     """Outside length of the pieces less the lap = the building between the outer column lines + half a 200 mm column at both ends - cover and stirrup."""
     m, r = house
     xyz = {n["id"]: (n["x"], n["y"], n["z"]) for n in m["nodes"]}
-    for part in ("BL-7", "BL-9"):
+    for grid in ("Grid A", "Grid 1"):                                         # by place: the numbers BL-n follow from the loads
+        part = next(x["part"] for x in r["rows"] if x["cat"] == "beam" and x["level"] == "FL2" and grid in x["where"])
         for pos in ("top", "bottom"):
             p = pick(r, part, pos, "DB16")
             assert len(p) == 2 and all(x["kind"] == "L" for x in p)
