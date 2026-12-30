@@ -9,6 +9,7 @@ from fastapi import APIRouter
 
 from .analysis import _r, analyze
 from .api_util import api_errors
+from .generator import low_wind_factor
 from .sections import MATERIALS
 
 router = APIRouter()
@@ -153,6 +154,13 @@ def _finish(out: dict, model: dict) -> dict:
             todo.append({"key": "wind", "text": "Wind: " + ("only a simplified wind case is in the model" if "wind" in types else "no wind case in the model") + ". Use Loads > Wind loads for DPT 1311-50."})
         if not model.get("seismic"):
             todo.append({"key": "seismic", "text": "Seismic: " + ("only a user-coefficient case is in the model" if "seismic" in types else "no seismic case in the model") + ". Needed where the ministerial regulation applies to the site."})
+    low = low_wind_factor(model)
+    if low:
+        text = (f"The wind factor of combination {low[0]}{f' and {len(low) - 1} more' if len(low) > 1 else ''} is under the 1.6 of the Ministerial Regulation B.E. 2566 "
+                "(clause 7): raise it in the Loads step.")
+        todo = [{**t, "text": f"{t['text']} {text}"} if t["key"] == "wind" else t for t in todo]
+        if not any(t["key"] == "wind" for t in todo):
+            todo.append({"key": "wind", "text": text})
     old = [c["id"] for c in model.get("combinations", []) if c.get("name", "").startswith("1.2D + 1.0L + 1.0E (DPT")]
     if old:
         text = (f"Combination {old[0]}{f' and {len(old) - 1} more' if len(old) > 1 else ''} from an older version uses 1.2D + 1.0L + 1.0E. DPT 1301/1302-61 cl. 2.5.2 asks for "

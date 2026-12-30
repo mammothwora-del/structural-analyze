@@ -542,7 +542,7 @@ def test_solar_uplift_never_raises_the_largest_panel_load():
     b = r["allowable"]
     assert a["n_already_over"] == 0 and a["wind"] is None and a["value"] == pytest.approx(18.1, abs=0.3)
     assert r["summary"]["n_fail"] == 12 and b["strength"] == 0 == b["value"] and b["n_already_over"] == 0 and b["wind"] == "fails" and b["others"] is None
-    assert b["check"]["util"] == pytest.approx(4.49, abs=0.01) and any("whatever the panels weigh" in w for w in r["warnings"])
+    assert b["check"]["util"] == pytest.approx(5.99, abs=0.01) and any("whatever the panels weigh" in w for w in r["warnings"])
     up = sum(v[2] for v in analyze(r["model"])["cases"]["PVU"]["reactions"].values())
     assert sum(x["wind_up"] for x in r["reactions"]) == pytest.approx(up) and up < 0
 

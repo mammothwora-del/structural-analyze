@@ -169,8 +169,9 @@ segments changed the first three buckling factors and the P-Delta amplification 
 | Footing soil pressure | **Assumed** rigid footing; linear pressure, no-tension (partial contact) pressure in the footing design |
 | Wind / seismic loads of the model generators | **Simplified** (net pressure / ELF with user Cs), not code calculations; use the Loads step for DPT 1311 wind and DPT 1301/1302 seismic loads |
 | Seismic loads, DPT 1301/1302-61 equivalent static method | Calculated with the tables of the standard: Ss, S1 and basin zones per district, Fa, Fv, R, Ω0, Cd, drift limits. Rules that are not evaluated are listed in `docs/tools/seismic.md` |
-| Load combinations (Thai, EN 1990, ASCE 7) | Presets of the factors only; editable; verify against the edition in force |
-| Thai live loads (Ministerial Regulation 6) | Presets for convenience; verify for the project |
+| Load combinations (Thai, EN 1990, ASCE 7) | Presets of the factors only; editable; verify against the edition in force. Thai: Ministerial Regulation B.E. 2566, clause 7, see "Thai loads" below |
+| Thai live loads (Ministerial Regulation B.E. 2566, clause 11) | Minimum values as presets; the reduction by number of floors (clause 13) is **not** used, which is on the safe side |
+| Strength reduction factors of concrete (same regulation, clause 8) | Only the higher set (0.90, 0.85, 0.70), allowed when construction standards and quality control of the materials are specified; the lower set (0.75, 0.70, 0.60) is **not** available |
 | Stress ratio | vs. user-defined limit, **not** a design check |
 | Steel member utilisation (AISC 360-16 LRFD, EN 1993-1-1, Thai EIT via AISC) | Calculated for the listed clauses only (verified against hand calculations); members outside them are reported **not covered** |
 | Effective length factors K, unbraced length, Cb / C1 | **Assumed** K = 1.0 and unbraced length = member length unless set per member; Cb / C1 from the moment diagram |
@@ -657,3 +658,25 @@ Limits that stay: RC columns are nonsway with k = 1; no pattern live load in the
 only (use the DPT 1311-50 tool); hip ends get no wind; punching perimeters of piles that overlap are checked one by one; S460 uses the buckling
 curves of S235 to S420; hollow-section joint equations, cold-formed rules and the C_b / 1.4 rule for top flange loads were checked against
 secondary sources or own solutions, not the printed standards.
+
+## Thai loads: Ministerial Regulation B.E. 2566 (2023)
+
+The Ministerial Regulation on structural design of buildings and on the materials used, B.E. 2566, is in force since 4 March 2024 and
+repeals No. 6 (B.E. 2527). Until 2026-12-31 the Thai presets were still 150 kg/m² for houses, 30 kg/m² for roofs and the wind factors of ACI 318-95.
+
+| Value | Before | Now | Clause |
+|---|---|---|---|
+| Combinations with wind | 0.75(1.4D + 1.7L + 1.7W), 0.9D + 1.3W | 0.75(1.4D + 1.7L) + 1.6W, 0.9D + 1.6W | 7 |
+| House: rooms, balconies, stairs | 150 (stairs 300) | 200 (stairs stay 300) | 11 |
+| Roof | 30 | 50 | 11 |
+| Top slab of a house / of a building | 100 / 50 | 200, taken as a roof deck | 11 |
+| Purlin tool, live load | 30 | 0.5 kN/m² (51) | 11 |
+
+The landing beam of the default house grew from 0.20 x 0.50 to 0.20 x 0.55 m: at the new live load the old one was at 1.005 in shear + torsion.
+
+The values were read from two copies that agree (Building Safety Association, bsa.or.th, and Association of Siamese Architects, download.asa.or.th);
+the Royal Gazette print (vol. 140, part 54 Ko, 6 September 2023) was not compared.
+
+Projects saved before keep their own numbers. The program names combinations with a wind factor between 1.0 and 1.6 in the Loads step (with a button
+that raises them), in the warnings, in CHECK ALL and on the cover of the Thai calculation sheet; house live loads under the minimum are a warning.
+Clauses 6 (allowable stress), 13 (reduction by floors) and the combinations with soil, fluid and temperature are not made by the program.

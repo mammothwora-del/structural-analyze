@@ -90,7 +90,7 @@ HOUSE_DEFAULTS = {
     "beam": {"shape": "rect", "b": 0.2, "h": 0.4, "material": "TH-fc240"},
     "secondary_beam": {"shape": "rect", "b": 0.2, "h": 0.3, "material": "TH-fc240"},
     "ground_beam": {"shape": "rect", "b": 0.2, "h": 0.55, "material": "TH-fc240"},
-    "stair_beam": {"shape": "rect", "b": 0.2, "h": 0.5, "material": "TH-fc240"},   # landing beams
+    "stair_beam": {"shape": "rect", "b": 0.2, "h": 0.55, "material": "TH-fc240"},   # landing beams
     "rafter": {"shape": "box", "b": 0.05, "h": 0.1, "t": 0.0023},
     "hip": {"shape": "box", "b": 0.05, "h": 0.15, "t": 0.0032},
     "ridge_beam": {"shape": "box", "b": 0.1, "h": 0.1, "t": 0.0032},
@@ -98,11 +98,11 @@ HOUSE_DEFAULTS = {
     "purlin": {"shape": "box", "b": 0.05, "h": 0.05, "t": 0.0023},
     "slab_thickness": 0.10,
     "sdl": 100 * KG,                 # floor finishes
-    "live_load": 150 * KG,           # residence (Thai Ministerial Regulation No. 6)
-    "balcony_live_load": 150 * KG,
+    "live_load": 200 * KG,           # house: rooms, balconies, stairs (Ministerial Regulation B.E. 2566, clause 11)
+    "balcony_live_load": 200 * KG,
     "roof_sdl": 70 * KG,             # tiles + purlins (+ ceiling), per sloped area
-    "roof_live_load": 30 * KG,       # pitched roof, per plan area
-    "flat_roof_live_load": 100 * KG, # RC roof slab
+    "roof_live_load": 50 * KG,       # pitched roof, per plan area (same clause)
+    "flat_roof_live_load": 200 * KG, # RC roof slab, as a roof deck (same clause)
     "wall_load": 180 * KG,           # half-brick wall, plastered, per m2 of wall
     "walls_on": "perimeter",         # 'perimeter' | 'all' | 'none'
     "support": "fixed",

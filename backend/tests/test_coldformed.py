@@ -280,7 +280,7 @@ def test_simple_purlin_by_hand():
     wn, wp = 1.4 * D * ca + 1.7 * Lv * ca, 1.4 * D * sa + 1.7 * Lv * sa
     assert ck["major_top"]["demand"] == pytest.approx(wn * 36 / 8) and ck["major_top"]["capacity"] == pytest.approx(0.9 * s.Sx * FY)
     assert ck["minor"]["demand"] == pytest.approx(wp * 9 / 8)              # two 3 m parts over the sag rod: wL2/8 there
-    up = 1.3 * 80 * k * 1.2 - 0.9 * D * ca
+    up = 1.6 * 80 * k * 1.2 - 0.9 * D * ca
     assert ck["major_bottom"]["demand"] == pytest.approx(up * 36 / 8) and "TH3" in ck["major_bottom"]["where"]
     cap = ck["major_bottom"]["strength"]
     assert cap["Lb"] == 3.0 and cap["Cb"] == pytest.approx(1.25)           # half of a parabola: 12.5/9.625 = 1.299, rounded down to 0.05

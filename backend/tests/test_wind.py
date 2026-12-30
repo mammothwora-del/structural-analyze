@@ -69,7 +69,7 @@ def test_cases_combinations_and_replacement():
     assert all(c["sls_factor"] == pytest.approx(0.75) for c in mm["load_cases"] if c["type"] == "wind")
     combos = {c["id"]: c for c in mm["combinations"]}
     assert "TH1" in combos and "THS" in combos and "TH2" not in combos
-    assert combos["TH2-W1"]["factors"]["W1"] == pytest.approx(1.275) and combos["TH3-W8"]["factors"]["W8"] == 1.3
+    assert combos["TH2-W1"]["factors"]["W1"] == 1.6 and combos["TH3-W8"]["factors"]["W8"] == 1.6
     assert {c["cpi"] for c in r["summary"]["cases"]} == {-0.7, 0.7}
     assert len(generate_wind(m, {"all_corners": True})["summary"]["cases"]) == 16
     # deflection check uses the serviceability factor of each wind case

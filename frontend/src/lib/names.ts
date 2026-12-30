@@ -67,7 +67,12 @@ export const partLabel = (label: string) => (lang() === "en" ? label : PARTS[lab
 export function todoText(t: { key: "wind" | "seismic" | "connections"; text: string }): string {
   if (lang() === "en") return t.text;
   const out: string[] = [];
-  if (t.key === "wind") out.push(/only a simplified/.test(t.text) ? "มีแค่กรณีลมแบบย่อ ควรคิดแรงลมตาม มยผ. 1311-50" : "ยังไม่มีกรณีแรงลม คิดตาม มยผ. 1311-50 ได้");
+  if (t.key === "wind") {
+    if (/only a simplified/.test(t.text)) out.push("มีแค่กรณีลมแบบย่อ ควรคิดแรงลมตาม มยผ. 1311-50");
+    if (/no wind case/.test(t.text)) out.push("ยังไม่มีกรณีแรงลม คิดตาม มยผ. 1311-50 ได้");
+    const low = /wind factor of combination (\S+)(?: and (\d+) more)? is under/.exec(t.text);
+    if (low) out.push(`ตัวคูณแรงลมของชุดรวม ${low[1]}${low[2] ? ` และอีก ${low[2]} ชุด` : ""} ต่ำกว่า 1.6 ของกฎกระทรวง พ.ศ. 2566 ข้อ 7 ให้ปรับในขั้นน้ำหนัก`);
+  }
   if (t.key === "seismic") {
     if (/only a user-coefficient/.test(t.text)) out.push("มีแค่แรงแผ่นดินไหวที่ใส่สัมประสิทธิ์เอง ถ้าพื้นที่อยู่ในกฎกระทรวงต้องคิดตาม มยผ. 1301/1302-61");
     if (/no seismic case/.test(t.text)) out.push("ยังไม่มีกรณีแผ่นดินไหว ต้องมีถ้าพื้นที่อยู่ในกฎกระทรวง");

@@ -74,7 +74,7 @@ def test_combinations(shed):
     c = {x["id"]: x["factors"] for x in m["combinations"]}
     assert c["TH1"]["PV"] == 1.4 and c["TH2"]["PV"] == pytest.approx(1.05) and c["TH3"]["PV"] == 0.9 and c["THS"]["PV"] == 1.0
     assert "PV" not in c["TH3-noPV"] and {k: v for k, v in c["TH3"].items() if k != "PV"} == c["TH3-noPV"] and i["combos_without"] == ["TH3"]
-    assert c["TH3+PVU"] == {**c["TH3"], "PVU": 1.3} and "TH1+PVU" not in c
+    assert c["TH3+PVU"] == {**c["TH3"], "PVU": 1.6} and "TH1+PVU" not in c
     up = sum(v[2] for v in analyze(m)["cases"]["PVU"]["reactions"].values())
     assert up == pytest.approx(-40 * G * 600)              # normal pressure: the vertical part acts on the plan area
     assert remove_panels(m)["combinations"] == shed["combinations"] and remove_panels(m)["loads"] == shed["loads"]
