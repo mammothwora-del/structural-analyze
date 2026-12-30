@@ -1,3 +1,4 @@
+import type { BarListOptions, BarListResult } from "./barTypes";
 import type { BoqOptions, BoqResult, ConnectionResult, FootingOptions, FootingResult, SlabOptions, SlabResult, StairOptions, StairResult, BucklingResult, WindParams, WindSummary, DeflectionLimits, DeflectionResult, Model, PDeltaResult, RcDesignResult, Results, SteelCatalog, SteelDesignResult, SuggestResult, TypicalResult, WallFootingOptions, WallFootingResult, WallOptions, WallResult } from "./types";
 
 const BASE = (import.meta as unknown as { env: Record<string, string> }).env.VITE_API_URL ?? "";
@@ -77,6 +78,9 @@ export const api = {
   typical: (model: Model, rc_options: Record<string, unknown>) => post<TypicalResult>("/api/design/typical", { model, rc_options }),
   boq: (model: Model, options: BoqOptions) => post<BoqResult>("/api/boq", { model, options }),
   boqXlsx: (model: Model, options: BoqOptions) => postBlob("/api/boq/xlsx", { model, options }),
+  barList: (model: Model, options: BarListOptions, rc_options: Record<string, unknown>) => post<BarListResult>("/api/bar-list", { model, options, rc_options }),
+  barListFile: (kind: "xlsx" | "pdf", model: Model, options: BarListOptions, rc_options: Record<string, unknown>, lang: "th" | "en", project: Record<string, unknown>) =>
+    postBlob(`/api/bar-list/${kind}`, { model, options, rc_options, lang, project }),
   wind: (model: Model, params: Partial<WindParams>) => post<{ model: Model; summary: WindSummary }>("/api/loads/wind", { model, params }),
   deflection: (model: Model, limits: Partial<DeflectionLimits>, wind_factor: number | null) =>
     post<DeflectionResult>("/api/design/deflection", { model, limits, wind_factor }),

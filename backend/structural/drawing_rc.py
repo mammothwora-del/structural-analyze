@@ -657,21 +657,26 @@ def _bounds_m(ln):
     return a, b
 
 
+def line_place(ctx, ln) -> tuple[str, str]:
+    """(level, grid line) of a beam line in words."""
+    lv = min(ctx.levels, key=lambda t: abs(t[1] - ln.z), default=("", 0.0))
+    level = lv[0] if abs(lv[1] - ln.z) < 0.05 else f"EL {ln.z:+.2f}"
+    if ln.axis is None:
+        return level, f"FROM ({ln.members[0].a[0]:.1f}, {ln.members[0].a[1]:.1f})"
+    grid = ctx.gy if ln.axis == 0 else ctx.gx
+    return level, next((f"GRID {n}" for n, p in grid if abs(p - ln.offset) < 0.03), f"{'yx'[ln.axis]} = {ln.offset:.2f} m")
+
+
 def group_lines(ctx, lines) -> list[dict]:
-    """Equal beam lines share one drawing: [{"line", "where": [text], "ends"}]."""
+    """Equal beam lines share one drawing: [{"name", "line": the first one, "lines": all of them, "where": [text], "need"}]."""
     out: OrderedDict = OrderedDict()
     for ln in lines:
-        lv = min(ctx.levels, key=lambda t: abs(t[1] - ln.z), default=("", 0.0))
-        level = lv[0] if abs(lv[1] - ln.z) < 0.05 else f"EL {ln.z:+.2f}"
-        if ln.axis is None:
-            where = f"FROM ({ln.members[0].a[0]:.1f}, {ln.members[0].a[1]:.1f})"
-        else:
-            grid = ctx.gy if ln.axis == 0 else ctx.gx
-            where = next((f"GRID {n}" for n, p in grid if abs(p - ln.offset) < 0.03), f"{'yx'[ln.axis]} = {ln.offset:.2f} m")
+        level, where = line_place(ctx, ln)
         key = (ln.axis, tuple(round(v, 2) for v in _bounds_m(ln)), tuple((round(s["pos"], 2), round(s["w"], 3), s["name"], bool(s["col"]), s.get("above"), s.get("below")) for s in ln.supports),
                tuple((round(p["a"], 2), round(p["b"], 2), p["m"].label, p["m"].depth) for s in ln.spans for p in s["parts"]),
                tuple((round(c["pos"], 2), c["name"]) for c in ln.crossing), tuple((e or {}).get("status") for e in ln.ends))
-        it = out.setdefault(key, {"line": ln, "where": OrderedDict(), "need": [{}, {}]})
+        it = out.setdefault(key, {"line": ln, "lines": [], "where": OrderedDict(), "need": [{}, {}]})
+        it["lines"].append(ln)
         it["where"].setdefault(level, []).append(where)
         for k, e in enumerate(ln.ends):
             for f, v in ((e or {}).get("need") or {}).items():

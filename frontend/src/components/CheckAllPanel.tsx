@@ -93,7 +93,7 @@ export function CheckAllPanel() {
         {check && (
           <>
             <div className="mb-1 mt-2.5 text-[13px] font-semibold text-ink-100">{tr("ออกเอกสารต่อ", "Next: documents")}</div>
-            <div className="flex flex-wrap gap-1">{["report", "drawings", "boq", "columnloads"].map((id) => { const c = command(id); return <button key={id} className="btn flex items-center gap-1.5 !px-2" title={c.hint && tp(c.hint)} onClick={() => runCommand(c)}><Icon name={c.icon} size={16} />{tp(c.short ?? c.label)}</button>; })}</div>
+            <div className="flex flex-wrap gap-1">{["report", "drawings", "boq", "barlist", "columnloads"].map((id) => { const c = command(id); return <button key={id} className="btn flex items-center gap-1.5 !px-2" title={c.hint && tp(c.hint)} onClick={() => runCommand(c)}><Icon name={c.icon} size={16} />{tp(c.short ?? c.label)}</button>; })}</div>
           </>
         )}
         <div className="mt-2.5 text-[11.5px] leading-snug text-ink-400">{tr("ผ่าน = ข้อที่ตรวจในแต่ละส่วนไม่เกิน 1.00 ไม่ได้แปลว่าทั้งโครงสร้างปลอดภัย ให้อ่านหมายเหตุและส่วนที่ไม่ครอบคลุมด้วย", "PASS means the checks of each design panel are at or below 1.00. It is not a statement that the structure is safe: read the notes and the items not covered.")}</div>

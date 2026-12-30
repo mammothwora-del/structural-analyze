@@ -574,13 +574,14 @@ def _designs(model: dict, rc_options: dict | None, have: dict | None) -> dict:
         return {"rc": None, "fdn": None, "sdn": None, "stn": None, "wln": None, "wfn": None, "eqd": None, "errors": [f"The model could not be analysed: {exc}"]}
 
 
-def takeoff(model: dict, rc_options: dict | None = None, have: dict | None = None) -> dict:
-    """Pieces of concrete / formwork and of reinforcement, before the user's allowances and prices.
+def takeoff(model: dict, rc_options: dict | None = None, have: dict | None = None, ds: dict | None = None) -> dict:
+    """Pieces of concrete / formwork and of reinforcement, before the user's allowances and prices. ``have``: some of the designs, the others are
+    made here; ``ds``: all of them.
 
     concrete rows: cat, level, item (material id), type, part, n, w, t, L | area, formwork per piece, ids.
     bar rows:      cat, level, type, pos, bar, pieces, n per piece, length, ids."""
     G = Geometry(model)
-    ds = _designs(model, rc_options, have)
+    ds = ds or _designs(model, rc_options, have)
     conc: OrderedDict = OrderedDict()
     bars: OrderedDict = OrderedDict()
     miss: OrderedDict = OrderedDict()
@@ -827,16 +828,27 @@ def takeoff(model: dict, rc_options: dict | None = None, have: dict | None = Non
             "piles": piles, "lean": lean, "warnings": warn, "has_concrete": bool(conc), "grades": grades}
 
 
-def _cached(model: dict, rc_options: dict | None) -> dict:
-    """The take-off needs a full analysis and design; the dialog asks again for every changed price, so keep the last ones."""
+def designs(model: dict, rc_options: dict | None = None) -> tuple[dict, dict]:
+    """(finished designs of ``design_all`` with the analysis results as "res", take-off) of a model. They need a full analysis and design; the
+    dialogs ask again for every changed price or option, so the last ones are kept. Do not change what comes back."""
     key = hashlib.sha1(json.dumps([model, rc_options or {}], sort_keys=True, default=str).encode()).hexdigest()
     with _LOCK:                                        # a second request for the same model waits for the first one
         if key not in _CACHE:
-            _CACHE[key] = takeoff(model, rc_options)
-            while len(_CACHE) > 4:
+            from .analysis import analyze
+            try:
+                res = analyze(model)
+            except (ModelError, ValueError, KeyError, np.linalg.LinAlgError):
+                res = None                             # _designs says why
+            ds = {**_designs(model, rc_options, {"results": res} if res else None), "res": res or {}}
+            _CACHE[key] = ds, takeoff(model, rc_options, ds=ds)
+            while len(_CACHE) > 3:
                 _CACHE.popitem(last=False)
         _CACHE.move_to_end(key)
         return _CACHE[key]
+
+
+def _cached(model: dict, rc_options: dict | None) -> dict:
+    return designs(model, rc_options)[1]
 
 
 def bar_name(bar: str, grades: dict) -> tuple[str, str]:

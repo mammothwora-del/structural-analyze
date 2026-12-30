@@ -20,7 +20,8 @@ details; vertical wall bars: storey height, plus the hooked part in the footing.
 
 ## Your input
 Percentages per bar size for laps, anchorage and waste, percentages for concrete and formwork, tie wire, nails, sand, excavation depth and working space,
-material and labour prices. All start empty or at zero, because **the program does not design laps or anchorage**. Lean concrete starts at 5 cm
+material and labour prices. All start empty or at zero, because the BOQ counts bars node to node. The [bar cut list](rc-bar-list.md) works out laps, hooks and waste
+and can put its percentages here with one button. Lean concrete starts at 5 cm
 with 5 cm beyond the footing (as drawn on the footing detail, ASSUMED).
 
 ## Parts that fail

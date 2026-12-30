@@ -90,6 +90,7 @@ Run the solver tests: `cd backend && python -m pytest -q`. Run the drawing tests
 | Design → Seismic bars (เหล็กแผ่นดินไหว) | Hoops of beams and columns, beam-column joints, strong column and special walls with boundary elements to DPT 1301/1302-61 chapter 5.2, on the drawings, schedules and reports | [seismic-detailing.md](docs/tools/seismic-detailing.md) |
 | Documents → Base loads (น้ำหนักลงฐาน) | Service and factored loads per column, number of piles from your safe load, Excel | `column_loads.py` |
 | Documents → BOQ (ราคา BOQ) | Concrete, formwork and bars of the RC work in a Thai BOQ | [rc-boq.md](docs/tools/rc-boq.md) |
+| Documents → Bar cut list (รายการตัดเหล็ก) | Every bar of the RC work with its shape and cut length, a cutting plan from stock bars with little waste, and the order; Excel and PDF | [rc-bar-list.md](docs/tools/rc-bar-list.md) |
 
 Each tool prints a Thai calculation sheet or an Excel file, and lists what it assumes and what it does not check.
 
