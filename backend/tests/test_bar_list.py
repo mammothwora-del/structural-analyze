@@ -203,12 +203,20 @@ def test_beam_bars_of_the_house(house):
     """Outside length of the pieces less the lap = the building between the outer column lines + half a 200 mm column at both ends - cover and stirrup."""
     m, r = house
     xyz = {n["id"]: (n["x"], n["y"], n["z"]) for n in m["nodes"]}
-    for part in ("BL-7", "BL-9"):
+    spans = _extents(m, xyz)
+    # two L pieces over the whole building; found by shape, the numbers of the marks move with the loads
+    parts = sorted({x["part"] for x in r["rows"] if x["part"].startswith("BL-") and x["level"] == "FL2" and x["bar"] == "DB16" and x["kind"] == "L"})
+    assert len(parts) >= 4
+    seen = set()
+    for part in parts:
         for pos in ("top", "bottom"):
             p = pick(r, part, pos, "DB16")
             assert len(p) == 2 and all(x["kind"] == "L" for x in p)
             L = sum(max(x["dims"]) for x in p) / 1000 - lengths("DB16", 240.0, 4000.0)["lap_top" if pos == "top" else "lap"] / 1000    # top bars lie over more than 300 mm of concrete
-            assert any(abs(L - (span + 0.2 - 2 * (0.04 + 0.009))) < 0.012 for span in _extents(m, xyz)), (part, pos, L)
+            fits = [round(float(span), 2) for span in spans if abs(L - (span + 0.2 - 2 * (0.04 + 0.009))) < 0.012]
+            assert fits, (part, pos, L)
+            seen.update(fits)
+    assert seen == {11.0, 11.5}                                                # beam lines in both directions
     assert r["warnings"] and "B-2" in r["warnings"][-1]                       # hooks longer than the 200 mm columns allow
 
 
